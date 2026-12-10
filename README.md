@@ -57,15 +57,15 @@ Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 ## 当前版本更新
 
 <!-- current-packages:start -->
-当前源码版本 / Source version: `2.1.0`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
+当前源码版本 / Source version: `2.2.0-beta.1`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- Windows 与 Mac 支持整理多轨 MIDI、导出 MusicXML 和回放校对，保留原始文件。
-- 修复取消分轨后立即关窗可能误报失败的问题，等待引擎和任务记录完成后再关闭。
-- Mac 修复分轨 WAV 时长检查中的变量遮蔽错误；兼容更新后的随包工具。
-- 提供 Windows x64 未签名安装包、已签名并公证的 Apple Silicon Mac 安装包及各自对应源码。缺 VC++/WebView2 的 Windows 裸机首装仍待验。
-- 改进工作台停止提示与模型来源检查；Windows 卸载继续保留用户数据。
+- 统一 AuroraAudioStudio.Core 共享核心层并模块化拆分主页面与后端服务，优化四语种本地化静态查找与预编译模板性能。
+- 新增跨平台离线 Web Audio 多轨同步波形混音试听器（Mute/Solo/音量/跳转）与交互式乐谱钢琴卷帘预览（分声部过滤与超音域高亮）。
+- 补齐 Windows 与 Mac 多项稳定性修复：WebView2 崩溃恢复与退出释放、窗口多屏 WorkArea 边界钳制、BundledTools 环境清理、MiniMax-Music3 多语言与临时目录去重、Mac 原子写状态与实时任务监听。
+- 新增统一跨平台 Avalonia 12 桌面预览端源码（AuroraAudioStudio.Desktop），支持 WindowsStudioRuntime 与 MacStudioRuntime 双运行时适配。
+- 本次 Beta 提供未签名 Windows x64 安装包与对应源码；Apple Silicon Mac 包待实机签名公证，缺 VC++/WebView2 裸机首装与前台交互验收保留待办。
 <!-- release-notes-zh:end -->
 
 模型中心分别显示文件状态和运行记录。成功完成任务后，会记录模型版本、时间及计算设备。“仅模型管理”表示支持下载与维护，但不能在 Aurora 内生成内容。可选模型的兼容性与运行表现取决于具体设备，请先使用短素材确认。
@@ -213,11 +213,11 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Windows and Mac prepare multitrack MIDI scores, export MusicXML and audition arrangements without changing original files.
-- Closing after canceling stem separation waits for the engine and task records instead of marking the task failed.
-- Mac fixes a shadowed WAV reader in stem duration validation and supports updated bundled tools.
-- Unsigned Windows x64 installer, signed and notarized Apple Silicon Mac package, and matching source archives. Windows first installation without VC++/WebView2 remains untested.
-- Improved workbench stop messages and model source checks; Windows uninstall preserves user data.
+- Unified AuroraAudioStudio.Core shared layer, decomposed MainPage and BackendService into focused partials, and optimized four-language localization with static lookups and precompiled templates.
+- Added offline cross-platform Web Audio multi-stem synchronized waveform mixer (Mute/Solo/Volume/Seek) and interactive score piano-roll preview (part filters and out-of-range highlights).
+- Closed Windows and macOS P1 stability gaps: WebView2 crash recovery and teardown, WorkArea window clamping, BundledTools Python env hygiene, MiniMax-Music3 language/temp WAV dedup, Mac atomic JSON + FileLock + AURORA_TASK_EVENTS.
+- Added unified cross-platform Avalonia 12 desktop preview source (AuroraAudioStudio.Desktop) with WindowsStudioRuntime and MacStudioRuntime adapters.
+- This beta ships an unsigned Windows x64 installer and source archive; Apple Silicon macOS packaging/notarization, bare-metal VC++/WebView2 first-install, and foreground interactive checks remain pending.
 <!-- release-notes-en:end -->
 
 Read the [capability matrix](docs/capabilities.json) and [Mac release requirements](docs/macOS-release.md) for exact scope. Download-only models are not runnable workbenches. Retrying an interrupted task restarts inference from its saved inputs and parameters. Windows and Mac 2.1 add MusicXML export and synthesized reference playback; professional notation editing still requires a notation application. Audio playback and subtitle-copy editing are available in Results.
