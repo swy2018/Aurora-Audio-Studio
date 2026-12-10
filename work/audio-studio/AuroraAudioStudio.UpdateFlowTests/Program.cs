@@ -242,15 +242,16 @@ foreach (var cache in new[]
 }
 Require(ModelHealthPolicy.IsReady(seed, seedHealthRoot), "Seed-VC must become ready only after every offline auxiliary model snapshot is complete.");
 
-var catalogSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services", "ModelCatalogService.cs"));
+static string ReadMerged(string directory, string pattern) => string.Join("\n", Directory.EnumerateFiles(directory, pattern).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(File.ReadAllText));
+var catalogSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services", "ModelCatalogService.cs"));
 Require(catalogSource.Contains("new(\"minimax-music3\"", StringComparison.Ordinal), "Model Management must expose MiniMax-Music3.");
 Require(catalogSource.Contains("new(\"transkun\"", StringComparison.Ordinal), "Model Management must expose TransKun V2.");
 foreach (var candidate in new[] { "heartmula-3b", "indextts-2-5", "soulx-singer-svc", "qwen3-asr-06b", "qwen3-asr-17b", "qwen3-forced-aligner" })
     Require(catalogSource.Contains($"new(\"{candidate}\"", StringComparison.Ordinal), $"Model Management must expose optional candidate {candidate}.");
-var mainPageSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "MainPage.xaml.cs"));
-var modelUpdateSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services", "ModelUpdateService.cs"));
-var taskQueueSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services", "TaskQueueService.cs"));
-var settingsSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services", "SettingsService.cs"));
+var mainPageSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio"), "MainPage*.cs");
+var modelUpdateSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services"), "ModelUpdateService*.cs");
+var taskQueueSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services", "TaskQueueService.cs"));
+var settingsSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services", "SettingsService.cs"));
 Require(mainPageXaml.Contains("x:Name=\"UpdateAllModelsButton\"", StringComparison.Ordinal), "Model Management must expose an Update all button after checking updates.");
 Require(mainPageXaml.Contains("x:Name=\"InstallWorkbenchModelButton\"", StringComparison.Ordinal), "The workbench must expose a dedicated install button for the selected missing model.");
 Require(mainPageSource.Contains("ModelPicker.SelectionChanged += ModelPicker_SelectionChanged", StringComparison.Ordinal), "The workbench model picker must refresh its actions after page initialization.");
@@ -369,7 +370,7 @@ Require(mainPageSource.Contains("(\"separation\", \"two-stem\", _) => \"roformer
 Require(mainPageSource.Contains("(\"separation\", \"multi-stem\", \"fast\") => \"demucs\"", StringComparison.Ordinal), "Fast multi-stem separation must retain Demucs.");
 Require(catalogSource.Contains("new(\"roformer-vocals\"", StringComparison.Ordinal), "Model Management must expose the dedicated two-stem BS-RoFormer model.");
 Require(!catalogSource.Contains("\"python-tool\"", StringComparison.Ordinal) && !catalogSource.Contains("\"direct\"", StringComparison.Ordinal), "All catalog components must use an automatic update or repair adapter.");
-var backendSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services", "BackendService.cs"));
+var backendSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services"), "BackendService*.cs");
 Require(backendSource.Contains("[\"HF_HUB_OFFLINE\"] = \"1\"", StringComparison.Ordinal), "ACE-Step must start offline so the workbench can never trigger a hidden multi-gigabyte download.");
 Require(backendSource.Contains("process.HasExited", StringComparison.Ordinal) && backendSource.Contains("ReadLogTail", StringComparison.Ordinal), "Workbench startup must stop promptly when its child process exits and surface the diagnostic log tail.");
 Require(!backendSource.Contains("_ => \"medium\"", StringComparison.Ordinal), "Unknown subtitle components must fail explicitly instead of silently routing to Whisper medium.");
@@ -440,7 +441,7 @@ Require(mainPageSource.Contains("new FileOpenPicker(App.MainWindow.AppWindow.Id)
     && Regex.Matches(mainPageSource, @"new (?:FolderPicker|FileOpenPicker)\(([^)]*)\)").Cast<Match>().All(match => match.Groups[1].Value == "App.MainWindow.AppWindow.Id"), "Every picker must be owned by the Aurora AppWindow without legacy HWND initialization.");
 foreach (var automationId in new[] { "MaintenanceScanButton", "MaintenanceDiagnosticsButton", "OpenLogsButton", "SaveSettingsButton", "OpenOutputButton", "ReleaseEngineButton" })
     Require(mainPageXaml.Contains($"x:Name=\"{automationId}\"", StringComparison.Ordinal), $"Primary action {automationId} must expose a stable UI Automation id.");
-var localizationSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services", "LocalizationService.cs"));
+var localizationSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services", "LocalizationService.cs"));
 Require(mainPageSource.Contains("RefreshCurrentPageHeading();", StringComparison.Ordinal), "Changing language must immediately refresh the current page title and subtitle.");
 Require(localizationSource.Contains("设置已保存。", StringComparison.Ordinal)
     && mainPageSource.Contains("localization.Translate(\"设置已保存。\")", StringComparison.Ordinal), "The settings-saved status must use the newly selected language immediately.");

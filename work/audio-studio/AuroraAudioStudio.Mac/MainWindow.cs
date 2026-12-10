@@ -37,6 +37,8 @@ public sealed partial class MainWindow : Window
     private bool closeWithoutSaving;
     private bool closeDecisionPending;
     private FileSystemWatcher? receiptWatcher;
+    private FileSystemWatcher? activityWatcher;
+    private AuroraAudioStudio.Services.WorkbenchActivityService? activityService;
     private string? receiptStorageWarning;
     private readonly StackPanel storageBanner = new() { Spacing = 8, IsVisible = false };
     private static readonly SolidColorBrush Muted = new(Color.Parse("#5C6D67"));
@@ -117,7 +119,7 @@ public sealed partial class MainWindow : Window
             { e.Handled = true; _ = SafeAsync(async () => { await workspace.SaveProjectAsync(workspace.Drafts[current]); status.Text = text["saved"]; }); }
         };
         InitializeReceiptWatcher();
-        Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); modelOperation?.Cancel(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
+        Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); activityWatcher?.Dispose(); utilityInspectCancellation?.Cancel(); utilityInspectCancellation?.Dispose(); modelOperation?.Cancel(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
         workspace.Queue.Changed += (_, _) => Dispatcher.UIThread.Post(() => { if (current is "tasks" or "home") RenderPage(); });
         workspace.Queue.ProgressChanged += (_, task) => Dispatcher.UIThread.Post(() => { status.Text = task.Title + " · " + task.Stage + " · " + task.ProgressDisplay; if (current == "tasks") UpdateTaskProgress(task); });
         ApplyLanguage();
@@ -207,6 +209,17 @@ public sealed partial class MainWindow : Window
             receiptWatcher.Error += (_, _) => Dispatcher.UIThread.Post(() => { receiptStorageWarning = L("resultWatchUnavailable"); RefreshStorageBanner(); });
             receiptWatcher.EnableRaisingEvents = true;
             receiptStorageWarning = null;
+            activityWatcher?.Dispose(); activityWatcher = null;
+            activityService = new AuroraAudioStudio.Services.WorkbenchActivityService(workspace.Settings, workspace.Queue, workspace.Catalog);
+            var taskRoot = Path.Combine(workspace.Settings.AppDataRoot, "WorkbenchTasks");
+            Directory.CreateDirectory(taskRoot);
+            activityWatcher = new FileSystemWatcher(taskRoot, "*.json");
+            void OnActivity(object? _, FileSystemEventArgs __) => Dispatcher.UIThread.Post(() => { if (activityService?.Import() > 0 && current == "tasks") RenderPage(); });
+            activityWatcher.Created += OnActivity;
+            activityWatcher.Changed += OnActivity;
+            activityWatcher.Renamed += OnActivity;
+            activityWatcher.EnableRaisingEvents = true;
+            activityService.Import();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { receiptStorageWarning = ex.Message; }
     }

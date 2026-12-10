@@ -179,6 +179,17 @@ Check(!catalog.IsInstalled(vocals), "vocals weights require the shared separatio
 var ffmpeg = Path.Combine(settings.Current.LocalAiRoot, "Faster-Whisper-XXL", "Faster-Whisper-XXL", "ffmpeg.exe");
 Fixture(ffmpeg);
 Check(AudioRuntime.FindFfmpeg(settings.Current.LocalAiRoot) == (BundledTools.Find("ffmpeg") ?? ffmpeg), "application-bundled or legacy FFmpeg has deterministic precedence over PATH");
+var cleanInfo = new System.Diagnostics.ProcessStartInfo("python");
+cleanInfo.Environment["PYTHONHOME"] = "C:\\polluted";
+cleanInfo.Environment["PYTHONPATH"] = "C:\\polluted";
+cleanInfo.Environment["VIRTUAL_ENV"] = "C:\\polluted";
+BundledTools.Configure(cleanInfo);
+Check(!cleanInfo.Environment.ContainsKey("PYTHONHOME") && !cleanInfo.Environment.ContainsKey("PYTHONPATH") && !cleanInfo.Environment.ContainsKey("VIRTUAL_ENV"), "BundledTools.Configure clears inherited Python virtual environment variables");
+var loc = new LocalizationService(settings);
+settings.Current.Language = "en-US";
+Check(loc.Translate("首页") == "Home" && loc.Translate("Home") == "Home", "LocalizationService translates phrases with precompiled lookup");
+settings.Current.Language = "zh-CN";
+Check(loc.Translate("Home") == "首页", "LocalizationService reverse-translates English phrases to Simplified Chinese");
 Console.WriteLine($"Behavior checks passed: {passed}. Isolated evidence: {root}");
 await MaintenanceRegression.RunAsync();
 await FunctionRegression.RunAsync();

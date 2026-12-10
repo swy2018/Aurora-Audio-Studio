@@ -9,6 +9,7 @@ public sealed class SingleInstanceGuard : IDisposable
     private readonly EventWaitHandle activationEvent;
     private readonly CancellationTokenSource listenerCancellation = new();
     private readonly bool ownsMutex;
+    private Task? listenerTask;
 
     public bool IsPrimary => ownsMutex;
 
@@ -23,7 +24,7 @@ public sealed class SingleInstanceGuard : IDisposable
     public void Listen(Action activation)
     {
         if (!ownsMutex) return;
-        _ = Task.Run(() =>
+        listenerTask = Task.Run(() =>
         {
             var handles = new WaitHandle[] { activationEvent, listenerCancellation.Token.WaitHandle };
             while (WaitHandle.WaitAny(handles) == 0) activation();
@@ -33,6 +34,7 @@ public sealed class SingleInstanceGuard : IDisposable
     public void Dispose()
     {
         listenerCancellation.Cancel();
+        try { listenerTask?.Wait(TimeSpan.FromMilliseconds(500)); } catch { }
         listenerCancellation.Dispose();
         activationEvent.Dispose();
         if (ownsMutex)

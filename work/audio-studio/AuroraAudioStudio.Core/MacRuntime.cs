@@ -259,6 +259,7 @@ public sealed class MacRuntime : IDisposable
             new Dictionary<string, string> {
                 ["AURORA_WORKBENCH_INSTANCE"] = instance,
                 ["AURORA_RESULT_RECEIPTS"] = Path.Combine(settings.AppDataRoot, "WorkbenchReceipts"),
+                ["AURORA_TASK_EVENTS"] = Path.Combine(settings.AppDataRoot, "WorkbenchTasks"),
                 ["AURORA_MODEL_VERSION"] = ModelStatus(id).Version,
                 ["AURORA_RUNTIME_SIGNATURE"] = VerificationSignature(id)
             });

@@ -1,0 +1,392 @@
+using System.Diagnostics;
+using System.Collections.ObjectModel;
+using System.Reflection;
+using AuroraAudioStudio.Models;
+using AuroraAudioStudio.Services;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Media.Core;
+using Windows.Storage;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.Storage.Pickers;
+
+namespace AuroraAudioStudio;
+
+public sealed partial class MainPage
+{
+    private void RefreshModels()
+    {
+        var states = catalog.GetStates().Select(state =>
+        {
+            if (!modelUpdateChecks.TryGetValue(state.Id, out var check)) return state;
+            if (check.Path == "available")
+                return state with { Status = localization.Translate("有更新"), Health = localization.Translate(check.Message), PrimaryAction = localization.Translate("更新") };
+            return state with { Health = localization.Translate(check.Message) };
+        }).ToList();
+        var availableUpdates = modelUpdateChecks.Count(x => x.Value.Path == "available");
+        UpdateAllModelsButton.Content = localization.Translate("更新全部") + $" ({availableUpdates})";
+        UpdateAllModelsButton.Visibility = availableUpdates > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var filter = (ModelFilterPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "all";
+        var filteredStates = filter switch
+        {
+            "installed" => states.Where(x => x.Installed).ToList(),
+            "default" => states.Where(x => x.EditionDisplay == catalog.DefaultEditionDisplay).ToList(),
+            "optional" => states.Where(x => x.EditionDisplay != catalog.DefaultEditionDisplay).ToList(),
+            "runnable" => states.Where(x => catalog.Find(x.Id)?.IsRunnable == true).ToList(),
+            "managed" => states.Where(x => catalog.Find(x.Id)?.IsRunnable == false).ToList(),
+            "repair" => states.Where(x => !x.Installed && catalog.Find(x.Id) is { } model && Directory.Exists(Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot))).ToList(),
+            _ when ModelFeatureOrder.Contains(filter) => states.Where(x => x.Feature == filter).ToList(),
+            _ => states
+        };
+        var groups = new List<ModelGroup>();
+        foreach (var featureId in ModelFeatureOrder)
+        {
+            var items = filteredStates.Where(x => x.Feature == featureId).ToList();
+            if (items.Count > 0) groups.Add(new(items[0].FeatureDisplay, items));
+        }
+        ModelGroupsSource.Source = groups;
+        ModelsList.ItemsSource = ModelGroupsSource.View;
+        ModelSummaryText.Text = catalog.FormatSummary(states);
+        OutputPathText.Text = settings.Current.OutputRoot;
+    }
+
+    private void ModelFilterPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && !refreshingPickerText && ModelsList is not null) RefreshModels();
+    }
+
+    private bool refreshingWorkspace;
+    private bool workspaceRefreshPending;
+    private async void RefreshWorkspace()
+    {
+        workspaceRefreshPending = true;
+        if (refreshingWorkspace) return;
+        refreshingWorkspace = true;
+        try
+        {
+        do
+        {
+        workspaceRefreshPending = false;
+        RefreshStorageWarning();
+        var snapshot = await Task.Run(() => (Recent: projects.Recent(), Artifacts: projects.Artifacts()));
+        var recent = snapshot.Recent;
+        RecentProjectsList.ItemsSource = recent;
+        ProjectsEmpty.Visibility = recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var task in taskQueue.Items)
+        {
+            task.DisplayStatus = localization.Get(task.Status switch
+            {
+                AuroraTaskStates.Waiting => "taskWaiting",
+                AuroraTaskStates.Preparing => "taskPreparing",
+                AuroraTaskStates.Running => "taskRunning",
+                AuroraTaskStates.Completed => "taskCompleted",
+                AuroraTaskStates.Failed => "taskFailed",
+                AuroraTaskStates.Canceled => "taskCanceled",
+                AuroraTaskStates.Interrupted => "taskInterrupted",
+                _ => "taskInterrupted"
+            });
+            task.DisplayProgress = task.IsIndeterminate ? "" : task.Progress <= 0 ? localization.Translate("等待") : $"{Math.Round(task.Progress * 100):0}%";
+            task.DisplayStage = localization.Translate(task.Stage);
+            task.DisplayMessage = localization.Translate(task.Message);
+        }
+        var active = taskQueue.Items.Where(x => x.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Preparing or AuroraTaskStates.Running).ToList();
+        HomeTasksList.ItemsSource = active.Take(4).ToList();
+        TasksList.ItemsSource = taskQueue.Items.ToList();
+        TasksEmpty.Visibility = taskQueue.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        QueueSummaryText.Text = active.Count == 0 ? localization.Translate("当前没有排队任务") : localization.Format("activeTaskCount", active.Count);
+        var artifacts = snapshot.Artifacts;
+        foreach (var artifact in artifacts) artifact.Summary = FormatArtifactInfo(artifact.Info);
+        ResultsList.ItemsSource = artifacts;
+        ResultsEmpty.Visibility = artifacts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PauseQueueButton.Content = localization.Translate(taskQueue.IsPaused ? "继续队列" : "暂停队列");
+        var current = active.FirstOrDefault(x => x.Status == AuroraTaskStates.Running && x.Feature == feature && x.WorkbenchInstance.Length == 0);
+        UtilityProgress.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+        if (current is not null)
+        {
+            UtilityProgress.Visibility = Visibility.Visible;
+            UtilityProgress.Value = current.ProgressPercent;
+        }
+        } while (workspaceRefreshPending);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { SetStatus(localization.Format("workspaceReadFailed", ex.Message)); }
+        finally { refreshingWorkspace = false; }
+    }
+
+    private void ModelHeader_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ModelHeaderActions is null || ModelHeaderTitle is null) return;
+        var narrow = e.NewSize.Width < 900;
+        Grid.SetRow(ModelHeaderActions, narrow ? 1 : 0);
+        Grid.SetColumn(ModelHeaderActions, narrow ? 0 : 1);
+        Grid.SetColumnSpan(ModelHeaderTitle, narrow ? 2 : 1);
+        Grid.SetColumnSpan(ModelHeaderActions, narrow ? 2 : 1);
+        var compact = e.NewSize.Width < 700;
+        ModelHeaderTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        ModelHeaderActions.Spacing = compact ? 6 : 10;
+        ModelFilterPicker.Width = compact ? 120 : 150;
+        ModelHeaderActions.Margin = new Thickness(0, narrow && !compact ? 12 : 0, 0, 0);
+    }
+
+    private void RefreshTaskProgress(AuroraTaskRecord task)
+    {
+        task.DisplayProgress = task.IsIndeterminate ? "" : $"{Math.Round(task.Progress * 100):0}%";
+        task.DisplayStage = localization.Translate(task.Stage);
+        task.DisplayMessage = localization.Translate(task.Message);
+        task.NotifyDisplayChanged();
+        if (task.Feature == feature && task.Status == AuroraTaskStates.Running)
+        {
+            UtilityProgress.Visibility = Visibility.Visible;
+            UtilityProgress.Value = task.ProgressPercent;
+        }
+    }
+
+    private async Task ImportWorkbenchResultsAsync()
+    {
+        try
+        {
+            var changed = workbenchActivities.Import();
+            var imported = await workbenchResults.ImportAsync();
+            if (changed > 0 || imported > 0) RefreshWorkspace();
+            if (imported > 0) RefreshModels();
+            if (imported > 0) FooterStatus.Text = localization.Translate("成品已自动加入成品库。");
+        }
+        catch (Exception ex) { FooterStatus.Text = localization.Format("resultImportFailed", ex.Message); }
+    }
+
+    private async void CheckAllModelsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (modelBatchUpdating || !await TryBeginMaintenanceAsync()) { SetStatus("已有维护操作正在进行，请等待完成或取消后再试。"); return; }
+        CheckAllModelsButton.IsEnabled = false;
+        UpdateAllModelsButton.IsEnabled = false;
+        using var cancellation = new CancellationTokenSource();
+        modelCheckCancellation = cancellation;
+        try
+        {
+            SetStatus("正在检查模型更新…");
+            ResetGlobalUpdate();
+            ShowGlobalUpdate(0, "正在检查模型更新…", false, true);
+            using var checkProgress = new OperationProgress<ModelCheckProgress>(value =>
+            {
+                var percentage = value.Total == 0 ? 0 : value.Completed * 100d / value.Total;
+                ShowGlobalUpdate(percentage, $"正在检查模型更新 {value.Completed}/{value.Total}", false, true);
+                UpdateActivityText.Text = value.ModelName;
+            }, action => DispatcherQueue.TryEnqueue(() => action()), cancellation.Token);
+            var results = await modelUpdater.CheckAllAsync(checkProgress, cancellation.Token);
+            modelUpdateChecks.Clear();
+            foreach (var result in results) modelUpdateChecks[result.Key] = result.Value;
+            var available = results.Count(x => x.Value.Path == "available");
+            var currentCount = results.Count(x => x.Value.Path == "current");
+            var absent = results.Count(x => x.Value.Path == "not-installed");
+            var failed = results.Count - available - currentCount - absent;
+            SetStatus(localization.Format("maintenanceCheckSummary", available, currentCount, absent, failed));
+            RefreshModels();
+        }
+        catch (OperationCanceledException) { SetStatus("模型更新检查已取消。"); }
+        catch (Exception ex) { SetStatus(localization.Translate("检查未完成：") + ex.Message); }
+        finally
+        {
+            if (ReferenceEquals(modelCheckCancellation, cancellation)) modelCheckCancellation = null;
+            HideGlobalUpdate();
+            updateFlow.End();
+            CheckAllModelsButton.IsEnabled = true;
+            UpdateAllModelsButton.IsEnabled = true;
+        }
+    }
+
+    private async void ModelUpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not string id || catalog.Find(id) is not { } model) return;
+        if (modelBatchUpdating || !await TryBeginMaintenanceAsync()) { SetStatus("已有维护操作正在进行，请等待完成或取消后再试。"); return; }
+        OperationResult check;
+        ModelRepairPlan? repairPlan = null;
+        using (var cancellation = new CancellationTokenSource())
+        {
+            modelCheckCancellation = cancellation;
+            try
+            {
+                ResetGlobalUpdate();
+                ShowGlobalUpdate(0, catalog.DisplayName(model), true, true);
+                using var repairProgress = new OperationProgress<ModelInstallProgress>(
+                    value => ShowGlobalUpdate(value.Percentage ?? 0, localization.Translate(value.Stage), true, true),
+                    action => DispatcherQueue.TryEnqueue(() => action()), cancellation.Token);
+                check = await modelUpdater.CheckAsync(model, cancellation.Token);
+                if (check.Path != "available") repairPlan = await modelUpdater.InspectRepairAsync(model, cancellation.Token, repairProgress);
+            }
+            catch (OperationCanceledException) { SetStatus("模型更新检查已取消。"); return; }
+            catch (Exception ex) { SetStatus(localization.Translate("检查未完成：") + ex.Message); return; }
+            finally { modelCheckCancellation = null; HideGlobalUpdate(); updateFlow.End(); }
+        }
+        modelUpdateChecks[id] = check;
+        RefreshModels();
+        var isUpdate = check.Path == "available";
+        if (modelUpdater.FindRunningProcess(model) is { } runningProcess)
+        {
+            await ShowModelInUseDialogAsync(runningProcess);
+            SetStatus(string.Format(localization.Translate("请先保存并关闭 {0}，然后重新点击更新。Aurora 不会强制关闭它，以免丢失未保存内容。"), runningProcess));
+            return;
+        }
+        var installed = catalog.IsInstalled(model);
+        var repair = installed && !isUpdate;
+        if (repairPlan?.Kind == ModelRepairKind.Blocked) { SetStatus(repairPlan.Detail); return; }
+        var repairText = repairPlan is null ? "" : localization.Translate(repairPlan.Detail) + "\n\n" + localization.Translate(repairPlan.Kind switch
+        {
+            ModelRepairKind.Healthy => "repairCheckedScope",
+            ModelRepairKind.RuntimeOnly => "仅修复运行环境，保留模型权重。依赖包可能重新下载，旧环境保留供回退。",
+            ModelRepairKind.MissingFiles => "repairDamagedFiles",
+            _ => "无法安全执行局部修复，将使用完整部署流程，并保留可回退版本。"
+        });
+        if (repairPlan?.Kind == ModelRepairKind.MissingFiles)
+            repairText += "\n" + (repairPlan.DownloadBytes > 0 ? localization.Format("repairDownloadSize", repairPlan.DownloadBytes / 1048576d) : localization.Get("downloadSizeUnknown"))
+                + "\n" + string.Join("\n", repairPlan.Files.Select(x => x.RelativePath));
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = catalog.DisplayName(model),
+            Content = repairPlan is not null ? repairText : repair ? "将重新校验并部署此模型的运行环境，可能重新下载文件。是否继续修复？"
+                : installed ? "发现新版本。Aurora 会保留可恢复的版本信息，是否现在更新？"
+                : "此模型尚未安装。Aurora 将从官方来源下载并校验文件，是否继续？",
+            PrimaryButtonText = repairPlan?.Kind == ModelRepairKind.Healthy ? "" : localization.Translate(repairPlan is not null && Directory.Exists(repairPlan.Root) ? "修复" : installed ? "更新" : "安装"),
+            SecondaryButtonText = repairPlan?.Kind == ModelRepairKind.Healthy && (model.UpdateKind == "uv-package" || model.Id.StartsWith("qwen3-tts-")) ? localization.Get("repairRuntime") : "",
+            CloseButtonText = localization.Translate("稍后")
+        };
+        var choice = await ShowDialogAsync(dialog);
+        if (choice == ContentDialogResult.Secondary && repairPlan is not null)
+        {
+            var confirm = new ContentDialog { XamlRoot = XamlRoot, Title = localization.Get("repairRuntime"),
+                Content = localization.Translate("仅修复运行环境，保留模型权重。依赖包可能重新下载，旧环境保留供回退。"),
+                PrimaryButtonText = localization.Translate("修复"), CloseButtonText = localization.Get("close") };
+            if (await ShowDialogAsync(confirm) != ContentDialogResult.Primary) return;
+            repairPlan = repairPlan with { Kind = ModelRepairKind.RuntimeOnly };
+            choice = ContentDialogResult.Primary;
+        }
+        if (choice == ContentDialogResult.Primary)
+        {
+            check = await RunModelInstallAsync(model, repairPlan: repairPlan);
+            modelUpdateChecks[id] = check.Success ? new OperationResult(true, check.Message, "current")
+                : isUpdate ? new OperationResult(false, check.Message, "available") : check;
+        }
+        SetStatus(model.Name + "：" + check.Message); RefreshModels();
+    }
+
+    private async Task ShowModelInUseDialogAsync(string processName)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = localization.Translate("组件正在使用"),
+            Content = string.Format(localization.Translate("请先保存并关闭 {0}，然后重新点击更新。Aurora 不会强制关闭它，以免丢失未保存内容。"), processName),
+            CloseButtonText = localization.Translate("知道了")
+        };
+        await ShowDialogAsync(dialog);
+    }
+
+    private async void UpdateAllModelsButton_Click(object sender, RoutedEventArgs e)
+    {
+        await CancelSilentModelCheckAsync();
+        if (modelBatchUpdating || updateFlow.IsRunning) { SetStatus("已有维护操作正在进行，请等待完成或取消后再试。"); return; }
+        var pending = modelUpdateChecks.Where(x => x.Value.Path == "available").Select(x => x.Key).ToList();
+        if (pending.Count == 0) { RefreshModels(); return; }
+        var blockers = new List<string>();
+        foreach (var id in pending)
+        {
+            if (catalog.Find(id) is not { } model) continue;
+            if (modelUpdater.FindRunningProcess(model) is { } runningProcess) blockers.Add($"{model.Name} — {runningProcess}");
+        }
+        if (blockers.Count > 0)
+        {
+            var blockedDialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = localization.Translate("组件正在使用"),
+                Content = string.Format(localization.Translate("以下组件仍在运行，请先保存并关闭后再更新：\n{0}"), string.Join("\n", blockers)),
+                CloseButtonText = localization.Translate("知道了")
+            };
+            await ShowDialogAsync(blockedDialog);
+            return;
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = localization.Translate("更新全部"),
+            Content = localization.Translate("将按顺序更新所有已发现的新版本，并保留可回退版本。是否继续？"),
+            PrimaryButtonText = localization.Translate("更新"),
+            CloseButtonText = localization.Translate("取消")
+        };
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+
+        if (modelBatchUpdating || updateFlow.IsRunning) { SetStatus("已有维护操作正在进行，请等待完成或取消后再试。"); return; }
+        CheckAllModelsButton.IsEnabled = false;
+        UpdateAllModelsButton.IsEnabled = false;
+        modelBatchUpdating = true;
+        var succeeded = 0;
+        var failed = 0;
+        var canceled = false;
+        try
+        {
+            foreach (var id in pending)
+            {
+                if (catalog.Find(id) is not { } model) continue;
+                SetStatus($"正在更新 {model.Name}…");
+                var result = await RunModelInstallAsync(model, fromBatch: true);
+                if (result.Path == "canceled") { canceled = true; break; }
+                if (result.Success)
+                {
+                    succeeded++;
+                    modelUpdateChecks[id] = new OperationResult(true, result.Message, "current");
+                }
+                else
+                {
+                    failed++;
+                    modelUpdateChecks[id] = new OperationResult(false, result.Message, "available");
+                }
+                RefreshModels();
+            }
+            SetStatus(canceled ? localization.Format("maintenanceBatchCanceled", succeeded) : failed == 0 ? $"已更新 {succeeded} 个组件。" : $"已更新 {succeeded} 个组件，{failed} 个未完成。可再次检查后重试。");
+        }
+        finally
+        {
+            modelBatchUpdating = false;
+            CheckAllModelsButton.IsEnabled = true;
+            UpdateAllModelsButton.IsEnabled = true;
+            RefreshModels();
+        }
+    }
+
+    private async void ModelRollbackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not string id || catalog.Find(id) is not { } model) return;
+        if (modelBatchUpdating || !await TryBeginMaintenanceAsync()) { SetStatus("已有维护操作正在进行，请等待完成或取消后再试。"); return; }
+        try
+        {
+            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "恢复模型版本", Content = $"将 {model.Name} 恢复到上一个已记录版本。处理记录和成品不会受影响。", PrimaryButtonText = "恢复", CloseButtonText = "取消" };
+            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+            var result = await modelUpdater.RollbackAsync(model); SetStatus(result.Message); RefreshModels();
+        }
+        finally { updateFlow.End(); }
+    }
+
+    private async void ModelUninstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not string id || catalog.Find(id) is not { } model) return;
+        if (modelBatchUpdating || !await TryBeginMaintenanceAsync()) { SetStatus("已有维护操作正在进行，请等待完成或取消后再试。"); return; }
+        try
+        {
+            var path = Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot);
+            if (!Directory.Exists(path)) { SetStatus("此模型当前未安装。 "); return; }
+            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "卸载模型", Content = $"将 {model.Name} 移到 Windows 回收站。Aurora、处理记录和成品会保留。", PrimaryButtonText = "移到回收站", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close };
+            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+            try { await Task.Run(() => Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)); SetStatus(model.Name + " 已移到回收站。 "); }
+            catch (Exception ex) { SetStatus("卸载未完成：" + ex.Message); }
+            RefreshModels();
+        }
+        finally { updateFlow.End(); }
+    }
+
+    private async void CheckAppUpdateButton_Click(object sender, RoutedEventArgs e) => await RunAppUpdateFlowAsync(true);
+    private async void RollbackAppButton_Click(object sender, RoutedEventArgs e) => await RunAppUpdateFlowAsync(true, rollback: true);
+
+}

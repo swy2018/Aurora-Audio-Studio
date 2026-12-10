@@ -2,7 +2,7 @@ namespace AuroraAudioStudio.Services;
 
 public sealed class LocalizationService(SettingsService settings)
 {
-    private readonly Dictionary<string, string[]> values = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string[]> values = new(StringComparer.OrdinalIgnoreCase)
     {
         ["scoreRepaired"] = ["已按轨尾补全 {0} 个音符；跳过 {1} 个无法确定时长的音符。原 MIDI 未修改。", "已依軌尾補全 {0} 個音符；略過 {1} 個無法確定長度的音符。原始 MIDI 未修改。", "Closed {0} notes at track end; skipped {1} with no measurable duration. Original MIDI unchanged.", "トラック末尾で {0} 音を補完し、長さを確定できない {1} 音は除外しました。元の MIDI は変更していません。"],
         ["modelSourceAheadReport"] = ["本地源码较新，未建议降级。运行代码：{0}。未发布源码：{1}。权重更新数：{2}。", "本機原始碼較新，未建議降級。發佈目標：{0}。未發佈原始碼：{1}。模型更新數：{2}。", "Installed source is newer; no downgrade is offered. Release target: {0}. Unreleased revision: {1}. Weight updates: {2}.", "導入済みソースの方が新しいため、ダウングレードは案内しません。リリース対象：{0}。未リリースの修訂：{1}。重みの更新数：{2}。"],
@@ -363,7 +363,7 @@ public sealed class LocalizationService(SettingsService settings)
         ["healthSafeOff"] = ["仅通过完整性检查的引擎可以启动", "僅通過完整性檢查的引擎可以啟動", "Only engines that pass integrity checks can start", "整合性チェックに合格したエンジンのみ起動できます"],
     };
 
-    private readonly Dictionary<string, string[]> phrases = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string[]> phrases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["模型目录过长，Windows 无法可靠加载运行组件。请在设置中选择较短的模型目录，例如 C:\\LocalAI；现有文件未被移动。"] = ["模型目录过长，Windows 无法可靠加载运行组件。请在设置中选择较短的模型目录，例如 C:\\LocalAI；现有文件未被移动。", "模型目錄過長，Windows 無法可靠載入執行元件。請在設定中選擇較短的模型目錄，例如 C:\\LocalAI；現有檔案未被移動。", "The model path is too long for Windows runtime libraries. Choose a shorter model directory in Settings, such as C:\\LocalAI. Existing files have not been moved.", "モデルのパスが長すぎるため、Windows でランタイムを読み込めません。設定で C:\\LocalAI などの短いモデルフォルダーを選択してください。既存ファイルは移動していません。"],
         ["AI 配音"] = ["AI 配音", "AI 配音", "AI voice", "AI 音声"],
@@ -635,23 +635,20 @@ public sealed class LocalizationService(SettingsService settings)
         if (string.IsNullOrEmpty(source)) return source;
         if (source.StartsWith("Starting ", StringComparison.Ordinal)) source = "正在启动 " + source[9..];
         if (values.ContainsKey(source) || phrases.ContainsKey(source)) return Get(source);
-        var pair = phrases.Concat(values).FirstOrDefault(x => x.Value.Contains(source, StringComparer.OrdinalIgnoreCase));
-        if (pair.Value is null)
+        if (!ReverseLookup.Value.TryGetValue(source, out var matched))
         {
-            foreach (var template in templates.Append(values["modelSourceAheadReport"]).Append(values["modelSourceReport"]))
+            var index = settings.EffectiveLanguage() switch { "zh-TW" => 1, "en-US" => 2, "ja-JP" => 3, _ => 0 };
+            foreach (var (pattern, template) in CompiledTemplates.Value)
             {
-                var pattern = "^" + System.Text.RegularExpressions.Regex.Escape(template[0]).Replace("\\{0}", "(.+?)").Replace("\\{1}", "(.+?)").Replace("\\{2}", "(.+?)") + "$";
-                var match = System.Text.RegularExpressions.Regex.Match(source, pattern, System.Text.RegularExpressions.RegexOptions.Singleline);
+                var match = pattern.Match(source);
                 if (!match.Success) continue;
-                var index = settings.EffectiveLanguage() switch { "zh-TW" => 1, "en-US" => 2, "ja-JP" => 3, _ => 0 };
                 var args = match.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Select(group => string.Join(" · ", group.Value.Split(" · ").Select(part => phrases.ContainsKey(part) || values.ContainsKey(part) ? Get(part) : part))).Cast<object>().ToArray();
                 return string.Format(template[index], args);
             }
             return source;
         }
-        return settings.EffectiveLanguage() switch { "zh-TW" => pair.Value[1], "en-US" => pair.Value[2], "ja-JP" => pair.Value[3], _ => pair.Value[0] };
+        return settings.EffectiveLanguage() switch { "zh-TW" => matched[1], "en-US" => matched[2], "ja-JP" => matched[3], _ => matched[0] };
     }
-
     private static readonly string[][] templates =
     [
         ["分轨结果不完整或重复：{0}", "分軌結果不完整或重複：{0}", "Missing or duplicate stem: {0}", "音源分離の不足または重複：{0}"],
@@ -688,6 +685,24 @@ public sealed class LocalizationService(SettingsService settings)
         ["当前可用空间：{0}", "目前可用空間：{0}", "Available disk space: {0}", "空き容量：{0}"],
         ["任务失败：{0}", "任務失敗：{0}", "Task failed: {0}", "タスクが失敗しました：{0}"]
     ];
+
+    private static readonly Lazy<Dictionary<string, string[]>> ReverseLookup = new(() =>
+    {
+        var map = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in phrases.Concat(values))
+            foreach (var variant in entry.Value)
+                if (!string.IsNullOrEmpty(variant)) map.TryAdd(variant, entry.Value);
+        return map;
+    });
+
+    private static readonly Lazy<(System.Text.RegularExpressions.Regex Pattern, string[] Translations)[]> CompiledTemplates = new(() =>
+        templates.Append(values["modelSourceAheadReport"]).Append(values["modelSourceReport"])
+            .Select(template => (
+                new System.Text.RegularExpressions.Regex(
+                    "^" + System.Text.RegularExpressions.Regex.Escape(template[0]).Replace("\\{0}", "(.+?)").Replace("\\{1}", "(.+?)").Replace("\\{2}", "(.+?)") + "$",
+                    System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled),
+                template))
+            .ToArray());
 
     public string Format(string key, params object[] args) => string.Format(Get(key), args);
 

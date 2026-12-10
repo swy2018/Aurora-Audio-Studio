@@ -13,6 +13,7 @@ namespace AuroraAudioStudio.Mac;
 public sealed partial class MainWindow
 {
     private LocalWorkbenchServer? utilityPreviewServer;
+    private CancellationTokenSource? utilityInspectCancellation;
     private readonly Dictionary<string, string> utilitySelection = [];
     private readonly Dictionary<string, List<(DateTime At, string Key, object[] Args)>> utilityLogs = [];
 
@@ -28,7 +29,7 @@ public sealed partial class MainWindow
         var sourceList = new ListBox { MinHeight = 112, MaxHeight = 180, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetAutomationId(sourceList, "utility-sources");
         sourceList.ItemsSource = draft.Sources.Select(p => Path.GetFileName(p) + (File.Exists(p) ? "  ·  " + Path.GetExtension(p).TrimStart('.').ToUpperInvariant() : "  ·  " + text["missingSource"])).ToArray();
-        var preview = new Grid { MinHeight = 140 };
+        var preview = new Grid { MinHeight = 140, MaxHeight = 230, ClipToBounds = true };
         var emptyPreview = VStack(Txt("♫", 26, true), Txt(L("选择素材后可在此预览"), 12));
         foreach (var label in emptyPreview.Children.OfType<TextBlock>()) label.TextAlignment = TextAlignment.Center;
         emptyPreview.VerticalAlignment = VerticalAlignment.Center; emptyPreview.HorizontalAlignment = HorizontalAlignment.Center;
@@ -57,13 +58,18 @@ public sealed partial class MainWindow
             if (sourceList.SelectedIndex < 0 || sourceList.SelectedIndex >= draft.Sources.Count) return;
             draft.Source = draft.Sources[sourceList.SelectedIndex]; utilitySelection[feature] = draft.Source; Preview(draft.Source);
             var path = draft.Source;
+            utilityInspectCancellation?.Cancel();
+            utilityInspectCancellation?.Dispose();
+            var inspectCts = new CancellationTokenSource();
+            utilityInspectCancellation = inspectCts;
             inputMetadata.Text = L("inputInspecting");
             try
             {
-                var info = await MediaInputPolicy.InspectAsync(path, workspace.Settings.Current.LocalAiRoot);
-                if (current == feature && draft.Source == path) inputMetadata.Text = workspace.Localization.Format("audioSummary", ArtifactPresentation.Duration(info.DurationSeconds), info.SampleRate, info.Channels);
+                var info = await MediaInputPolicy.InspectAsync(path, workspace.Settings.Current.LocalAiRoot, inspectCts.Token);
+                if (!inspectCts.IsCancellationRequested && current == feature && draft.Source == path) inputMetadata.Text = workspace.Localization.Format("audioSummary", ArtifactPresentation.Duration(info.DurationSeconds), info.SampleRate, info.Channels);
             }
-            catch (Exception ex) { if (current == feature && draft.Source == path) inputMetadata.Text = workspace.Localization.Format("inputCheckFailed", L(ex.Message)); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { if (!inspectCts.IsCancellationRequested && current == feature && draft.Source == path) inputMetadata.Text = workspace.Localization.Format("inputCheckFailed", L(ex.Message)); }
         };
         var add = ActionButton(L("添加素材"), async () =>
         {
@@ -89,7 +95,7 @@ public sealed partial class MainWindow
         var sources = VStack(sourceHeading, sourceList, Txt(text["batchSourcesHint"], 12));
         var sourceGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,2*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 18, RowSpacing = 12 };
         sourceGrid.Children.Add(sources);
-        var previewPanel = Panel(preview, "#EFF7F3"); previewPanel.Padding = new Thickness(10); Grid.SetColumn(previewPanel, 1); sourceGrid.Children.Add(previewPanel);
+        var previewPanel = Panel(preview, "#EFF7F3"); previewPanel.Padding = new Thickness(10); previewPanel.ClipToBounds = true; Grid.SetColumn(previewPanel, 1); sourceGrid.Children.Add(previewPanel);
         form.Children.Add(sourceGrid);
         form.Children.Add(inputMetadata);
         form.Children.Add(Rule()); form.Children.Add(Txt(L("处理引擎"), 15, true));

@@ -55,6 +55,9 @@ public static class BundledTools
         info.Environment["PYTHONUTF8"] = "1";
         info.Environment["PYTHONIOENCODING"] = "utf-8";
         info.Environment["PYTHONUNBUFFERED"] = "1";
+        info.Environment.Remove("PYTHONHOME");
+        info.Environment.Remove("PYTHONPATH");
+        info.Environment.Remove("VIRTUAL_ENV");
         if (info.RedirectStandardOutput) info.StandardOutputEncoding = Encoding.UTF8;
         if (info.RedirectStandardError) info.StandardErrorEncoding = Encoding.UTF8;
     }

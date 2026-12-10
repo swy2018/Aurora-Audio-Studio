@@ -7,12 +7,21 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from filelock import FileLock
 from download_models import CATALOG, digest, download, emit, validate_required
 from install_environment import install, environment_path, IMPORTS
 import source_updates
 
 SOURCES = {"ace": ("ace-step", "https://github.com/ace-step/ACE-Step-1.5.git"), "seed": ("seed-vc", "https://github.com/Plachtaa/seed-vc.git")}
+
+
+def write_atomic(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
+    pending.write_text(text, encoding="utf-8")
+    os.replace(pending, path)
 
 
 def trash_model(base):
@@ -27,7 +36,16 @@ def environment(root, family, repair=False, update_source=False):
         source = root / "sources" / name
         source.parent.mkdir(parents=True, exist_ok=True)
         if not (source / ".git").exists():
-            subprocess.run(["git", "clone", "--depth", "1", url, str(source)], check=True)
+            staging = source.with_name(source.name + ".clone-" + uuid.uuid4().hex)
+            try:
+                subprocess.run(["git", "clone", "--depth", "1", url, str(staging)], check=True)
+                if source.exists():
+                    shutil.rmtree(source)
+                staging.rename(source)
+            except BaseException:
+                if staging.exists():
+                    shutil.rmtree(staging, ignore_errors=True)
+                raise
     marker = environment_path(root, family) / "aurora-runtime.json"
     if repair or not marker.exists():
         emit("progress", stage="安装 Mac 运行环境", model=family)
@@ -52,18 +70,18 @@ def _check(root, model, deep=True):
     if family == "subtitle-edit":
         from subtitle_edit import verify, APP
         verify(current / APP)
-        (current / "health.json").write_text(json.dumps(dict(at=time.time(), files=True, imports=False, inference=False)))
+        write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=False, inference=False)))
         emit("completed", model=model, message="Subtitle Edit 文件、签名与 Apple 公证检查通过。")
         return
     if CATALOG[model].get("download_only"):
-        (current / "health.json").write_text(json.dumps(dict(at=time.time(), files=True, imports=False, inference=False)))
+        write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=False, inference=False)))
         emit("completed", model=model, message="模型文件校验通过；与 Windows 原版相同，此组件仅提供模型管理。")
         return
     python = environment_path(root, family) / "bin/python"
     subprocess.run([str(python), "-c", "import " + IMPORTS[family]], check=True, timeout=180)
     if family == "transkun":
         subprocess.run([str(python), "-c", "from importlib.resources import files; p=files('transkun')/'pretrained/2.0.pt'; assert p.is_file() and p.stat().st_size>50000000"],check=True)
-    (current / "health.json").write_text(json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
+    write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
     emit("completed", model=model, message="文件校验与运行环境检查通过；生成质量以实际任务为准。")
 
 
@@ -73,7 +91,7 @@ def check(root, model, deep=True):
     except Exception as error:
         current = root / "models" / model / "current"
         if model in CATALOG and current.is_dir() and current.resolve().is_relative_to(root.resolve()):
-            (current / "health.json").write_text(json.dumps(dict(at=time.time(), failed=True, message=str(error)), ensure_ascii=False))
+            write_atomic(current / "health.json", json.dumps(dict(at=time.time(), failed=True, message=str(error)), ensure_ascii=False))
         raise
 
 
@@ -105,33 +123,34 @@ def action(root, model, command):
                 download(root, model, update=command=="update")
             check(root, model)
             if command == "update":
-                (base / "current/update-status.json").write_text(json.dumps(dict(at=time.time(), available=False, message="模型更新完成。", updates=[])))
+                write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=False, message="模型更新完成。", updates=[])))
         except Exception as error:
             if command == "update" and (base / "current").exists():
-                (base / "current/update-status.json").write_text(json.dumps(dict(at=time.time(), available=True, message="更新未完成，可重试：" + str(error)), ensure_ascii=False))
+                write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=True, message="更新未完成，可重试：" + str(error)), ensure_ascii=False))
             raise
     elif command == "check":
         with FileLock(str(base / ".lock"), timeout=0):
             check(root, model)
     elif command == "updates":
-        if family == "subtitle-edit":
-            from subtitle_edit import updates
-            updates(base)
-            return
-        from huggingface_hub import HfApi
-        receipt = json.loads((base / "current/receipt.json").read_text())
-        changes = [a["repo"] for a in receipt["assets"] if "repo" in a and
-            (HfApi().space_info if a.get("repo_type") == "space" else HfApi().model_info)(a["repo"]).sha != a["revision"]]
-        message = "发现更新：" + ", ".join(changes) if changes else "已检查可追踪的模型权重，未发现更新。源码与运行依赖不在本次检查范围内。"
-        code = None
-        if family in source_updates.PACKAGES:
-            code = source_updates.check(environment_path(root, family), family)
-            message = "运行代码：" + code["target"]["version"] + "。未发布源码：" + (code["unreleased"] or "—") + "。权重更新数：" + str(len(changes)) + "。"
-            if code.get("newer_local"):
-                message = "本地源码较新，未建议降级。" + message
-        result = dict(at=time.time(), available=bool(changes) or bool(code and code["available"]), message=message, updates=changes, source=code)
-        (base / "current/update-status.json").write_text(json.dumps(result, ensure_ascii=False))
-        emit("completed", model=model, message=message, updates=changes)
+        with FileLock(str(base / ".lock"), timeout=0):
+            if family == "subtitle-edit":
+                from subtitle_edit import updates
+                updates(base)
+                return
+            from huggingface_hub import HfApi
+            receipt = json.loads((base / "current/receipt.json").read_text(encoding="utf-8"))
+            changes = [a["repo"] for a in receipt["assets"] if "repo" in a and
+                (HfApi().space_info if a.get("repo_type") == "space" else HfApi().model_info)(a["repo"]).sha != a["revision"]]
+            message = "发现更新：" + ", ".join(changes) if changes else "已检查可追踪的模型权重，未发现更新。源码与运行依赖不在本次检查范围内。"
+            code = None
+            if family in source_updates.PACKAGES:
+                code = source_updates.check(environment_path(root, family), family)
+                message = "运行代码：" + code["target"]["version"] + "。未发布源码：" + (code["unreleased"] or "—") + "。权重更新数：" + str(len(changes)) + "。"
+                if code.get("newer_local"):
+                    message = "本地源码较新，未建议降级。" + message
+            result = dict(at=time.time(), available=bool(changes) or bool(code and code["available"]), message=message, updates=changes, source=code)
+            write_atomic(base / "current/update-status.json", json.dumps(result, ensure_ascii=False))
+            emit("completed", model=model, message=message, updates=changes)
     elif command == "rollback":
         with FileLock(str(base / ".lock"), timeout=0):
             previous, current, temporary = base / "previous", base / "current", base / "swap"

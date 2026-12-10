@@ -31,7 +31,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../AuroraAudioStudio.Core/ArtifactExport.cs" Link="Services/ArtifactExport.cs" />
+    <ProjectReference Include="..\AuroraAudioStudio.Core\AuroraAudioStudio.Core.csproj" />
     <EmbeddedResource Include="..\..\..\docs\release.json" LogicalName="Aurora.Release.json" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />

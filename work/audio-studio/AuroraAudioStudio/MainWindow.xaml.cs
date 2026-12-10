@@ -38,9 +38,12 @@ public sealed partial class MainWindow : Window
         // Navigate the root frame to the main page on startup.
         RootFrame.Navigate(typeof(MainPage));
         var saved = windowState.Load();
-        normalWidth = saved.Width;
-        normalHeight = saved.Height;
-        AppWindow.Resize(new SizeInt32(saved.Width, saved.Height));
+        var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var maxWidth = Math.Max(960, workArea.Width);
+        var maxHeight = Math.Max(640, workArea.Height);
+        normalWidth = Math.Clamp(saved.Width, 960, maxWidth);
+        normalHeight = Math.Clamp(saved.Height, 640, maxHeight);
+        AppWindow.Resize(new SizeInt32(normalWidth, normalHeight));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = 960;

@@ -3,34 +3,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.9.0</Version>
+    <Version>2.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../AuroraAudioStudio/Services/AppReleaseVersion.cs" Link="Services/AppReleaseVersion.cs" />
-    <Compile Include="../AuroraAudioStudio/Models/AppModels.cs" Link="Models/AppModels.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/SettingsService.cs" Link="Services/SettingsService.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/SettingsPathValidator.cs" Link="Services/SettingsPathValidator.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/LocalizationService.cs" Link="Services/LocalizationService.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ProjectService.cs" Link="Services/ProjectService.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ProjectDocumentMigrator.cs" Link="Services/ProjectDocumentMigrator.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/TaskQueueService.cs" Link="Services/TaskQueueService.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ArtifactValidator.cs" Link="Services/ArtifactValidator.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/StemOutputValidation.cs" Link="Services/StemOutputValidation.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/MidiScore.cs" Link="Services/MidiScore.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ArtifactPresentation.cs" Link="Services/ArtifactPresentation.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/AudioRuntime.cs" Link="Services/AudioRuntime.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/MediaInputPolicy.cs" Link="Services/MediaInputPolicy.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/BackgroundProcess.cs" Link="Services/BackgroundProcess.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/BundledTools.cs" Link="Services/BundledTools.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ModelCatalogService.cs" Link="Services/ModelCatalogService.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ModelHealthPolicy.cs" Link="Services/ModelHealthPolicy.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ModelInstallPlanner.cs" Link="Services/ModelInstallPlanner.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/ModelInstallTransaction.cs" Link="Services/ModelInstallTransaction.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/RuntimeEnvironment.cs" Link="Services/RuntimeEnvironment.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/WorkbenchLocalization.cs" Link="Services/WorkbenchLocalization.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/WorkbenchResultService.cs" Link="Services/WorkbenchResultService.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/UpdateFlowGuard.cs" Link="Services/UpdateFlowGuard.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/OperationProgress.cs" Link="Services/OperationProgress.cs" />
-    <Compile Include="../AuroraAudioStudio/Services/WorkbenchReadiness.cs" Link="Services/WorkbenchReadiness.cs" />
+    <InternalsVisibleTo Include="Aurora Audio Studio" />
+    <InternalsVisibleTo Include="AuroraAudioStudio" />
+    <InternalsVisibleTo Include="AuroraAudioStudio.Mac" />
+    <InternalsVisibleTo Include="Aurora" />
+    <InternalsVisibleTo Include="AuroraAudioStudio.Desktop" />
+    <InternalsVisibleTo Include="AuroraAudioStudio.BehaviorTests" />
+    <InternalsVisibleTo Include="AuroraAudioStudio.UpdateFlowTests" />
+    <InternalsVisibleTo Include="AuroraAudioStudio.MacTests" />
   </ItemGroup>
 </Project>

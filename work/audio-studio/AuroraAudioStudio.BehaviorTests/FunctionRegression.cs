@@ -103,7 +103,7 @@ internal static class FunctionRegression
         var repo = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio/MainPage.xaml.cs"))) repo = repo.Parent;
         if (repo is null) throw new DirectoryNotFoundException("Run functional regressions from the repository.");
-        var main = File.ReadAllText(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio/MainPage.xaml.cs"));
+        var main = string.Join("\n", Directory.EnumerateFiles(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio"), "MainPage*.cs").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(File.ReadAllText));
         var macPage = File.ReadAllText(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio.Mac/MainWindow.cs"));
         var progressHandler = macPage.Split('\n').Single(line => line.Contains("workspace.Queue.ProgressChanged +="));
         Check(progressHandler.Contains("UpdateTaskProgress(task)") && !progressHandler.Contains("RenderPage()"), "Mac task-progress notification updates its existing row without replacing the page");

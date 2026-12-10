@@ -1,0 +1,348 @@
+using System.Diagnostics;
+using System.Collections.ObjectModel;
+using System.Reflection;
+using AuroraAudioStudio.Models;
+using AuroraAudioStudio.Services;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Media.Core;
+using Windows.Storage;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.Storage.Pickers;
+
+namespace AuroraAudioStudio;
+
+public sealed partial class MainPage
+{
+    private async void BrowseButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
+    {
+        var picker = new FileOpenPicker(App.MainWindow.AppWindow.Id);
+        foreach (var extension in MediaInputPolicy.Extensions(feature)) picker.FileTypeFilter.Add(extension);
+        var files = await picker.PickMultipleFilesAsync();
+        if (files.Count == 0) return;
+        var storageFiles = new List<StorageFile>();
+        foreach (var file in files)
+        {
+            try { storageFiles.Add(await StorageFile.GetFileFromPathAsync(file.Path)); }
+            catch { }
+        }
+        await AddSourcesAsync(storageFiles);
+    });
+
+    private async Task AddSourcesAsync(IEnumerable<StorageFile> files)
+    {
+        var added = 0;
+        var alreadyAdded = false;
+        StorageFile? first = null;
+        foreach (var file in files)
+        {
+            if (!MediaInputPolicy.IsSupported(feature, file.Path)) continue;
+            if (utilitySources.Any(x => x.Path.Equals(file.Path, StringComparison.OrdinalIgnoreCase))) { alreadyAdded = true; continue; }
+            utilitySources.Add(new MediaSourceItem { Path = file.Path });
+            first ??= file;
+            added++;
+        }
+        if (first is not null)
+        {
+            UtilitySourcesList.SelectedIndex = utilitySources.IndexOf(utilitySources.First(x => x.Path.Equals(first.Path, StringComparison.OrdinalIgnoreCase)));
+            InputPathBox.Text = first.Path;
+        }
+        else if (utilitySources.Count > 0 && string.IsNullOrWhiteSpace(InputPathBox.Text))
+            InputPathBox.Text = utilitySources[0].Path;
+        UtilityStatusText.Text = utilitySources.Count == 0 ? localization.Translate("等待添加素材") : localization.Format("sourcesAdded", utilitySources.Count);
+        RunUtilityButton.Content = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
+        UpdateUtilityRunState();
+        if (added > 0) AppendUtilityLog("sourcesAddedActivity", added);
+        else if (alreadyAdded) SetStatus("所选素材已在列表中，无需重复添加。");
+        else ShowUtility(false, "没有可用于当前功能的受支持音频或视频文件。");
+    }
+
+    private async Task ShowPreviewAsync(StorageFile file)
+    {
+        ClearMediaPreview();
+        try
+        {
+            MediaPreview.Source = MediaSource.CreateFromStorageFile(file);
+            MediaPreview.Visibility = Visibility.Visible;
+            PreviewEmpty.Visibility = Visibility.Collapsed;
+            InputPathBox.Text = file.Path;
+        }
+        catch
+        {
+            ClearMediaPreview();
+        }
+        await InspectSelectedInputAsync(file.Path);
+    }
+
+    private async void UtilitySourcesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (UtilitySourcesList.SelectedItem is not MediaSourceItem item || !File.Exists(item.Path)) return;
+        var selectedFeature = feature;
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(item.Path);
+            if (feature == selectedFeature && ReferenceEquals(UtilitySourcesList.SelectedItem, item)) await ShowPreviewAsync(file);
+        }
+        catch { }
+    }
+
+    private void ClearSourcesButton_Click(object sender, RoutedEventArgs e)
+    {
+        ClearMediaPreview();
+        inputInspection?.Cancel();
+        InputMetadataText.Text = "";
+        utilitySources.Clear();
+        InputPathBox.Text = string.Empty;
+        PreviewEmpty.Visibility = Visibility.Visible;
+        UtilityStatusText.Text = localization.Translate("等待添加素材");
+        RunUtilityButton.Content = localization.Translate("开始处理");
+        UpdateUtilityRunState();
+        AppendUtilityLog("素材列表已清空。");
+    }
+
+    private void UtilityView_DragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = "添加到 Aurora 批处理";
+    }
+
+    private async void UtilityView_Drop(object sender, DragEventArgs e) => await RunUiActionAsync(async () =>
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var items = await e.DataView.GetStorageItemsAsync();
+        await AddSourcesAsync(items.OfType<StorageFile>());
+    });
+
+    private void UtilityModelPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (refreshingPickerText) return;
+        if (IsLoaded && !applyingPreset && !restoringUtilityDraft && UtilityPresetPicker is not null) SelectTag(UtilityPresetPicker, "custom");
+        if (feature == "separation" && UtilityModelPicker.SelectedItem is ComboBoxItem { Tag: string id } && UtilityTrackModePicker is not null)
+        {
+            syncingTrackMode = true;
+            try { SelectTag(UtilityTrackModePicker, id == "roformer-vocals" ? "two-stem" : "multi-stem"); }
+            finally { syncingTrackMode = false; }
+        }
+        UpdateUtilityRunState();
+        RefreshPresetHint();
+    }
+
+    private void UpdateUtilityRunState()
+    {
+        if (RunUtilityButton is null || UtilityModelPicker is null || UtilityProgress is null) return;
+        var hasSource = utilitySources.Any(x => File.Exists(x.Path)) || File.Exists(InputPathBox?.Text);
+        var modelId = (UtilityModelPicker.SelectedItem as ComboBoxItem)?.Tag as string;
+        var ready = modelId is not null && catalog.Find(modelId) is { } model && catalog.IsInstalled(model);
+        RunUtilityButton.IsEnabled = hasSource && ready && !settings.Current.SafeMode && !utilitySubmissionBusy && StorageAvailable;
+        StickyRunButton.IsEnabled = RunUtilityButton.IsEnabled;
+        var help = !hasSource ? "请先添加受支持的素材。" : !ready ? "请先在模型管理中安装或修复所选引擎。" : settings.Current.SafeMode ? "请先关闭安全模式。" : "开始本地处理。";
+        AutomationProperties.SetHelpText(RunUtilityButton, localization.Translate(help));
+    }
+
+    private void StudioView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 1050;
+        StudioSideColumn.Width = new GridLength(narrow ? 0 : 280);
+        StudioSidePanel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        StudioActions.Orientation = e.NewSize.Width < 760 ? Orientation.Vertical : Orientation.Horizontal;
+        ModelPicker.Width = e.NewSize.Width < 760 ? double.NaN : 280;
+    }
+
+    private void StudioEmpty_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Use the remaining viewport after the picker/buttons, not the whole studio height.
+        // Japanese picker metrics and stacked controls can consume substantially more space.
+        StudioIllustration.Visibility = e.NewSize.Height < 240 ? Visibility.Collapsed : Visibility.Visible;
+        EmptyTitle.Visibility = e.NewSize.Height < 80 ? Visibility.Collapsed : Visibility.Visible;
+        EmptyBody.Visibility = e.NewSize.Height < 170 ? Visibility.Collapsed : Visibility.Visible;
+        StudioEmptyContent.VerticalAlignment = e.NewSize.Height < 240 ? VerticalAlignment.Top : VerticalAlignment.Center;
+    }
+
+    private void TasksView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (TasksEmptyIcon is null || TasksEmptyHint is null) return;
+        TasksEmptyIcon.Visibility = e.NewSize.Height < 280 ? Visibility.Collapsed : Visibility.Visible;
+        TasksEmptyHint.Visibility = e.NewSize.Height < 350 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Shell_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 1050;
+        var mode = compact ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
+        if (Shell.PaneDisplayMode == mode) return;
+        Shell.PaneDisplayMode = mode;
+        Shell.IsPaneOpen = !compact;
+    }
+
+    private void PageHeader_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        LocalModeBadge.Visibility = e.NewSize.Width < 700 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UtilityView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var stacked = e.NewSize.Width < 1180;
+        UtilityMainColumn.Width = new GridLength(stacked ? 1 : 3, GridUnitType.Star);
+        UtilitySideColumn.Width = stacked ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        Grid.SetColumn(UtilitySidePanel, stacked ? 0 : 1);
+        Grid.SetRow(UtilitySidePanel, stacked ? 1 : 0);
+        UtilityMainPanel.Margin = stacked ? new Thickness(0) : new Thickness(0, 0, 14, 0);
+        UtilitySidePanel.Margin = stacked ? new Thickness(0, 14, 0, 0) : new Thickness(0);
+
+    }
+
+    private void UtilityMainPanel_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyUtilityLayout(e.NewSize.Width);
+    private void ApplyUtilityLayout(double width)
+    {
+        if (UtilitySourceColumn is null) return;
+        var narrow = width < 1100;
+        UtilitySourceColumn.Width = new GridLength(narrow ? 1 : 3, GridUnitType.Star);
+        UtilityPreviewColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        Grid.SetColumn(UtilityPreviewPanel, narrow ? 0 : 1);
+        Grid.SetRow(UtilityPreviewPanel, narrow ? 1 : 0);
+        UtilityPreviewPanel.Margin = narrow ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+        UtilityModelColumn.Width = new GridLength(1, GridUnitType.Star);
+        UtilityTrackColumn.Width = narrow || feature != "separation" ? new GridLength(0) : new GridLength(190);
+        UtilityPresetColumn.Width = narrow ? new GridLength(0) : new GridLength(190);
+        Grid.SetColumn(UtilityTrackModePicker, narrow ? 0 : 1);
+        Grid.SetRow(UtilityTrackModePicker, narrow ? 1 : 0);
+        Grid.SetColumn(UtilityPresetPicker, narrow ? 0 : 2);
+        Grid.SetRow(UtilityPresetPicker, narrow ? 2 : 0);
+    }
+
+    private void MaintenanceView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var stacked = e.NewSize.Width < 1000;
+        MaintenanceMainColumn.Width = new GridLength(stacked ? 1 : 3, GridUnitType.Star);
+        MaintenanceSideColumn.Width = stacked ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        Grid.SetColumn(MaintenanceSidePanel, stacked ? 0 : 1);
+        Grid.SetRow(MaintenanceSidePanel, stacked ? 1 : 0);
+        MaintenanceMainPanel.Margin = stacked ? new Thickness(0) : new Thickness(0, 0, 16, 0);
+        MaintenanceSidePanel.Margin = stacked ? new Thickness(0, 14, 0, 0) : new Thickness(0);
+    }
+
+    private void UtilityPresetPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded) ApplyUtilityPreset();
+    }
+
+    private void UtilityTrackModePicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && !syncingTrackMode) ApplyUtilityPreset();
+    }
+
+    private void ApplyUtilityPreset()
+    {
+        if (refreshingPickerText) return;
+        if (UtilityPresetPicker?.SelectedItem is not ComboBoxItem presetItem || presetItem.Tag is not string preset) return;
+        if (preset == "custom") { RefreshPresetHint(); return; }
+        var trackMode = (UtilityTrackModePicker?.SelectedItem as ComboBoxItem)?.Tag as string ?? "two-stem";
+        var modelId = (feature, trackMode, preset) switch
+        {
+            ("separation", "two-stem", _) => "roformer-vocals",
+            ("separation", "multi-stem", "fast") => "demucs",
+            ("separation", "multi-stem", _) => "roformer",
+            ("transcription", _, "fast") => "basic-pitch",
+            ("transcription", _, _) => "transkun",
+            ("subtitles", _, "fast") => "whisper-small",
+            ("subtitles", _, "quality") => "whisper-large-v3",
+            ("subtitles", _, _) => "whisper-large-v3-turbo",
+            _ => ""
+        };
+        applyingPreset = true;
+        try { if (!string.IsNullOrWhiteSpace(modelId)) SelectTag(UtilityModelPicker, modelId); }
+        finally { applyingPreset = false; }
+        UpdateUtilityRunState();
+        RefreshPresetHint();
+    }
+
+    private async void RunUtilityButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (utilitySubmissionBusy) return;
+        if (!StorageAvailable) { RefreshStorageWarning(); return; }
+        if (settings.Current.SafeMode) { ShowUtility(false, "安全模式已启用。关闭安全模式后才能运行任务。"); return; }
+        var sources = utilitySources.Where(x => File.Exists(x.Path)).ToList();
+        if (sources.Count == 0 && File.Exists(InputPathBox.Text)) sources.Add(new MediaSourceItem { Path = InputPathBox.Text });
+        if (sources.Count == 0) { ShowUtility(false, "没有找到可处理的素材，请重新选择文件。"); return; }
+        var submittedFeature = feature;
+        var submittedTitle = UtilityTitle.Text;
+        var model = (UtilityModelPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        var preset = (UtilityPresetPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "recommended";
+        var trackMode = (UtilityTrackModePicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "two-stem";
+        var sourceLanguage = (SourceLanguagePicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
+        var batch = new List<(AuroraProject Project, AuroraTaskRecord Task)>();
+        utilitySubmissionBusy = true;
+        using var cancellation = new CancellationTokenSource();
+        utilityBatchCancellation = cancellation;
+        UpdateUtilityRunState();
+        CancelBatchButton.Visibility = Visibility.Visible;
+        UtilityProgress.Visibility = Visibility.Visible;
+        try
+        {
+            if (catalog.Find(model) is not { IsRunnable: true } definition) throw new InvalidOperationException("请选择已接入的处理引擎。");
+            if (!catalog.IsInstalled(definition) && !await InstallSelectedModelAsync(definition)) return;
+            foreach (var source in sources)
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                var project = await projects.CreateAsync(submittedFeature, source.Path, model, cancellation.Token);
+                project.Parameters["preset"] = preset;
+                project.Parameters["trackMode"] = trackMode;
+                project.Parameters["sourceLanguage"] = sourceLanguage;
+                projects.LinkSource(project, source.Path);
+                await projects.SaveAsync(project);
+                cancellation.Token.ThrowIfCancellationRequested();
+                var task = taskQueue.Create(project.Id, $"{submittedTitle} · {source.Name}", submittedFeature, source.Path, model, preset, sourceLanguage, trackMode);
+                batchTaskIds.Add(task.Id);
+                batch.Add((project, task));
+                await projects.AddTaskAsync(project, task);
+            }
+            AppendUtilityLog("batchSubmitted", batch.Count);
+            for (var index = 0; index < batch.Count; index++)
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                var entry = batch[index];
+                if (feature == submittedFeature) UtilityStatusText.Text = localization.Format("batchProcessing", index + 1, batch.Count, Path.GetFileName(entry.Task.InputPath));
+                var result = await RunAndRecordUtilityAsync(entry.Task);
+                AppendUtilityLog(result.Success ? "batchItemCompleted" : "batchItemFailed", Path.GetFileName(entry.Task.InputPath));
+            }
+            var completed = batch.Count(x => x.Task.Status == AuroraTaskStates.Completed);
+            if (feature == submittedFeature)
+            {
+                UtilityStatusText.Text = localization.Format("batchSummary", completed, batch.Count);
+                ShowUtility(completed == batch.Count, completed == batch.Count ? "批处理已完成，成品已加入成品库。" : "部分任务未完成，请在任务中心查看日志并重试。");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            await Task.WhenAll(batchTaskIds.ToArray().Select(taskQueue.CancelAsync));
+            FooterStatus.Text = localization.Translate("任务已安全取消。");
+        }
+        catch (Exception ex)
+        {
+            await Task.WhenAll(batchTaskIds.ToArray().Select(taskQueue.CancelAsync));
+            FooterStatus.Text = ex.Message;
+        }
+        finally
+        {
+            batchTaskIds.Clear();
+            utilityBatchCancellation = null;
+            utilitySubmissionBusy = false;
+            CancelBatchButton.Visibility = Visibility.Collapsed;
+            UtilityProgress.Visibility = Visibility.Collapsed;
+            UpdateUtilityRunState();
+            RefreshWorkspace();
+            RefreshModels();
+        }
+    }
+
+    private async void CancelBatchButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
+    {
+        var batch = utilityBatchCancellation?.CancelAsync() ?? Task.CompletedTask;
+        await Task.WhenAll(batchTaskIds.ToArray().Select(taskQueue.CancelAsync).Append(batch));
+    });
+
+}

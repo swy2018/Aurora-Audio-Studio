@@ -20,6 +20,7 @@
     <Content Include="../AuroraAudioStudio/Assets/Fonts/NotoSansJP-OFL.txt" Link="Licenses/NotoSansJP-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../../LICENSE" Link="Licenses/LICENSE" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../AuroraAudioStudio/Tools/gradio_result_bridge.py" Link="Runtime/gradio_result_bridge.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../AuroraAudioStudio/Tools/gradio_task_bridge.py" Link="Runtime/gradio_task_bridge.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../AuroraAudioStudio/Tools/workbench-ui.js;../AuroraAudioStudio/Tools/workbench-ui.css;../AuroraAudioStudio/Tools/workbench-i18n.json;../AuroraAudioStudio/Tools/workbench-i18n-extra.json" Link="Tools/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
