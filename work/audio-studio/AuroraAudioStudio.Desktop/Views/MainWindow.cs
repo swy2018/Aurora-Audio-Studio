@@ -20,6 +20,10 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock footerStatus = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
     private string currentSection = "home";
     private string modelSearch = "";
+    private FileSystemWatcher? receiptWatcher;
+    private FileSystemWatcher? activityWatcher;
+    private bool readyToClose;
+    private Task? shutdownTask;
 
     private static readonly SolidColorBrush Accent = new(Color.Parse("#267D63"));
     private static readonly SolidColorBrush OnAccent = new(Colors.White);
@@ -98,8 +102,70 @@ public sealed partial class MainWindow : Window
         main.Children.Add(footer);
 
         Content = root;
-        Closed += (_, _) => workspace.Dispose();
+        InitializeWatchers();
+        workspace.Backend.StatusChanged += (_, msg) => Avalonia.Threading.Dispatcher.UIThread.Post(() => footerStatus.Text = workspace.L(msg));
+        Closing += async (_, e) =>
+        {
+            if (readyToClose) return;
+            if (shutdownTask is not null) { e.Cancel = true; return; }
+            e.Cancel = true;
+            IsEnabled = false;
+            shutdownTask = ShutdownWindowAsync();
+            try { await shutdownTask; } catch { }
+            readyToClose = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(Close);
+        };
+        Closed += (_, _) =>
+        {
+            receiptWatcher?.Dispose();
+            activityWatcher?.Dispose();
+            workbenchStartCts?.Cancel();
+            workbenchStartCts?.Dispose();
+            utilityInspectCts?.Cancel();
+            utilityInspectCts?.Dispose();
+            modelOperationCts?.Cancel();
+            modelOperationCts?.Dispose();
+            workspace.Dispose();
+        };
         Render();
+    }
+
+    private void InitializeWatchers()
+    {
+        try
+        {
+            var receiptDir = Path.Combine(workspace.Settings.AppDataRoot, "WorkbenchReceipts");
+            Directory.CreateDirectory(receiptDir);
+            receiptWatcher = new FileSystemWatcher(receiptDir, "*.json");
+            void OnReceipt(object? _, FileSystemEventArgs __) => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            {
+                if (await workspace.Results.ImportAsync() > 0 && currentSection is "results" or "home") Render();
+            });
+            receiptWatcher.Created += OnReceipt;
+            receiptWatcher.Renamed += OnReceipt;
+            receiptWatcher.EnableRaisingEvents = true;
+
+            var taskDir = Path.Combine(workspace.Settings.AppDataRoot, "WorkbenchTasks");
+            Directory.CreateDirectory(taskDir);
+            activityWatcher = new FileSystemWatcher(taskDir, "*.json");
+            void OnActivity(object? _, FileSystemEventArgs __) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (workspace.Activity.Import() > 0 && currentSection == "tasks") Render();
+            });
+            activityWatcher.Created += OnActivity;
+            activityWatcher.Changed += OnActivity;
+            activityWatcher.Renamed += OnActivity;
+            activityWatcher.EnableRaisingEvents = true;
+        }
+        catch { }
+    }
+
+    private async Task ShutdownWindowAsync()
+    {
+        workbenchStartCts?.Cancel();
+        utilityInspectCts?.Cancel();
+        modelOperationCts?.Cancel();
+        await workspace.ShutdownAsync();
     }
 
     public void BringToFront()

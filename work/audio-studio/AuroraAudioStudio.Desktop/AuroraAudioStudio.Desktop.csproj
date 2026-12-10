@@ -15,6 +15,7 @@
     <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.0" />
     <AvaloniaResource Include="..\AuroraAudioStudio\Assets\AuroraIcon.png" Link="Assets\AuroraIcon.png" />
     <AvaloniaResource Include="..\AuroraAudioStudio\Assets\Fonts\NotoSansJP.ttf" Link="Assets\Fonts\NotoSansJP.ttf" />
+    <Content Include="..\AuroraAudioStudio\Tools\*" Link="Tools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\LICENSE" Link="Licenses\LICENSE" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

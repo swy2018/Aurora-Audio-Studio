@@ -1,4 +1,5 @@
 using AuroraAudioStudio.Desktop.Platform;
+using AuroraAudioStudio.Models;
 using AuroraAudioStudio.Services;
 
 namespace AuroraAudioStudio.Desktop.ViewModels;
@@ -15,7 +16,13 @@ public sealed class DesktopWorkspace : IDisposable
     public ModelCatalogService Catalog { get; }
     public TaskQueueService Queue { get; }
     public ProjectService Projects { get; }
+    public BackendService Backend { get; }
+    public ModelUpdateService ModelUpdater { get; }
+    public MaintenanceService Maintenance { get; }
+    public WorkbenchResultService Results { get; }
     public WorkbenchActivityService Activity { get; }
+    public UtilityDraftStore DraftStore { get; }
+    public UpdateService AppUpdater { get; }
 
     public DesktopWorkspace(string? dataRoot = null)
     {
@@ -25,11 +32,32 @@ public sealed class DesktopWorkspace : IDisposable
         Catalog = new ModelCatalogService(Settings);
         Queue = new TaskQueueService(Settings);
         Projects = new ProjectService(Settings);
-        Activity = new WorkbenchActivityService(Settings, Queue, Catalog);
+        Backend = new BackendService(Settings);
+        ModelUpdater = new ModelUpdateService(Catalog, Settings);
+        Maintenance = new MaintenanceService(Settings, Catalog, Projects, Localization);
+        Results = new WorkbenchResultService(Settings, Projects, Queue, Catalog);
+        Activity = new WorkbenchActivityService(Settings, Queue, Catalog, Backend.WorkbenchInstanceId);
+        DraftStore = new UtilityDraftStore(Settings);
+        AppUpdater = new UpdateService(Settings, Localization);
     }
+
+    public UtilityDraft GetDraft(string feature) =>
+        DraftStore.Get(feature) ?? new UtilityDraft([], "", "", "recommended", "two-stem", "auto");
+
+    public bool SaveDraft(string feature, UtilityDraft draft, out string error) =>
+        DraftStore.TrySave(feature, draft, out error);
 
     public string L(string key) => Localization.Translate(key);
     public string Format(string key, params object[] args) => Localization.Format(key, args);
 
-    public void Dispose() { }
+    public async Task ShutdownAsync()
+    {
+        await Queue.CancelAllAsync();
+        Backend.StopAll();
+    }
+
+    public void Dispose()
+    {
+        try { Backend.StopAll(); } catch { }
+    }
 }

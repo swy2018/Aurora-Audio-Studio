@@ -249,7 +249,7 @@ Require(catalogSource.Contains("new(\"transkun\"", StringComparison.Ordinal), "M
 foreach (var candidate in new[] { "heartmula-3b", "indextts-2-5", "soulx-singer-svc", "qwen3-asr-06b", "qwen3-asr-17b", "qwen3-forced-aligner" })
     Require(catalogSource.Contains($"new(\"{candidate}\"", StringComparison.Ordinal), $"Model Management must expose optional candidate {candidate}.");
 var mainPageSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio"), "MainPage*.cs");
-var modelUpdateSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services"), "ModelUpdateService*.cs");
+var modelUpdateSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services"), "ModelUpdateService*.cs");
 var taskQueueSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services", "TaskQueueService.cs"));
 var settingsSource = File.ReadAllText(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services", "SettingsService.cs"));
 Require(mainPageXaml.Contains("x:Name=\"UpdateAllModelsButton\"", StringComparison.Ordinal), "Model Management must expose an Update all button after checking updates.");
@@ -370,7 +370,7 @@ Require(mainPageSource.Contains("(\"separation\", \"two-stem\", _) => \"roformer
 Require(mainPageSource.Contains("(\"separation\", \"multi-stem\", \"fast\") => \"demucs\"", StringComparison.Ordinal), "Fast multi-stem separation must retain Demucs.");
 Require(catalogSource.Contains("new(\"roformer-vocals\"", StringComparison.Ordinal), "Model Management must expose the dedicated two-stem BS-RoFormer model.");
 Require(!catalogSource.Contains("\"python-tool\"", StringComparison.Ordinal) && !catalogSource.Contains("\"direct\"", StringComparison.Ordinal), "All catalog components must use an automatic update or repair adapter.");
-var backendSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio", "Services"), "BackendService*.cs");
+var backendSource = ReadMerged(Path.Combine(audioStudioRoot, "AuroraAudioStudio.Core", "Services"), "BackendService*.cs");
 Require(backendSource.Contains("[\"HF_HUB_OFFLINE\"] = \"1\"", StringComparison.Ordinal), "ACE-Step must start offline so the workbench can never trigger a hidden multi-gigabyte download.");
 Require(backendSource.Contains("process.HasExited", StringComparison.Ordinal) && backendSource.Contains("ReadLogTail", StringComparison.Ordinal), "Workbench startup must stop promptly when its child process exits and surface the diagnostic log tail.");
 Require(!backendSource.Contains("_ => \"medium\"", StringComparison.Ordinal), "Unknown subtitle components must fail explicitly instead of silently routing to Whisper medium.");

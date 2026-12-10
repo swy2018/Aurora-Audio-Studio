@@ -3,9 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\AuroraAudioStudio.Core\AuroraAudioStudio.Core.csproj" />
     <Compile Include="../AuroraAudioStudio.MacTests/AppUpdaterTests.cs" Link="Core/AppUpdaterTests.cs" />
-    <EmbeddedResource Include="..\..\..\docs\release.json" LogicalName="Aurora.Release.json" />
     <Content Include="Tools/*.py" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../AuroraAudioStudio/Services/*.cs" Link="Services/%(Filename)%(Extension)" />
     <Content Include="../AuroraAudioStudio/Tools/*.py" Link="Tools/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(AuroraRuntimeSource)' != ''">

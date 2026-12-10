@@ -6,6 +6,7 @@
     <Version>2.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\..\docs\release.json" LogicalName="Aurora.Release.json" />
     <InternalsVisibleTo Include="Aurora Audio Studio" />
     <InternalsVisibleTo Include="AuroraAudioStudio" />
     <InternalsVisibleTo Include="AuroraAudioStudio.Mac" />

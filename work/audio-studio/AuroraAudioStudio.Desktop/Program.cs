@@ -46,6 +46,13 @@ internal static class Program
         {
             using var workspace = new DesktopWorkspace(tempRoot);
             if (workspace.Catalog.Definitions.Count == 0) throw new InvalidOperationException("Model catalog is empty.");
+            if (workspace.Backend is null || workspace.ModelUpdater is null || workspace.Maintenance is null || workspace.AppUpdater is null)
+                throw new InvalidOperationException("Core engine services failed to initialize.");
+            var sepDraft = workspace.GetDraft("separation") with { TrackMode = "multi-stem" };
+            if (!workspace.SaveDraft("separation", sepDraft, out var draftError))
+                throw new InvalidOperationException("UtilityDraftStore save failed: " + draftError);
+            if (workspace.GetDraft("separation").TrackMode != "multi-stem")
+                throw new InvalidOperationException("UtilityDraftStore round-trip failed.");
             if (string.IsNullOrWhiteSpace(workspace.Platform.PlatformLabel)) throw new InvalidOperationException("Platform label missing.");
             workspace.Settings.Current.Language = "en-US";
             if (workspace.L("首页") != "Home") throw new InvalidOperationException("Localization failed for en-US.");

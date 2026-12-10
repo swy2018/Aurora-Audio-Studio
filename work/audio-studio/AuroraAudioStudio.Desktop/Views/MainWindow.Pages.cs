@@ -1,9 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Platform.Storage;
-using AuroraAudioStudio.Core;
-using AuroraAudioStudio.Desktop.ViewModels;
 using AuroraAudioStudio.Services;
 
 namespace AuroraAudioStudio.Desktop.Views;
@@ -70,90 +67,6 @@ public sealed partial class MainWindow
         return Scroll(VStack(hero, grid, quickStats));
     }
 
-    private Control StudioPage(string feature)
-    {
-        var models = workspace.Catalog.GetStates().Where(m => m.Feature == feature).ToArray();
-        var list = VStack(Txt(SectionTitle(feature), 20, true),
-            Txt(workspace.L("选择一个本地模型以检查就绪状态并准备启动工作台。"), 13));
-        foreach (var state in models)
-        {
-            var badge = state.Installed ? workspace.L("已安装") : workspace.L("未安装");
-            list.Children.Add(Card(VStack(
-                Txt($"{state.Name}  ·  {badge}", 15, true),
-                Txt($"{workspace.L(state.Status)}  ·  {state.LocalPath}", 12),
-                Row(ActionButton(workspace.L("模型管理"), () => { Navigate("models"); return Task.CompletedTask; }))
-            )));
-        }
-        return Scroll(list);
-    }
-
-    private Control UtilityPage(string feature)
-    {
-        var models = workspace.Catalog.GetStates().Where(m => m.Feature == feature).ToArray();
-        var stack = VStack(
-            Txt(SectionTitle(feature), 20, true),
-            Card(VStack(
-                Txt(workspace.L("可用处理引擎"), 15, true),
-                Txt(string.Join("  ·  ", models.Select(m => $"{m.Name} ({(m.Installed ? workspace.L("已安装") : workspace.L("未安装"))})")), 13),
-                Row(
-                    ActionButton(workspace.L("打开成品目录"), () => workspace.Platform.OpenPathAsync(workspace.Settings.Current.OutputRoot)),
-                    ActionButton(workspace.L("乐谱预览"), () => PickAndPreviewScoreAsync(), primary: feature == "transcription")
-                )
-            ))
-        );
-        return Scroll(stack);
-    }
-
-    private Control ModelsPage()
-    {
-        var search = new TextBox { Text = modelSearch, PlaceholderText = workspace.L("搜索模型名称或功能…"), MaxWidth = 360 };
-        search.TextChanged += (_, _) => { modelSearch = search.Text ?? ""; Render(); };
-        var content = VStack(Row(search));
-        var states = workspace.Catalog.GetStates()
-            .Where(s => string.IsNullOrWhiteSpace(modelSearch)
-                || s.Name.Contains(modelSearch, StringComparison.OrdinalIgnoreCase)
-                || s.Feature.Contains(modelSearch, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        foreach (var m in states)
-        {
-            content.Children.Add(Card(VStack(
-                Txt($"{m.Name}  ·  {m.Feature.ToUpperInvariant()}", 15, true),
-                Txt($"{workspace.L(m.Status)}  ·  {m.License}", 12),
-                Txt(m.LocalPath, 11)
-            )));
-        }
-        return Scroll(content);
-    }
-
-    private Control TasksPage()
-    {
-        var pauseLabel = workspace.Queue.IsPaused ? workspace.L("继续队列") : workspace.L("暂停队列");
-        var controls = Row(ActionButton(pauseLabel, () =>
-        {
-            if (workspace.Queue.IsPaused) workspace.Queue.Resume(); else workspace.Queue.Pause();
-            Render();
-            return Task.CompletedTask;
-        }));
-        var content = VStack(controls);
-        if (workspace.Queue.Items.Count == 0)
-        {
-            content.Children.Add(Card(Txt(workspace.L("当前没有任务记录。"), 14)));
-            return Scroll(content);
-        }
-        foreach (var task in workspace.Queue.Items.Take(50))
-        {
-            var actions = Row();
-            if (task.CanCancel)
-                actions.Children.Add(ActionButton(workspace.L("取消"), async () => { await workspace.Queue.CancelAsync(task.Id); Render(); }));
-            content.Children.Add(Card(VStack(
-                Txt($"{task.Title}  ·  {task.Status}", 15, true),
-                Txt($"{task.ModelId}  ·  {task.Message}", 12),
-                actions
-            )));
-        }
-        return Scroll(content);
-    }
-
     private Control ResultsPage()
     {
         var content = VStack(Row(
@@ -186,15 +99,6 @@ public sealed partial class MainWindow
         }
         return Scroll(content);
     }
-
-    private Control MaintenancePage() => Scroll(VStack(
-        Card(VStack(
-            Txt(workspace.L("存储与安全模式状态"), 16, true),
-            Txt($"LocalAiRoot: {workspace.Settings.Current.LocalAiRoot}", 13),
-            Txt($"OutputRoot: {workspace.Settings.Current.OutputRoot}", 13),
-            Txt($"SafeMode: {workspace.Settings.Current.SafeMode}", 13)
-        ))
-    ));
 
     private Control SettingsPage()
     {
@@ -233,6 +137,6 @@ public sealed partial class MainWindow
     private Control AboutPage() => Scroll(Card(VStack(
         Txt("Aurora Audio Studio · Unified Desktop", 20, true),
         Txt($"Version {AppVersion}  ·  {workspace.Platform.PlatformLabel}", 13),
-        Txt(workspace.L("基于 .NET 10 + Avalonia 12 统一跨平台架构，与 AuroraAudioStudio.Core 100% 共享业务与音频能力。"), 13)
+        Txt(workspace.L("基于 .NET 10 + Avalonia 12 统一跨平台架构，完整接入 AuroraAudioStudio.Core 引擎、模型管理与专业音频试听能力。"), 13)
     )));
 }

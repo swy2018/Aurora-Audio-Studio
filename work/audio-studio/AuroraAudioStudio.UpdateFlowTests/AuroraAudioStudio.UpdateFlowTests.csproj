@@ -7,10 +7,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AuroraAudioStudio.Core\AuroraAudioStudio.Core.csproj" />
-    <Compile Include="..\AuroraAudioStudio\Services\WindowsReleasePolicy.cs" Link="WindowsReleasePolicy.cs" />
-    <EmbeddedResource Include="..\..\..\docs\release.json" LogicalName="Aurora.Release.json" />
-    <Compile Include="..\AuroraAudioStudio\Services\ReleaseNotesCatalog.cs" Link="ReleaseNotesCatalog.cs" />
-    <Compile Include="..\AuroraAudioStudio\Services\SingleInstanceGuard.cs" Link="SingleInstanceGuard.cs" />
-    <Compile Include="..\AuroraAudioStudio\Services\RunningProcessGuard.cs" Link="RunningProcessGuard.cs" />
   </ItemGroup>
 </Project>
