@@ -1,0 +1,128 @@
+name: Build, Sign & Notarize macOS Formal Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Formal release tag to build (e.g. v2.2.0; beta tags are rejected)"
+        required: true
+        type: string
+      upload_to_release:
+        description: "Upload signed DMG, Source.zip, and SHA-256 files to the GitHub Release"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-formal:
+    name: Build, sign & notarize Apple Silicon macOS (Formal Only)
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Enforce formal-only policy for macOS
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::macOS builds are restricted to formal release tags (vX.Y.Z). Beta/prerelease tags ($TAG) are strictly disallowed."
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Check out release tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.302
+
+      - name: Run macOS unit tests
+        run: dotnet run --project work/audio-studio/AuroraAudioStudio.MacTests/AuroraAudioStudio.MacTests.csproj -c Release
+
+      - name: Import Apple Developer ID certificate
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE_BASE64" ]; then
+            echo "::error::Missing APPLE_CERTIFICATE_BASE64 secret. Configure all 6 Apple secrets in repository settings."
+            exit 1
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/aurora-signing.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Build, bundle, sign, and notarize Apple Silicon DMG
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          chmod +x work/audio-studio/tools/build-macos.sh work/audio-studio/tools/package-macos.sh
+          ./work/audio-studio/tools/build-macos.sh
+          ./work/audio-studio/tools/package-macos.sh
+
+          DMG="publish/Aurora-Audio-Studio-${VERSION}-arm64.dmg"
+          if [ ! -f "$DMG" ]; then
+            DMG="$(find publish -maxdepth 3 -name "Aurora-Audio-Studio-${VERSION}-arm64.dmg" | head -n 1)"
+          fi
+          if [ -z "$DMG" ] || [ ! -f "$DMG" ]; then
+            echo "::error::Expected DMG for ${VERSION} was not produced."
+            exit 1
+          fi
+
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
+          xcrun notarytool submit "$DMG" \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+
+          OUT_DIR="$RUNNER_TEMP/macos-release"
+          mkdir -p "$OUT_DIR"
+          cp "$DMG" "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg"
+          git archive --format=zip --prefix="Aurora-Audio-Studio-${VERSION}/" -o "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip" HEAD
+
+          cd "$OUT_DIR"
+          shasum -a 256 "Aurora-Audio-Studio-${VERSION}-arm64.dmg" > "Aurora-Audio-Studio-${VERSION}-arm64.dmg.sha256"
+          shasum -a 256 "Aurora-Audio-Studio-${VERSION}-macOS-Source.zip" > "Aurora-Audio-Studio-${VERSION}-macOS-Source.zip.sha256"
+          echo "OUT_DIR=$OUT_DIR" >> "$GITHUB_ENV"
+
+      - name: Upload signed macOS assets to GitHub Release
+        if: ${{ inputs.upload_to_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" \
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg" \
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg.sha256" \
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip" \
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip.sha256" \
+            --clobber
+
+      - name: Clean up temporary keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
