@@ -96,8 +96,25 @@ public sealed partial class MainPage
         ScoreOptions Options() => new(Choice(grid), double.IsFinite(beats.Value) && beats.Value == Math.Truncate(beats.Value) ? (int)beats.Value : throw new ArgumentException("scoreInvalidOptions"), Choice(unit), originalTempo.IsChecked == true ? null : tempo.Value, Choice(key), offset.Value);
         var check = new Button { Content = localization.Get("scoreCheck") };
         AutomationProperties.SetAutomationId(check, "scoreCheck");
-        form.Children.Insert(form.Children.IndexOf(summary), check);
+        var previewScore = new Button { Content = localization.Translate("乐谱预览") };
+        AutomationProperties.SetAutomationId(previewScore, "scorePreview");
+        var checkRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { check, previewScore } };
+        form.Children.Insert(form.Children.IndexOf(summary), checkRow);
         bool busy = false;
+        previewScore.Click += async (_, _) =>
+        {
+            if (busy) return;
+            busy = true; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = false;
+            try
+            {
+                var options = Options();
+                var prepared = await Task.Run(() => MidiScore.Prepare(document, options));
+                summary.Text = localization.Format("scoreSummary", prepared.Parts.Count, prepared.Parts.Sum(part => part.Removed), prepared.Parts.Sum(part => part.OutOfRange));
+                await ShowScorePreviewDialogAsync(prepared, result?.Audio);
+            }
+            catch (Exception ex) { feedback.Message = localization.Translate(ex.Message); feedback.Severity = InfoBarSeverity.Error; feedback.IsOpen = true; }
+            finally { busy = false; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = true; }
+        };
         check.Click += async (_, _) =>
         {
             if (busy) return;
@@ -155,5 +172,27 @@ public sealed partial class MainPage
             if (player.MediaPlayer?.PlaybackSession.CanPause == true) player.MediaPlayer.Pause();
             player.Source = null; player.SetMediaPlayer(null); source?.Dispose();
         }
+    }
+
+    private async Task ShowScorePreviewDialogAsync(ScoreArrangement arrangement, string? reviewAudioPath)
+    {
+        var server = new AuroraAudioStudio.Core.LocalWorkbenchServer();
+        Uri? audioUri = !string.IsNullOrWhiteSpace(reviewAudioPath) && File.Exists(reviewAudioPath)
+            ? server.AddFile(reviewAudioPath, "audio/wav") : null;
+        var dark = ActualTheme == ElementTheme.Dark;
+        var pageUri = server.AddPage(ScorePreviewHtml.Render(arrangement, audioUri, dark, settings.Current.Language));
+        var webView = new WebView2();
+        var window = new Window { Title = localization.Translate("乐谱预览"), Content = webView };
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(960, 520));
+        window.Closed += (_, _) => { try { webView.Close(); } catch { } server.Dispose(); };
+        window.Activate();
+        var profile = Path.Combine(settings.AppDataRoot, "WebView2");
+        Directory.CreateDirectory(profile);
+        var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateWithOptionsAsync(null, profile, new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions());
+        await webView.EnsureCoreWebView2Async(env);
+        webView.CoreWebView2!.Settings.AreDefaultContextMenusEnabled = false;
+        webView.CoreWebView2.NavigationStarting += (_, args) => { if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) || !server.Owns(uri)) args.Cancel = true; };
+        webView.CoreWebView2.NewWindowRequested += (_, args) => args.Handled = true;
+        webView.CoreWebView2.Navigate(pageUri.AbsoluteUri);
     }
 }

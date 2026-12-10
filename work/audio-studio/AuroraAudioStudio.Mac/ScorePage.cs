@@ -69,7 +69,20 @@ public sealed partial class MainWindow
             message.Text = workspace.Localization.Format("scoreSummary", arrangement.Parts.Count, arrangement.Parts.Sum(part => part.Removed), arrangement.Parts.Sum(part => part.OutOfRange));
             } finally { busy = false; form.IsEnabled = true; }
         });
-        form.Children.Add(check); form.Children.Add(Txt(L("scoreAudioHelp"), 12));
+        var previewScore = ActionButton(L("乐谱预览"), async () =>
+        {
+            if (busy) return;
+            busy = true; form.IsEnabled = false;
+            try
+            {
+                var options = Options();
+                var arrangement = await Task.Run(() => MidiScore.Prepare(document, options));
+                message.Text = workspace.Localization.Format("scoreSummary", arrangement.Parts.Count, arrangement.Parts.Sum(part => part.Removed), arrangement.Parts.Sum(part => part.OutOfRange));
+                await ShowScorePreviewWindowAsync(arrangement, result?.Audio);
+            }
+            finally { busy = false; form.IsEnabled = true; }
+        });
+        form.Children.Add(Row(check, previewScore)); form.Children.Add(Txt(L("scoreAudioHelp"), 12));
         var listen = ActionButton(L("scoreListen"), () => result is null ? Task.CompletedTask : PreviewAsync(result.Audio)); listen.IsEnabled = false;
         var openXml = ActionButton(L("scoreOpenXml"), () => result is null ? Task.CompletedTask : OpenPathAsync(result.MusicXml)); openXml.IsEnabled = false;
         var open = ActionButton(L("打开成品目录"), () => result is null ? Task.CompletedTask : OpenPathAsync(result.Folder)); open.IsEnabled = false;
@@ -106,5 +119,21 @@ public sealed partial class MainWindow
         dialog.Content = layout;
         dialog.Closing += (_, e) => { if (busy) { e.Cancel = true; processing?.Cancel(); } };
         await dialog.ShowDialog(this);
+    }
+
+    private async Task ShowScorePreviewWindowAsync(ScoreArrangement arrangement, string? reviewAudioPath)
+    {
+        using var server = new AuroraAudioStudio.Core.LocalWorkbenchServer();
+        Uri? audioUri = !string.IsNullOrWhiteSpace(reviewAudioPath) && File.Exists(reviewAudioPath)
+            ? server.AddFile(reviewAudioPath, "audio/wav") : null;
+        var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+        var pageUri = server.AddPage(ScorePreviewHtml.Render(arrangement, audioUri, dark, workspace.Settings.Current.Language));
+        var view = new StudioWebView();
+        view.NavigationStarted += (_, e) => e.Cancel = !server.Owns(e.Request);
+        view.NewWindowRequested += (_, e) => e.Handled = true;
+        var previewWindow = new Window { Title = L("乐谱预览"), Width = 940, Height = 520, MinWidth = 640, MinHeight = 420,
+            Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = view };
+        view.Source = pageUri;
+        await previewWindow.ShowDialog(this);
     }
 }

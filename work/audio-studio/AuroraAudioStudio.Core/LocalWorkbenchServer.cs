@@ -71,7 +71,7 @@ public sealed class LocalWorkbenchServer : IDisposable
                 var response = context.Response;
                 response.Headers["Cache-Control"] = "no-store";
                 response.Headers["X-Content-Type-Options"] = "nosniff";
-                response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
+                response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data:; connect-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'";
                 if (request.Url is null || !Owns(request.Url) || request.HttpMethod is not ("GET" or "HEAD")) { response.StatusCode = 404; continue; }
                 var key = request.Url.AbsolutePath[BaseUri.AbsolutePath.Length..];
                 Resource? resource;

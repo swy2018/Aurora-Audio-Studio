@@ -190,6 +190,19 @@ settings.Current.Language = "en-US";
 Check(loc.Translate("首页") == "Home" && loc.Translate("Home") == "Home", "LocalizationService translates phrases with precompiled lookup");
 settings.Current.Language = "zh-CN";
 Check(loc.Translate("Home") == "首页", "LocalizationService reverse-translates English phrases to Simplified Chinese");
+var stemDir = Path.Combine(root, "stems");
+Fixture(Path.Combine(stemDir, "vocals.wav"), "RIFF");
+Fixture(Path.Combine(stemDir, "drums.wav"), "RIFF");
+var discoveredStems = StemMixerHtml.DiscoverSiblingStems(Path.Combine(stemDir, "vocals.wav"));
+Check(discoveredStems.Count == 2, "StemMixerHtml discovers sibling audio stems in the output directory");
+var mixerHtml = StemMixerHtml.Render("Test <Mix>", [new StemTrack("vocals</script>", new Uri("http://127.0.0.1:9999/tok/1"))], true, "en-US");
+Check(mixerHtml.Contains("Test &lt;Mix&gt;", StringComparison.Ordinal) && !mixerHtml.Contains("</script>\"", StringComparison.Ordinal) && mixerHtml.Contains("decodeAudioData", StringComparison.Ordinal), "StemMixerHtml renders escaped offline Web Audio mixer HTML");
+var demoArrangement = new ScoreArrangement(
+    [new ArrangedPart("Piano", MidiScore.Instruments[0], [new ArrangedNote(0, 480, 60, 100, 1)], 0, 0)],
+    [new ScoreTempo(0, 500000)],
+    new ScoreOptions());
+var scoreHtml = ScorePreviewHtml.Render(demoArrangement, null, false, "zh-CN");
+Check(scoreHtml.Contains("交互式乐谱与钢琴卷帘预览", StringComparison.Ordinal) && scoreHtml.Contains("Piano", StringComparison.Ordinal), "ScorePreviewHtml renders localized interactive piano-roll HTML");
 Console.WriteLine($"Behavior checks passed: {passed}. Isolated evidence: {root}");
 await MaintenanceRegression.RunAsync();
 await FunctionRegression.RunAsync();

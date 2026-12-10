@@ -86,6 +86,7 @@ public sealed partial class MainWindow
             if (Path.GetExtension(artifact.Path).Equals(".srt", StringComparison.OrdinalIgnoreCase)) actions.Children.Add(ActionButton(L("编辑字幕"), () => EditSubtitlesAsync(artifact.Path)));
             if (artifact.CanTranscribe) actions.Children.Add(ActionButton(L("sendToMidi"), () => StageMidiAsync([artifact.Path])));
             if (Path.GetExtension(artifact.Path).ToLowerInvariant() is ".mid" or ".midi") actions.Children.Add(ActionButton(L("scorePrepare"), () => PrepareScoreAsync([artifact.Path])));
+            if (artifact.IsStem) actions.Children.Add(ActionButton(L("多轨混音试听"), () => OpenStemMixerAsync(artifact.Path)));
             if (artifact.IsStem) actions.Children.Add(ActionButton(L("sendStemsToMidi"), () => StageMidiAsync(
                 workspace.Projects.TranscriptionSources(artifact.ProjectId))));
             content.Children.Add(Panel(VStack(Txt(artifact.Name, 16, true), Txt(text[artifact.Kind] + "  ·  " + artifact.ProjectName + "  ·  " + artifact.CreatedDisplay, 12),
@@ -160,6 +161,24 @@ public sealed partial class MainWindow
         if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
         var destination = await ArtifactExport.CopyAsync(source, folder);
         status.Text = workspace.Localization.Format("artifactExported", destination);
+    }
+
+    private async Task OpenStemMixerAsync(string path)
+    {
+        var stems = StemMixerHtml.DiscoverSiblingStems(path);
+        if (stems.Count == 0) { await PreviewAsync(path); return; }
+        using var server = new LocalWorkbenchServer();
+        var tracks = stems.Select(p => new StemTrack(Path.GetFileNameWithoutExtension(p), server.AddFile(p, StemMixerHtml.MimeType(p)))).ToArray();
+        var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+        var title = Path.GetFileName(Path.GetDirectoryName(path) ?? path);
+        var pageUri = server.AddPage(StemMixerHtml.Render(title, tracks, dark, workspace.Settings.Current.Language));
+        var view = new StudioWebView();
+        view.NavigationStarted += (_, e) => e.Cancel = !server.Owns(e.Request);
+        view.NewWindowRequested += (_, e) => e.Handled = true;
+        var dialog = new Window { Title = L("多轨混音试听") + " · " + title, Width = 880, Height = 580, MinWidth = 640, MinHeight = 420,
+            Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = view };
+        view.Source = pageUri;
+        await dialog.ShowDialog(this);
     }
 
     private async Task PreviewAsync(string path, string? displayName = null)

@@ -147,11 +147,14 @@ public sealed partial class MainPage
             var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = Path.GetFileName(path), CloseButtonText = localization.Get("close") };
             TextBox? editor = null;
             var extension = Path.GetExtension(path).ToLowerInvariant();
+            var siblingStems = extension == ".wav" ? StemMixerHtml.DiscoverSiblingStems(path) : Array.Empty<string>();
             if (extension == ".wav")
             {
                 player = new MediaPlayerElement { AreTransportControlsEnabled = true, AutoPlay = false, MinWidth = 280, Height = 120 };
                 player.Source = MediaSource.CreateFromStorageFile(await StorageFile.GetFileFromPathAsync(path));
                 dialog.Content = player;
+                if (siblingStems.Count >= 2)
+                    dialog.SecondaryButtonText = localization.Translate("多轨混音试听");
             }
             else if (extension == ".srt")
             {
@@ -188,6 +191,8 @@ public sealed partial class MainPage
             }
             dialog.Content = previewBody;
             var choice = await ShowDialogAsync(dialog);
+            if (choice == ContentDialogResult.Secondary && extension == ".wav" && siblingStems.Count >= 2)
+                await ShowStemMixerWindowAsync(Path.GetFileName(Path.GetDirectoryName(path) ?? path), siblingStems);
             if (choice == ContentDialogResult.Secondary && extension is ".mid" or ".midi")
                 await PrepareScoreAsync(new[] { path });
             if (choice == ContentDialogResult.Secondary && extension == ".srt")
@@ -218,4 +223,24 @@ public sealed partial class MainPage
         }
     }
 
+    private async Task ShowStemMixerWindowAsync(string title, IReadOnlyList<string> stemPaths)
+    {
+        var server = new AuroraAudioStudio.Core.LocalWorkbenchServer();
+        var tracks = stemPaths.Select(p => new StemTrack(Path.GetFileNameWithoutExtension(p), server.AddFile(p, StemMixerHtml.MimeType(p)))).ToArray();
+        var dark = ActualTheme == ElementTheme.Dark;
+        var pageUri = server.AddPage(StemMixerHtml.Render(title, tracks, dark, settings.Current.Language));
+        var webView = new WebView2();
+        var window = new Window { Title = localization.Translate("多轨混音试听") + " · " + title, Content = webView };
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(920, 620));
+        window.Closed += (_, _) => { try { webView.Close(); } catch { } server.Dispose(); };
+        window.Activate();
+        var profile = Path.Combine(settings.AppDataRoot, "WebView2");
+        Directory.CreateDirectory(profile);
+        var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateWithOptionsAsync(null, profile, new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions());
+        await webView.EnsureCoreWebView2Async(env);
+        webView.CoreWebView2!.Settings.AreDefaultContextMenusEnabled = false;
+        webView.CoreWebView2.NavigationStarting += (_, args) => { if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) || !server.Owns(uri)) args.Cancel = true; };
+        webView.CoreWebView2.NewWindowRequested += (_, args) => args.Handled = true;
+        webView.CoreWebView2.Navigate(pageUri.AbsoluteUri);
+    }
 }
