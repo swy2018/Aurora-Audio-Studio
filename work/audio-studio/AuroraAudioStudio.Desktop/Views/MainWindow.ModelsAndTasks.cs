@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             ), tinted: true));
         }
 
-        var states = workspace.Catalog.GetStates()
+        var states = workspace.Runtime.GetModelStates()
             .Where(s => string.IsNullOrWhiteSpace(modelSearch)
                 || s.Name.Contains(modelSearch, StringComparison.OrdinalIgnoreCase)
                 || s.Feature.Contains(modelSearch, StringComparison.OrdinalIgnoreCase)
@@ -103,7 +103,7 @@ public sealed partial class MainWindow
                 activeModelOpText = $"{p.Completed}/{p.Total} · {p.ModelName}";
                 footerStatus.Text = activeModelOpText;
             }));
-            var checks = await workspace.ModelUpdater.CheckAllAsync(progress, modelOperationCts.Token);
+            var checks = await workspace.Runtime.CheckAllModelUpdatesAsync(progress, modelOperationCts.Token);
             modelUpdateChecks.Clear();
             foreach (var kv in checks) modelUpdateChecks[kv.Key] = kv.Value;
             footerStatus.Text = workspace.L("模型更新检查完成。");
@@ -140,11 +140,7 @@ public sealed partial class MainWindow
                 activeModelOpText = $"{definition.Name} · {workspace.L(p.Detail)}";
                 footerStatus.Text = activeModelOpText;
             }));
-            OperationResult result = action switch
-            {
-                "rollback" => await workspace.ModelUpdater.RollbackAsync(definition),
-                _ => await workspace.ModelUpdater.UpdateAsync(definition, progress, modelOperationCts.Token)
-            };
+            OperationResult result = await workspace.Runtime.ManageModelAsync(definition, action, progress, modelOperationCts.Token);
             footerStatus.Text = workspace.L(result.Message);
         }
         catch (OperationCanceledException) { footerStatus.Text = workspace.L("操作已取消。"); }
@@ -183,7 +179,7 @@ public sealed partial class MainWindow
                 actions.Children.Add(ActionButton(workspace.L("重试"), async () =>
                 {
                     await workspace.Queue.RetryAsync(task, (progress, token) =>
-                        workspace.Backend.RunUtilityAsync(task.Feature, task.InputPath, task.ModelId, task.SourceLanguage, progress, token, task.TrackMode));
+                        workspace.Runtime.RunUtilityAsync(task.Feature, task.InputPath, task.ModelId, task.SourceLanguage, progress, token, task.TrackMode));
                     Render();
                 }));
             }
@@ -208,15 +204,14 @@ public sealed partial class MainWindow
             ActionButton(workspace.L("运行环境自检"), async () =>
             {
                 footerStatus.Text = workspace.L("正在执行环境自检…");
-                var items = await Task.Run(() => workspace.Maintenance.Scan());
-                var gpu = await workspace.Maintenance.GpuSummaryAsync();
+                var (gpu, items) = await workspace.Runtime.RunHealthCheckAsync(CancellationToken.None);
                 maintenanceReport = $"GPU: {gpu}\n" + string.Join(Environment.NewLine, items.Select(i => $"[{workspace.L(i.State)}] {workspace.L(i.Name)}: {workspace.L(i.Detail)}"));
                 footerStatus.Text = workspace.L("环境自检已完成。");
                 Render();
             }, primary: true),
             ActionButton(workspace.L("导出诊断包"), async () =>
             {
-                var result = await Task.Run(() => workspace.Backend.CreateDiagnostics());
+                var result = await Task.Run(() => workspace.Runtime.ExportDiagnostics());
                 maintenanceReport = workspace.L(result.Message) + (string.IsNullOrWhiteSpace(result.Path) ? "" : "\n" + result.Path);
                 footerStatus.Text = workspace.L(result.Message);
                 Render();
@@ -224,7 +219,7 @@ public sealed partial class MainWindow
             ActionButton(workspace.L("检查应用更新"), async () =>
             {
                 footerStatus.Text = workspace.L("updateChecking");
-                var check = await workspace.AppUpdater.CheckAsync();
+                var check = await workspace.Runtime.CheckAppUpdateAsync(AppVersion, CancellationToken.None);
                 maintenanceReport = check.UpdateAvailable
                     ? workspace.Format("updateFound", check.LatestVersion, check.Message)
                     : workspace.L(check.Message);

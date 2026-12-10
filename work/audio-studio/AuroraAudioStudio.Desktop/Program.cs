@@ -1,5 +1,6 @@
 using Avalonia;
 using AuroraAudioStudio.Core;
+using AuroraAudioStudio.Desktop.Runtime;
 using AuroraAudioStudio.Desktop.ViewModels;
 using AuroraAudioStudio.Services;
 
@@ -46,8 +47,19 @@ internal static class Program
         {
             using var workspace = new DesktopWorkspace(tempRoot);
             if (workspace.Catalog.Definitions.Count == 0) throw new InvalidOperationException("Model catalog is empty.");
-            if (workspace.Backend is null || workspace.ModelUpdater is null || workspace.Maintenance is null || workspace.AppUpdater is null)
-                throw new InvalidOperationException("Core engine services failed to initialize.");
+            if (workspace.Runtime.GetModelStates().Count == 0)
+                throw new InvalidOperationException("Windows runtime model states empty.");
+            using (var macRuntime = new MacStudioRuntime(workspace.Settings, workspace.Catalog))
+            {
+                var macStates = macRuntime.GetModelStates();
+                if (macStates.Count != workspace.Catalog.Definitions.Count)
+                    throw new InvalidOperationException("Mac runtime model state count mismatch.");
+                if (!macRuntime.IsModelRunnable("ace-step") || !macRuntime.IsModelRunnable("roformer"))
+                    throw new InvalidOperationException("Mac runtime failed to load bundled Runtime/catalog.json.");
+                var (macGpu, macHealth) = macRuntime.RunHealthCheckAsync(CancellationToken.None).GetAwaiter().GetResult();
+                if (string.IsNullOrWhiteSpace(macGpu) || macHealth.Count == 0)
+                    throw new InvalidOperationException("Mac runtime health check failed.");
+            }
             var sepDraft = workspace.GetDraft("separation") with { TrackMode = "multi-stem" };
             if (!workspace.SaveDraft("separation", sepDraft, out var draftError))
                 throw new InvalidOperationException("UtilityDraftStore save failed: " + draftError);
@@ -62,7 +74,7 @@ internal static class Program
             if (!mixer.Contains("decodeAudioData", StringComparison.Ordinal)) throw new InvalidOperationException("StemMixerHtml check failed.");
             var score = ScorePreviewHtml.Render(new ScoreArrangement([], [new ScoreTempo(0, 500000)], new ScoreOptions()), null, false, "en-US");
             if (!score.Contains("Interactive Score", StringComparison.Ordinal)) throw new InvalidOperationException("ScorePreviewHtml check failed.");
-            Console.WriteLine($"PASS AuroraAudioStudio.Desktop smoke test ({workspace.Platform.PlatformLabel}, {workspace.Catalog.Definitions.Count} models).");
+            Console.WriteLine($"PASS AuroraAudioStudio.Desktop smoke test ({workspace.Platform.PlatformLabel} + MacStudioRuntime verified, {workspace.Catalog.Definitions.Count} models).");
             return 0;
         }
         finally

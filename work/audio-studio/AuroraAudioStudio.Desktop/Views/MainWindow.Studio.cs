@@ -16,8 +16,8 @@ public sealed partial class MainWindow
 
     private Control StudioPage(string feature)
     {
-        var models = workspace.Catalog.GetStates()
-            .Where(m => m.Feature == feature && (workspace.Catalog.Find(m.Id)?.IsRunnable ?? true))
+        var models = workspace.Runtime.GetModelStates()
+            .Where(m => m.Feature == feature && workspace.Runtime.IsModelRunnable(m.Id))
             .ToArray();
         if (models.Length == 0)
             return Scroll(Card(Txt(workspace.L("当前功能暂无可用模型。"), 14)));
@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         footerStatus.Text = workspace.L("正在启动本地创作引擎…");
         try
         {
-            var result = await workspace.Backend.StartWorkbenchAsync(feature, modelId, workspace.Settings.Current.Language, workbenchStartCts.Token);
+            var result = await workspace.Runtime.StartWorkbenchAsync(feature, modelId, workspace.Settings.Current.Language, workbenchStartCts.Token);
             if (!result.Success || string.IsNullOrWhiteSpace(result.Url) || !Uri.TryCreate(result.Url, UriKind.Absolute, out var uri))
             {
                 footerStatus.Text = workspace.L(result.Message);
@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         {
             try { studioWebView.Source = new Uri("about:blank"); } catch { }
         }
-        workspace.Backend.StopWorkbench(feature);
+        workspace.Runtime.StopWorkbench(feature);
         footerStatus.Text = workspace.L("创作引擎已结束，显存已释放。");
         Render();
         return Task.CompletedTask;

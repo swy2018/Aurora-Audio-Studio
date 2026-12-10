@@ -22,8 +22,8 @@ public sealed partial class MainWindow
             utilityLogs[feature] = logs;
         }
 
-        var models = workspace.Catalog.GetStates()
-            .Where(m => m.Feature == feature && (workspace.Catalog.Find(m.Id)?.IsRunnable ?? true))
+        var models = workspace.Runtime.GetModelStates()
+            .Where(m => m.Feature == feature && workspace.Runtime.IsModelRunnable(m.Id))
             .ToArray();
         if (string.IsNullOrWhiteSpace(draft.ModelId) || !models.Any(m => m.Id == draft.ModelId))
         {
@@ -214,9 +214,9 @@ public sealed partial class MainWindow
                 var job = workspace.Queue.Create(project.Id, Path.GetFileName(source), feature, source, draft.ModelId, draft.Preset, draft.SourceLanguage, draft.TrackMode);
                 logs.Add($"[{DateTime.Now:HH:mm:ss}] {Path.GetFileName(source)} -> {draft.ModelId}");
                 var result = await workspace.Queue.RunAsync(job, (progress, token) =>
-                    workspace.Backend.RunUtilityAsync(feature, source, draft.ModelId, draft.SourceLanguage, progress, token, draft.TrackMode));
+                    workspace.Runtime.RunUtilityAsync(feature, source, draft.ModelId, draft.SourceLanguage, progress, token, draft.TrackMode));
                 await workspace.Projects.CompleteTaskAsync(project.Id, job);
-                if (result.Success) workspace.Catalog.RecordSuccessfulRun(job.ModelId, job.Device);
+                if (result.Success) workspace.Runtime.RecordSuccessfulRun(job.ModelId, job.Device);
                 logs.Add($"[{DateTime.Now:HH:mm:ss}] {(result.Success ? "OK" : "FAIL")}: {workspace.L(result.Message)}");
                 footerStatus.Text = workspace.L(result.Message);
             }

@@ -103,7 +103,7 @@ public sealed partial class MainWindow : Window
 
         Content = root;
         InitializeWatchers();
-        workspace.Backend.StatusChanged += (_, msg) => Avalonia.Threading.Dispatcher.UIThread.Post(() => footerStatus.Text = workspace.L(msg));
+        workspace.Runtime.StatusChanged += (_, msg) => Avalonia.Threading.Dispatcher.UIThread.Post(() => footerStatus.Text = workspace.L(msg));
         Closing += async (_, e) =>
         {
             if (readyToClose) return;

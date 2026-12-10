@@ -1,4 +1,5 @@
 using AuroraAudioStudio.Desktop.Platform;
+using AuroraAudioStudio.Desktop.Runtime;
 using AuroraAudioStudio.Models;
 using AuroraAudioStudio.Services;
 
@@ -16,15 +17,12 @@ public sealed class DesktopWorkspace : IDisposable
     public ModelCatalogService Catalog { get; }
     public TaskQueueService Queue { get; }
     public ProjectService Projects { get; }
-    public BackendService Backend { get; }
-    public ModelUpdateService ModelUpdater { get; }
-    public MaintenanceService Maintenance { get; }
+    public IStudioRuntime Runtime { get; }
     public WorkbenchResultService Results { get; }
     public WorkbenchActivityService Activity { get; }
     public UtilityDraftStore DraftStore { get; }
-    public UpdateService AppUpdater { get; }
 
-    public DesktopWorkspace(string? dataRoot = null)
+    public DesktopWorkspace(string? dataRoot = null, IStudioRuntime? runtimeOverride = null)
     {
         Platform = PlatformHostFactory.Create();
         Settings = new SettingsService(dataRoot);
@@ -32,13 +30,12 @@ public sealed class DesktopWorkspace : IDisposable
         Catalog = new ModelCatalogService(Settings);
         Queue = new TaskQueueService(Settings);
         Projects = new ProjectService(Settings);
-        Backend = new BackendService(Settings);
-        ModelUpdater = new ModelUpdateService(Catalog, Settings);
-        Maintenance = new MaintenanceService(Settings, Catalog, Projects, Localization);
+        Runtime = runtimeOverride ?? (OperatingSystem.IsMacOS()
+            ? new MacStudioRuntime(Settings, Catalog)
+            : new WindowsStudioRuntime(Settings, Localization, Catalog, Projects));
         Results = new WorkbenchResultService(Settings, Projects, Queue, Catalog);
-        Activity = new WorkbenchActivityService(Settings, Queue, Catalog, Backend.WorkbenchInstanceId);
+        Activity = new WorkbenchActivityService(Settings, Queue, Catalog, Runtime.ActiveWorkbenchInstance);
         DraftStore = new UtilityDraftStore(Settings);
-        AppUpdater = new UpdateService(Settings, Localization);
     }
 
     public UtilityDraft GetDraft(string feature) =>
@@ -53,11 +50,11 @@ public sealed class DesktopWorkspace : IDisposable
     public async Task ShutdownAsync()
     {
         await Queue.CancelAllAsync();
-        Backend.StopAll();
+        Runtime.StopAll();
     }
 
     public void Dispose()
     {
-        try { Backend.StopAll(); } catch { }
+        try { Runtime.Dispose(); } catch { }
     }
 }

@@ -57,7 +57,7 @@ public sealed partial class MainWindow
             grid.Children.Add(btn);
         }
 
-        var installedCount = workspace.Catalog.GetStates().Count(s => s.Installed);
+        var installedCount = workspace.Runtime.GetModelStates().Count(s => s.Installed);
         var quickStats = Card(Row(
             Txt($"{workspace.L("已安装模型")}: {installedCount} / {workspace.Catalog.Definitions.Count}", 13, true),
             Txt($"·  {workspace.L("成品数量")}: {workspace.Projects.Artifacts().Count}", 13),
