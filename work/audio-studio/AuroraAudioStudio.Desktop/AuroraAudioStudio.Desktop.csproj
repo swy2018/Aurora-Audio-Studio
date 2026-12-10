@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AuroraAudioStudio.Desktop</AssemblyName>
+    <Version>2.2.0-preview.1</Version>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AuroraAudioStudio.Core\AuroraAudioStudio.Core.csproj" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.0" />
+    <AvaloniaResource Include="..\AuroraAudioStudio\Assets\AuroraIcon.png" Link="Assets\AuroraIcon.png" />
+    <AvaloniaResource Include="..\AuroraAudioStudio\Assets\Fonts\NotoSansJP.ttf" Link="Assets\Fonts\NotoSansJP.ttf" />
+    <Content Include="..\..\..\LICENSE" Link="Licenses\LICENSE" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
