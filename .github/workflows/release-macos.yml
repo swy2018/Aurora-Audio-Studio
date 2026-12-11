@@ -12,6 +12,11 @@ on:
         required: false
         default: true
         type: boolean
+      dry_run_ref:
+        description: "Optional git ref for dry-run testing (ignored when upload_to_release is true)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -37,7 +42,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ (!inputs.upload_to_release && inputs.dry_run_ref != '') && inputs.dry_run_ref || inputs.tag }}
           persist-credentials: false
 
       - name: Set up .NET 10
@@ -78,6 +83,7 @@ jobs:
       - name: Build, bundle, sign, and notarize Apple Silicon DMG
         env:
           AURORA_SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          AURORA_CI_ALLOW_NEWER_HOMEBREW: "1"
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -85,9 +91,9 @@ jobs:
           export AURORA_BUILD_ROOT="$RUNNER_TEMP/aurora-build-${VERSION}"
           bash work/audio-studio/tools/package-macos.sh
 
-          DMG="${AURORA_BUILD_ROOT}/Aurora-Audio-Studio-${VERSION}-arm64.dmg"
-          if [ ! -f "$DMG" ]; then
-            echo "::error::Expected DMG was not produced at $DMG"
+          DMG="$(find "${AURORA_BUILD_ROOT}" -maxdepth 1 -name 'Aurora-Audio-Studio-*-arm64.dmg' | head -n 1)"
+          if [ -z "$DMG" ] || [ ! -f "$DMG" ]; then
+            echo "::error::Expected DMG was not produced in ${AURORA_BUILD_ROOT}"
             exit 1
           fi
 

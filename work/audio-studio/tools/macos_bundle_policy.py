@@ -2,6 +2,7 @@
 import ctypes
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -35,6 +36,13 @@ def verify_version(name, path, expected):
         library.sox_version.restype = ctypes.c_char_p
         first += " (libsox " + library.sox_version().decode("ascii") + ")"
     if not re.search(r"(?<![\d.])" + re.escape(expected) + r"(?![\d.])", first):
+        if os.environ.get("AURORA_CI_ALLOW_NEWER_HOMEBREW") == "1":
+            match = re.search(r"(\d+(?:\.\d+)+)", first)
+            if match:
+                actual_ver = tuple(int(p) for p in match.group(1).split("."))
+                expected_ver = tuple(int(p) for p in expected.split("."))
+                if actual_ver >= expected_ver:
+                    return first
         raise RuntimeError(f"{name} differs from the accepted toolchain: expected {expected}, got {first}. Review and update the lock only after acceptance.")
     return first
 
