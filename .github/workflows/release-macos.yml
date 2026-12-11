@@ -45,6 +45,11 @@ jobs:
         with:
           dotnet-version: 10.0.302
 
+      - name: Install Homebrew native audio toolchain
+        run: |
+          brew install uv ffmpeg sox git
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
       - name: Run macOS unit tests
         run: dotnet run --project work/audio-studio/AuroraAudioStudio.MacTests/AuroraAudioStudio.MacTests.csproj -c Release
 
@@ -68,28 +73,24 @@ jobs:
           security list-keychain -d user -s "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           rm -f "$RUNNER_TEMP/cert.p12"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
 
       - name: Build, bundle, sign, and notarize Apple Silicon DMG
         env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          AURORA_SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          chmod +x work/audio-studio/tools/build-macos.sh work/audio-studio/tools/package-macos.sh
-          ./work/audio-studio/tools/build-macos.sh
-          ./work/audio-studio/tools/package-macos.sh
+          export AURORA_BUILD_ROOT="$RUNNER_TEMP/aurora-build-${VERSION}"
+          bash work/audio-studio/tools/package-macos.sh
 
-          DMG="publish/Aurora-Audio-Studio-${VERSION}-arm64.dmg"
+          DMG="${AURORA_BUILD_ROOT}/Aurora-Audio-Studio-${VERSION}-arm64.dmg"
           if [ ! -f "$DMG" ]; then
-            DMG="$(find publish -maxdepth 3 -name "Aurora-Audio-Studio-${VERSION}-arm64.dmg" | head -n 1)"
-          fi
-          if [ -z "$DMG" ] || [ ! -f "$DMG" ]; then
-            echo "::error::Expected DMG for ${VERSION} was not produced."
+            echo "::error::Expected DMG was not produced at $DMG"
             exit 1
           fi
 
-          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
           xcrun notarytool submit "$DMG" \
             --apple-id "$APPLE_ID" \
             --password "$APPLE_APP_SPECIFIC_PASSWORD" \
@@ -106,6 +107,7 @@ jobs:
           cd "$OUT_DIR"
           shasum -a 256 "Aurora-Audio-Studio-${VERSION}-arm64.dmg" > "Aurora-Audio-Studio-${VERSION}-arm64.dmg.sha256"
           shasum -a 256 "Aurora-Audio-Studio-${VERSION}-macOS-Source.zip" > "Aurora-Audio-Studio-${VERSION}-macOS-Source.zip.sha256"
+          cat "Aurora-Audio-Studio-${VERSION}-arm64.dmg.sha256"
           echo "OUT_DIR=$OUT_DIR" >> "$GITHUB_ENV"
 
       - name: Upload signed macOS assets to GitHub Release
