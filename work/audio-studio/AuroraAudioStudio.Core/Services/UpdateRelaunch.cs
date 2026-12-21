@@ -21,8 +21,14 @@ public static class UpdateRelaunch
         try
         {
             if (!OpenProcessToken(Process.GetCurrentProcess().Handle, 0x0008, out var current)) throw new Win32Exception();
-            using (current) if (!IsElevated(current)) return;
-            if (dispatched) throw new IOException("Explorer did not start an ordinary-user process.");
+            bool elevated;
+            using (current) elevated = IsElevated(current);
+            // Inno Setup 6.4+ enables RedirectionGuard (ProcessRedirectionTrustPolicy) on Setup.exe,
+            // which is inherited by --after-update children even under runasoriginaluser and breaks
+            // NTFS junctions used by uv/acemusic (os error 448). Re-dispatch through Explorer.
+            var restricted = HasRedirectionTrustEnforced();
+            if (!elevated && !restricted) return;
+            if (dispatched) throw new IOException("Explorer did not start an ordinary-user process without RedirectionGuard.");
             StartAsDesktopUser(Environment.ProcessPath ?? throw new IOException("Application path is unavailable."));
             Environment.Exit(0);
         }
@@ -41,6 +47,11 @@ public static class UpdateRelaunch
         if (!GetTokenInformation(token, 20, out var elevation, sizeof(int), out _)) throw new Win32Exception();
         return elevation != 0;
     }
+
+    internal static bool HasRedirectionTrustEnforced() =>
+        OperatingSystem.IsWindows()
+        && GetProcessMitigationPolicy(Process.GetCurrentProcess().Handle, 16, out var flags, sizeof(uint))
+        && (flags & 1u) != 0;
 
     internal static void StartAsDesktopUser(string executable)
     {
@@ -99,6 +110,8 @@ public static class UpdateRelaunch
     [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessMitigationPolicy(IntPtr hProcess, int mitigationPolicy, out uint lpBuffer, int dwLength);
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
