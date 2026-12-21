@@ -31,6 +31,8 @@ public static class ModelHealthPolicy
 
         switch (model.Id)
         {
+            case "ace-music-flash":
+                break;
             case "ace-step":
                 if (!File.Exists(Path.Combine(root, "python_embeded", "python.exe")) && !File.Exists(Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(root, ".venv")), "Scripts", "python.exe")))
                     required.Add(("Python 运行环境", Path.Combine(root, "python_embeded", "python.exe")));
@@ -89,6 +91,16 @@ public static class ModelHealthPolicy
         }
         if (model.Id.Equals("transkun", StringComparison.OrdinalIgnoreCase) && !TorchAudioVersionsMatch(root)) missing.Add("TransKun PyTorch / torchaudio 版本匹配");
         if (model.Id.StartsWith("qwen3-tts-", StringComparison.OrdinalIgnoreCase) && !ExecutableOnPath("sox.exe")) missing.Add("Qwen3-TTS SoX 音频组件");
+        if (model.Id.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
+        {
+            var modelsDir = Path.Combine(root, "models");
+            var hasWeights = Directory.Exists(modelsDir)
+                && Directory.EnumerateFiles(modelsDir, "*.*", SearchOption.AllDirectories)
+                    .Any(f => (f.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)
+                            || f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+                        && HasNonemptyFile(f));
+            if (!hasWeights) missing.Add("ACE Music V1 Flash 模型权重");
+        }
         if (model.Id.Equals("ace-step", StringComparison.OrdinalIgnoreCase))
         {
             foreach (var folder in new[] { "acestep-v15-xl-turbo", "acestep-5Hz-lm-1.7B", "Qwen3-Embedding-0.6B", "vae" })

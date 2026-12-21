@@ -2,11 +2,22 @@
   "version": "2.2.0-beta.1",
   "models": [
     {
+      "id": "ace-music-flash",
+      "name": "ACE Music V1 Flash · 新一代默认引擎",
+      "nameEn": "ACE Music V1 Flash · Next-gen default",
+      "feature": "music",
+      "recommended": true,
+      "mode": "embedded-workbench",
+      "source": "https://github.com/ACE-Music/ACE-Music-V1-Flash.git",
+      "license": "Apache-2.0",
+      "download": "≈ 14 GB"
+    },
+    {
       "id": "ace-step",
       "name": "ACE-Step 1.5 XL Turbo",
       "nameEn": "ACE-Step 1.5 XL Turbo",
       "feature": "music",
-      "recommended": true,
+      "recommended": false,
       "mode": "embedded-workbench",
       "source": "https://github.com/ACE-Step/ACE-Step-1.5.git",
       "license": "Apache-2.0",
@@ -237,7 +248,7 @@
       "name": "Faster-Whisper Large v3 Turbo",
       "nameEn": "Faster-Whisper Large v3 Turbo",
       "feature": "subtitles",
-      "recommended": false,
+      "recommended": true,
       "mode": "native-task",
       "source": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
       "license": "MIT",

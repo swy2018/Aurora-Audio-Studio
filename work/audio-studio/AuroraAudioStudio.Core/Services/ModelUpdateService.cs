@@ -53,6 +53,8 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return await CheckFixedFileAsync(model, root, cancellationToken);
         if (model.UpdateKind.Equals("roformer-registry", StringComparison.OrdinalIgnoreCase))
             return new(true, "已安装；模型校验由 BS-RoFormer 官方注册表管理", "current");
+        if (model.UpdateKind.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
+            return await CheckAceMusicFlashAsync(model, root, cancellationToken);
         if (model.UpdateKind.Equals("github-release", StringComparison.OrdinalIgnoreCase))
             return await CheckGitHubReleaseAsync(model, root, cancellationToken);
         if (model.UpdateKind.Equals("github-release-git", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
@@ -141,6 +143,8 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         var migration = MigrateLegacyWhisperRoot(model, root);
         if (!migration.Success) return migration;
         root = migration.Path ?? root;
+        if (model.UpdateKind.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
+            return await InstallAceMusicFlashAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
             return await InstallMiniMaxMusic3Async(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("huggingface", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
@@ -151,6 +155,8 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return await InstallFixedFileAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("roformer-registry", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
             return await InstallRoformerRegistryModelAsync(model, root, progress, cancellationToken);
+        if (model.UpdateKind.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
+            return await CheckAceMusicFlashAsync(model, root, cancellationToken);
         if (model.UpdateKind.Equals("github-release", StringComparison.OrdinalIgnoreCase))
             return await InstallGitHubReleaseAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("github-release-git", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
@@ -837,6 +843,99 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         return result.ExitCode == 0 && File.Exists(python)
             ? new(true, "隔离运行环境已就绪", "current")
             : new(false, string.IsNullOrWhiteSpace(result.Error) ? "无法创建模型隔离环境。" : result.Error);
+    }
+
+    private async Task<OperationResult> CheckAceMusicFlashAsync(ModelDefinition model, string root, CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await metadataClient.GetStringAsync("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", cancellationToken));
+        var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
+        if (string.IsNullOrWhiteSpace(tag)) return new(false, "暂时无法读取 ACE Music V1 Flash 官方版本。");
+        var localVersion = File.Exists(Path.Combine(root, ".aurora-version"))
+            ? File.ReadAllText(Path.Combine(root, ".aurora-version")).Trim()
+            : "";
+        if (string.IsNullOrWhiteSpace(localVersion))
+        {
+            var exe = Path.Combine(root, "acemusic.exe");
+            if (File.Exists(exe))
+            {
+                var probe = await RunProcessAsync(new ProcessStartInfo(exe, "--version")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }, cancellationToken);
+                var m = System.Text.RegularExpressions.Regex.Match(probe.Output ?? "", @"\b(\d+\.\d+\.\d+)\b");
+                if (m.Success) localVersion = "v" + m.Groups[1].Value;
+            }
+        }
+        var current = localVersion.TrimStart('v', 'V').Equals(tag.TrimStart('v', 'V'), StringComparison.OrdinalIgnoreCase);
+        return new(true, current ? $"已是最新版本 {tag}" : $"发现新版本 {tag}", current ? "current" : "available");
+    }
+
+    private async Task<OperationResult> InstallAceMusicFlashAsync(ModelDefinition model, string root, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        progress?.Report(new(null, "正在获取 ACE Music V1 Flash 官方发行版"));
+        using var document = JsonDocument.Parse(await metadataClient.GetStringAsync("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", cancellationToken));
+        var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
+        var assets = document.RootElement.GetProperty("assets").EnumerateArray().ToArray();
+        var asset = assets.FirstOrDefault(a => string.Equals(a.GetProperty("name").GetString(), "acemusic-windows-amd64.zip", StringComparison.OrdinalIgnoreCase));
+        if (asset.ValueKind == JsonValueKind.Undefined)
+            return new(false, "官方发行版缺少 acemusic-windows-amd64.zip 安装包。");
+        var url = asset.GetProperty("browser_download_url").GetString() ?? "";
+        var size = asset.TryGetProperty("size", out var sizeProp) ? sizeProp.GetInt64() : (long?)null;
+        var expectedDigest = asset.TryGetProperty("digest", out var digestProp) ? digestProp.GetString() ?? "" : "";
+        if (expectedDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) expectedDigest = expectedDigest[7..];
+
+        Directory.CreateDirectory(root);
+        var downloadDir = Path.Combine(settings.AppDataRoot, "Downloads");
+        Directory.CreateDirectory(downloadDir);
+        var archivePath = Path.Combine(downloadDir, $"acemusic-windows-amd64-{tag}.zip");
+        var pending = archivePath + ".aurora-download";
+        progress?.Report(new(null, $"正在下载 ACE Music V1 Flash {tag} 程序包"));
+        await DownloadFileAsync(url, pending, progress, cancellationToken, size);
+        if (!string.IsNullOrWhiteSpace(expectedDigest))
+        {
+            var actual = await FileHashAsync(pending, cancellationToken);
+            if (!string.Equals(actual, expectedDigest, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(pending); } catch { }
+                return new(false, "ACE Music V1 Flash 程序包 SHA-256 校验失败，已中止安装。");
+            }
+        }
+        File.Move(pending, archivePath, overwrite: true);
+
+        var extractStage = Path.Combine(downloadDir, "acemusic-extract-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            System.IO.Compression.ZipFile.ExtractToDirectory(archivePath, extractStage, overwriteFiles: true);
+            var extractedExe = Directory.EnumerateFiles(extractStage, "acemusic.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (extractedExe is null) return new(false, "解压后的程序包中未找到 acemusic.exe。");
+            File.Copy(extractedExe, Path.Combine(root, "acemusic.exe"), overwrite: true);
+        }
+        finally
+        {
+            try { if (Directory.Exists(extractStage)) Directory.Delete(extractStage, true); } catch { }
+        }
+
+        var exe = Path.Combine(root, "acemusic.exe");
+        var modelsDir = Path.Combine(root, "models");
+        Directory.CreateDirectory(modelsDir);
+
+        var setupInfo = CreateInstaller(exe);
+        setupInfo.WorkingDirectory = root;
+        foreach (var arg in new[] { "setup", "--model", "flash", "--models", modelsDir }) setupInfo.ArgumentList.Add(arg);
+        progress?.Report(new(null, "正在自动配置 ACE Music V1 Flash 运行环境"));
+        var setupResult = await RunProcessAsync(setupInfo, cancellationToken, progress);
+        if (setupResult.ExitCode != 0)
+            return new(false, string.IsNullOrWhiteSpace(setupResult.Error) ? "ACE Music V1 Flash 环境自动配置失败。" : setupResult.Error);
+
+        var downloadInfo = CreateInstaller(exe);
+        downloadInfo.WorkingDirectory = root;
+        foreach (var arg in new[] { "download", "--model", "flash", "--models", modelsDir, "--source", "auto" }) downloadInfo.ArgumentList.Add(arg);
+        progress?.Report(new(null, "正在自动下载适配本机显卡的 ACE Music V1 Flash 权重"));
+        var dlResult = await RunProcessAsync(downloadInfo, cancellationToken, progress);
+        if (dlResult.ExitCode != 0)
+            return new(false, string.IsNullOrWhiteSpace(dlResult.Error) ? "ACE Music V1 Flash 模型权重下载失败。" : dlResult.Error);
+
+        File.WriteAllText(Path.Combine(root, ".aurora-version"), tag);
+        WriteInstalledVersion(model.Id, tag);
+        return new(true, $"ACE Music V1 Flash {tag} 已安装、自动配置并可在音乐创作中启用", "current");
     }
 
     private async Task<OperationResult> InstallMiniMaxMusic3Async(ModelDefinition model, string root, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)

@@ -203,6 +203,15 @@ var demoArrangement = new ScoreArrangement(
     new ScoreOptions());
 var scoreHtml = ScorePreviewHtml.Render(demoArrangement, null, false, "zh-CN");
 Check(scoreHtml.Contains("交互式乐谱与钢琴卷帘预览", StringComparison.Ordinal) && scoreHtml.Contains("Piano", StringComparison.Ordinal), "ScorePreviewHtml renders localized interactive piano-roll HTML");
+var flashModel = catalog.Find("ace-music-flash")!;
+Check(flashModel.IsDefault && flashModel.IsRunnable && flashModel.Feature == "music", "ACE Music V1 Flash is registered as the default runnable music engine");
+var flashPlan = ModelInstallPlanner.Create(flashModel, settings.Current.LocalAiRoot);
+Check(flashPlan.EstimatedDownload == "≈ 14 GB" && flashPlan.RecommendedFreeSpace == "≈ 28 GB", "ACE Music V1 Flash install planner reports accurate download and free-space budget");
+var flashDir = Path.Combine(settings.Current.LocalAiRoot, flashModel.RelativeRoot);
+Fixture(Path.Combine(flashDir, "acemusic.exe"), "MZ");
+Check(!catalog.IsInstalled(flashModel), "acemusic.exe alone without model weights is not reported ready");
+Fixture(Path.Combine(flashDir, "models", "dit", "weights.safetensors"), "weights");
+Check(catalog.IsInstalled(flashModel), "ACE Music V1 Flash becomes ready when acemusic.exe and weights are present");
 Console.WriteLine($"Behavior checks passed: {passed}. Isolated evidence: {root}");
 await MaintenanceRegression.RunAsync();
 await FunctionRegression.RunAsync();

@@ -7,7 +7,8 @@ public sealed class ModelCatalogService(SettingsService settings)
     private readonly LocalizationService localization = new(settings);
     public IReadOnlyList<ModelDefinition> Definitions { get; } =
     [
-        new("ace-step", "ACE-Step 1.5 XL Turbo", "music", "ACE-Step-1.5", @"acestep\acestep_v15_pipeline.py", "GitHub Release + Hugging Face", "github-release-git", "https://github.com/ACE-Step/ACE-Step-1.5.git", true),
+        new("ace-music-flash", "ACE Music V1 Flash · 新一代默认引擎", "music", "ACE-Music-V1-Flash", "acemusic.exe", "ACE-Music · GitHub + Hugging Face", "ace-music-flash", "https://github.com/ACE-Music/ACE-Music-V1-Flash.git", true),
+        new("ace-step", "ACE-Step 1.5 XL Turbo", "music", "ACE-Step-1.5", @"acestep\acestep_v15_pipeline.py", "GitHub Release + Hugging Face", "github-release-git", "https://github.com/ACE-Step/ACE-Step-1.5.git"),
         new("minimax-music3", "MiniMax-Music3", "music", "MiniMax-Music3", "modular_model_index.json", "MiniMax · Hugging Face", "minimax-music3", "MiniMaxAI/MiniMax-Music3"),
         new("heartmula-3b", "HeartMuLa 3B · Happy New Year", "music", @"AudioTools\heartmula-models\HeartMuLa-oss-3B-happy-new-year", "model.safetensors.index.json", "HeartMuLa · Hugging Face", "huggingface", "HeartMuLa/HeartMuLa-oss-3B-happy-new-year", false, false),
         new("qwen3-tts-base", "Qwen3-TTS 1.7B · 声音克隆", "voice", @"Qwen3-TTS\models\Qwen3-TTS-12Hz-1.7B-Base", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-TTS-12Hz-1.7B-Base", true),
@@ -28,7 +29,7 @@ public sealed class ModelCatalogService(SettingsService settings)
         new("basic-pitch", "Spotify Basic Pitch · 轻量扒谱", "transcription", @"AudioTools\basic-pitch-env", @"Scripts\basic-pitch.exe", "Spotify · PyPI", "uv-package", "basic-pitch"),
         new("faster-whisper", "Faster-Whisper XXL", "subtitles", @"Faster-Whisper-XXL\Faster-Whisper-XXL", "faster-whisper-xxl.exe", "GitHub Release", "github-release", "https://github.com/Purfview/whisper-standalone-win.git", true, false),
         new("whisper-small", "Faster-Whisper Small", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-small", "model.bin", "SYSTRAN · Hugging Face", "huggingface", "Systran/faster-whisper-small"),
-        new("whisper-large-v3-turbo", "Faster-Whisper Large v3 Turbo", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-large-v3-turbo", "model.bin", "Mobius Labs · Hugging Face", "huggingface", "mobiuslabsgmbh/faster-whisper-large-v3-turbo"),
+        new("whisper-large-v3-turbo", "Faster-Whisper Large v3 Turbo", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-large-v3-turbo", "model.bin", "Mobius Labs · Hugging Face", "huggingface", "mobiuslabsgmbh/faster-whisper-large-v3-turbo", true),
         new("whisper-large-v3", "Faster-Whisper Large v3", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-large-v3", "model.bin", "SYSTRAN · Hugging Face", "huggingface", "Systran/faster-whisper-large-v3"),
         new("qwen3-asr-06b", "Qwen3-ASR 0.6B · 快速识别", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ASR-0.6B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ASR-0.6B-hf", false, false),
         new("qwen3-asr-17b", "Qwen3-ASR 1.7B · 高质量识别", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ASR-1.7B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ASR-1.7B-hf", false, false),
@@ -140,6 +141,7 @@ public sealed class ModelCatalogService(SettingsService settings)
 
     private static string RecommendedVram(ModelDefinition model) => model.Id switch
     {
+        "ace-music-flash" => "10 GB+ · 16 GB 推荐",
         "ace-step" => "12 GB+",
         "minimax-music3" => "8 GB+ · 16 GB 推荐",
         "heartmula-3b" => "12 GB+ · 16 GB 推荐",
@@ -172,6 +174,7 @@ public sealed class ModelCatalogService(SettingsService settings)
 
     private string Purpose(string id) => id switch
     {
+        "ace-music-flash" => Pick("新一代高速完整歌曲与编曲生成（默认推荐）", "新一代高速完整歌曲與編曲生成（預設推薦）", "Next-generation fast full-song and arrangement engine (default)", "次世代高速フル楽曲・編曲生成（標準推奨）"),
         "ace-step" => Pick("完整歌曲与纯音乐生成", "完整歌曲與純音樂生成", "Full songs and instrumental generation", "楽曲・インスト生成"),
         "minimax-music3" => Pick("最长五分钟的完整歌曲与纯音乐生成", "最長五分鐘的完整歌曲與純音樂生成", "Full songs and instrumentals up to five minutes", "最長5分の楽曲・インスト生成"),
         "heartmula-3b" => Pick("多语言歌词驱动的完整歌曲生成", "多語言歌詞驅動的完整歌曲生成", "Full-song generation from multilingual lyrics", "多言語歌詞からのフル楽曲生成"),
@@ -203,7 +206,7 @@ public sealed class ModelCatalogService(SettingsService settings)
 
     private string Languages(string id) => id switch
     {
-        "minimax-music3" or "heartmula-3b" or "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" or "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => "中文 · English · 日本語 · 多语言",
+        "ace-music-flash" or "minimax-music3" or "heartmula-3b" or "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" or "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => "中文 · English · 日本語 · 多语言",
         "f5-tts" => Pick("中文 · 英语 · 日语 · 多语言", "中文 · 英語 · 日語 · 多語言", "Chinese · English · Japanese · multilingual", "中国語 · 英語 · 日本語 · 多言語"),
         "indextts-2-5" => Pick("中文 · 英语 · 日语 · 西班牙语 · 阿拉伯语", "中文 · 英語 · 日語 · 西班牙語 · 阿拉伯語", "Chinese · English · Japanese · Spanish · Arabic", "中国語 · 英語 · 日本語 · スペイン語 · アラビア語"),
         "qwen3-asr-06b" or "qwen3-asr-17b" => Pick("30 种语言 · 22 种中文方言", "30 種語言 · 22 種中文方言", "30 languages · 22 Chinese dialects", "30 言語 · 中国語 22 方言"),
@@ -214,7 +217,7 @@ public sealed class ModelCatalogService(SettingsService settings)
 
     private string License(string id) => id switch
     {
-        "ace-step" or "heartmula-3b" or "soulx-singer-svc" or "qwen3-asr-06b" or "qwen3-asr-17b" or "qwen3-forced-aligner" or "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" or "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" or "basic-pitch" => "Apache-2.0",
+        "ace-music-flash" or "ace-step" or "heartmula-3b" or "soulx-singer-svc" or "qwen3-asr-06b" or "qwen3-asr-17b" or "qwen3-forced-aligner" or "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" or "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" or "basic-pitch" => "Apache-2.0",
         "indextts-2-5" => "Bilibili Model License",
         "f5-tts" => Pick("代码 MIT / 模型 CC-BY-NC-4.0（非商业）", "程式碼 MIT / 模型 CC-BY-NC-4.0（非商業）", "MIT code / CC-BY-NC-4.0 weights (noncommercial)", "コード MIT / モデル CC-BY-NC-4.0（非商用）"),
         "demucs" or "faster-whisper" or "whisper-small" or "whisper-large-v3-turbo" or "whisper-large-v3" or "transkun" => "MIT",

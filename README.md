@@ -93,6 +93,7 @@ Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 
 | 模型 / Model | 操作入口 / Interface | 上游许可 / License |
 |---|---|---|
+| ACE Music V1 Flash · 新一代默认引擎 | 嵌入式工作台 / Embedded | Apache-2.0 |
 | ACE-Step 1.5 XL Turbo | 嵌入式工作台 / Embedded | Apache-2.0 |
 | MiniMax-Music3 | 嵌入式工作台 / Embedded | MiniMax-Music3 Community License |
 | HeartMuLa 3B · Happy New Year | 仅下载管理 / Download only | Apache-2.0 |

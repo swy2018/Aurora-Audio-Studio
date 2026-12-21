@@ -49,6 +49,7 @@ public sealed partial class BackendService(SettingsService settings)
             launchModel = model;
             var result = feature switch
             {
+                "music" when model.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase) => await StartAceMusicFlashAsync(language),
                 "music" when model.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase) => await StartMiniMaxMusic3Async(language),
                 "music" => await StartMusicAsync(language),
                 "voice" when model.StartsWith("qwen3-tts-", StringComparison.OrdinalIgnoreCase) => await StartTtsAsync(model),
@@ -73,6 +74,49 @@ public sealed partial class BackendService(SettingsService settings)
             }
             finally { if (ReferenceEquals(navigationCancellation, startup)) navigationCancellation = null; workbenchGate.Release(); }
         }
+    }
+
+    private async Task<OperationResult> StartAceMusicFlashAsync(string language)
+    {
+        var flashRoot = Path.Combine(Root, "ACE-Music-V1-Flash");
+        var exe = Path.Combine(flashRoot, "acemusic.exe");
+        var healthModel = new ModelDefinition("ace-music-flash", "ACE Music V1 Flash · 新一代默认引擎", "music", "ACE-Music-V1-Flash", "acemusic.exe", "ACE-Music · GitHub + Hugging Face", "ace-music-flash", "https://github.com/ACE-Music/ACE-Music-V1-Flash.git", true);
+        var missing = ModelHealthPolicy.MissingRequirements(healthModel, Root);
+        if (missing.Count > 0) return new OperationResult(false, "ACE Music V1 Flash 安装不完整：" + string.Join("、", missing) + "。请在模型管理中执行安装 / 修复。");
+        if (!File.Exists(exe)) return Missing("ACE Music V1 Flash");
+        var modelsDir = Path.Combine(flashRoot, "models");
+        var output = OutputFolder("AI音乐");
+        if (!IsRunning("music") || !activeModels.TryGetValue("music", out var current) || !current.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
+        {
+            Stop("music");
+            processes["music"] = StartNativeHidden("music", exe, $"serve --model flash --port 23765 --models \"{modelsDir}\" --out \"{output}\"", flashRoot,
+                new Dictionary<string, string> { ["PYTHONUTF8"] = "1" });
+            activeModels["music"] = "ace-music-flash";
+        }
+        var langParam = language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
+        var baseUrl = "http://127.0.0.1:23765";
+        var uiUrl = $"{baseUrl}/?lang={langParam}";
+        StatusChanged?.Invoke(this, localization.Format("logEngineStarting", "ACE Music V1 Flash"));
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(3);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (navigationCancellation?.IsCancellationRequested == true)
+            {
+                Stop("music");
+                throw new OperationCanceledException();
+            }
+            if (!IsRunning("music")) return new OperationResult(false, "ACE Music V1 Flash 服务启动失败，请检查模型目录或显存。");
+            try
+            {
+                using var response = await client.GetAsync(baseUrl);
+                if (response.IsSuccessStatusCode) return new OperationResult(true, "本地创作引擎已就绪。", Url: uiUrl);
+            }
+            catch { }
+            await Task.Delay(1000);
+        }
+        Stop("music");
+        return new OperationResult(false, "ACE Music V1 Flash 启动超时，请检查显卡显存或稍后重试。");
     }
 
     private async Task<OperationResult> StartMusicAsync(string language)
@@ -357,7 +401,41 @@ public sealed partial class BackendService(SettingsService settings)
         return process;
     }
 
-    public string? WorkbenchReadyScript(string key) => workbenchInstances.TryGetValue(key, out var instance) ? WorkbenchReadiness.DomScript(instance) : null;
+    private Process StartNativeHidden(string key, string fileName, string arguments, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        Directory.CreateDirectory(Logs);
+        var logPath = Path.Combine(Logs, key + ".log");
+        AppendLog(logPath, $"[Aurora] {DateTimeOffset.Now:O} {localization.Format("logEngineStarting", launchModel)}");
+        var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = fileName, Arguments = arguments, WorkingDirectory = workingDirectory,
+                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8
+            },
+            EnableRaisingEvents = true
+        };
+        if (environment is not null)
+            foreach (var item in environment) process.StartInfo.Environment[item.Key] = item.Value;
+        var instance = Guid.NewGuid().ToString("N");
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) AppendLog(logPath, e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) AppendLog(logPath, e.Data); };
+        BackgroundProcess.Start(process);
+        startingKey = key;
+        workbenchInstances[key] = instance;
+        process.BeginOutputReadLine(); process.BeginErrorReadLine();
+        return process;
+    }
+
+    public string? WorkbenchReadyScript(string key)
+    {
+        if (!workbenchInstances.TryGetValue(key, out var instance)) return null;
+        if (activeModels.TryGetValue(key, out var active) && active.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
+            return "(() => document.readyState === 'complete' && !!document.body && document.body.children.length > 0)()";
+        return WorkbenchReadiness.DomScript(instance);
+    }
 
     private static ProcessStartInfo Hidden(string fileName, string workingDirectory) => new()
     {

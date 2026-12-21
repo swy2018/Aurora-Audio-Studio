@@ -3,6 +3,11 @@
     "family": "subtitle-edit", "download_only": true, "gb": 0.131,
     "required": ["Subtitle Edit.app/Contents/Info.plist"], "assets": []
   },
+  "ace-music-flash": {
+    "family": "download", "download_only": true, "gb": 14.0,
+    "required": ["weights/config.json"],
+    "assets": [{"repo": "ACE-Music/ACE-Music-V1-Flash", "target": "weights"}]
+  },
   "heartmula-3b": {
     "family": "download", "download_only": true, "gb": 15.8,
     "required": ["weights/model.safetensors.index.json"],

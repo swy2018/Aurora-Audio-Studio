@@ -315,6 +315,7 @@ public sealed class LocalizationService(SettingsService settings)
         ["openWorkbench"] = ["进入工作台", "進入工作台", "Open workbench", "ワークベンチを開く"],
         ["多轨混音试听"] = ["多轨混音试听", "多軌混音試聽", "Multi-stem mixer", "マルチステム試聴"],
         ["乐谱预览"] = ["乐谱预览", "樂譜預覽", "Score preview", "スコアプレビュー"],
+        ["新一代默认引擎"] = ["新一代默认引擎", "新一代預設引擎", "Next-gen default", "次世代標準エンジン"],
         ["installModel"] = ["安装模型", "安裝模型", "Install model", "モデルをインストール"],
         ["modelReady"] = ["已安装 · 可使用", "已安裝 · 可使用", "Installed · Ready", "インストール済み · 利用可能"],
         ["modelMissing"] = ["尚未安装", "尚未安裝", "Not installed", "未インストール"],
