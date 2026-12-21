@@ -22,9 +22,22 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
         var current = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
         try
         {
-            using var response = await client.GetAsync(LatestReleaseApi, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var release = WindowsReleasePolicy.Select(await response.Content.ReadAsStringAsync(cancellationToken),
+            string payload;
+            using (var response = await client.GetAsync(LatestReleaseApi, cancellationToken))
+            {
+                if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+                {
+                    using var fallback = await client.GetAsync(WindowsReleasePolicy.ReleasesSnapshotUrl, cancellationToken);
+                    fallback.EnsureSuccessStatusCode();
+                    payload = await fallback.Content.ReadAsStringAsync(cancellationToken);
+                }
+                else
+                {
+                    response.EnsureSuccessStatusCode();
+                    payload = await response.Content.ReadAsStringAsync(cancellationToken);
+                }
+            }
+            var release = WindowsReleasePolicy.Select(payload,
                 rollback ? "stable" : settings.Current.AppUpdateChannel, rollback ? current : null);
             if (release is null) return new(false, current, current, "https://github.com/swy2018/Aurora-Audio-Studio/releases",
                 null, null, localization.Get(rollback ? "rollbackUnavailable" : "updateUnavailable"));
@@ -33,10 +46,13 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
             var installer = release.Assets.First(a => a.Name == WindowsReleasePolicy.InstallerName(release.TagName));
             var checksum = release.Assets.FirstOrDefault(a => a.Name == installer.Name + ".sha256")
                 ?? release.Assets.FirstOrDefault(a => a.Name == "SHA256SUMS.txt");
+            var releaseUrl = string.IsNullOrWhiteSpace(release.HtmlUrl)
+                ? $"https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/{release.TagName}"
+                : release.HtmlUrl;
             var message = available
                 ? installer is null || checksum is null ? localization.Get("updateAssetsIncomplete") : localization.Get("updateReady")
                 : localization.Get("updateUpToDate");
-            return new(available, current, latestText, release.HtmlUrl, installer?.BrowserDownloadUrl, checksum?.BrowserDownloadUrl,
+            return new(available, current, latestText, releaseUrl, installer?.BrowserDownloadUrl, checksum?.BrowserDownloadUrl,
                 rollback && checksum is not null ? localization.Get("rollbackAvailable") : message, IsRollback: rollback);
         }
         catch (Exception ex)

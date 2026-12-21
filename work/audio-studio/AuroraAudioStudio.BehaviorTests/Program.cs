@@ -212,6 +212,8 @@ Fixture(Path.Combine(flashDir, "acemusic.exe"), "MZ");
 Check(!catalog.IsInstalled(flashModel), "acemusic.exe alone without model weights is not reported ready");
 Fixture(Path.Combine(flashDir, "models", "dit", "weights.safetensors"), "weights");
 Check(catalog.IsInstalled(flashModel), "ACE Music V1 Flash becomes ready when acemusic.exe and weights are present");
+var snapshotJson = """{"schemaVersion":1,"releases":[{"tag_name":"v2.2.0-beta.2","draft":false,"prerelease":true,"assets":[{"name":"Aurora-Audio-Studio-2.2.0-beta.2-Setup-x64.exe","browser_download_url":"https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0-beta.2/Aurora-Audio-Studio-2.2.0-beta.2-Setup-x64.exe"},{"name":"Aurora-Audio-Studio-2.2.0-beta.2-Setup-x64.exe.sha256","browser_download_url":"https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0-beta.2/Aurora-Audio-Studio-2.2.0-beta.2-Setup-x64.exe.sha256"}]}]}""";
+Check(WindowsReleasePolicy.Select(snapshotJson, "beta")?.TagName == "v2.2.0-beta.2", "WindowsReleasePolicy parses release-assets.json snapshot fallback on GitHub API rate limit");
 Console.WriteLine($"Behavior checks passed: {passed}. Isolated evidence: {root}");
 await MaintenanceRegression.RunAsync();
 await FunctionRegression.RunAsync();

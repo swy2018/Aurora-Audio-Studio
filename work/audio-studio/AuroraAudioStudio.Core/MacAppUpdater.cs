@@ -13,6 +13,7 @@ public sealed class MacAppUpdater(HttpClient client, string updatesRoot, string 
     private string T(string value) => localize?.Invoke(value) ?? value;
     public const string ReleasesUrl = "https://github.com/swy2018/Aurora-Audio-Studio/releases";
     public const string ReleasesApi = "https://api.github.com/repos/swy2018/Aurora-Audio-Studio/releases?per_page=100";
+    public const string ReleasesSnapshotUrl = WindowsReleasePolicy.ReleasesSnapshotUrl;
 
     public static Version? ParseVersion(string value)
     {
@@ -23,7 +24,12 @@ public sealed class MacAppUpdater(HttpClient client, string updatesRoot, string 
     {
         var installed = ParseVersion(current) ?? throw new InvalidDataException("当前 Mac 版本号无效。");
         using var doc = JsonDocument.Parse(json);
-        var releases = doc.RootElement.EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean()
+        var array = doc.RootElement.ValueKind == JsonValueKind.Object
+            && doc.RootElement.TryGetProperty("releases", out var snapshot)
+            && snapshot.ValueKind == JsonValueKind.Array
+            ? snapshot
+            : doc.RootElement;
+        var releases = array.EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean()
                 && AppReleaseVersion.Allowed(r.GetProperty("tag_name").GetString() ?? "", r.GetProperty("prerelease").GetBoolean(), channel))
             .Select(r => (Release: r, Version: ParseVersion(r.GetProperty("tag_name").GetString() ?? "")))
             .Where(r => !rollback || AppReleaseVersion.IsPreviousStable(r.Release.GetProperty("tag_name").GetString() ?? "", r.Release.GetProperty("prerelease").GetBoolean(), current))
@@ -51,10 +57,24 @@ public sealed class MacAppUpdater(HttpClient client, string updatesRoot, string 
     {
         try
         {
-            using var request = Request(ReleasesApi);
-            using var response = await client.SendAsync(request, token);
-            response.EnsureSuccessStatusCode();
-            var result = SelectRelease(await response.Content.ReadAsStringAsync(token), currentVersion, rollback ? "stable" : channel, rollback);
+            string payload;
+            using (var request = Request(ReleasesApi))
+            using (var response = await client.SendAsync(request, token))
+            {
+                if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+                {
+                    using var fallbackReq = Request(ReleasesSnapshotUrl);
+                    using var fallbackRes = await client.SendAsync(fallbackReq, token);
+                    fallbackRes.EnsureSuccessStatusCode();
+                    payload = await fallbackRes.Content.ReadAsStringAsync(token);
+                }
+                else
+                {
+                    response.EnsureSuccessStatusCode();
+                    payload = await response.Content.ReadAsStringAsync(token);
+                }
+            }
+            var result = SelectRelease(payload, currentVersion, rollback ? "stable" : channel, rollback);
             return result with { Message = T(result.Message) };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

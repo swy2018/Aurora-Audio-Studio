@@ -6,6 +6,7 @@ namespace AuroraAudioStudio.Services;
 public static class WindowsReleasePolicy
 {
     public const string ReleasesApi = "https://api.github.com/repos/swy2018/Aurora-Audio-Studio/releases?per_page=100";
+    public const string ReleasesSnapshotUrl = "https://swy2018.github.io/Aurora-Audio-Studio/release-assets.json";
 
     // GitHub's releases list includes assets for every platform; select the exact Windows asset.
     // https://docs.github.com/en/rest/releases/releases#list-releases
@@ -13,7 +14,12 @@ public static class WindowsReleasePolicy
     {
         using var document = JsonDocument.Parse(json);
         var entries = document.RootElement.ValueKind == JsonValueKind.Array
-            ? document.RootElement.EnumerateArray().ToArray() : [document.RootElement];
+            ? document.RootElement.EnumerateArray().ToArray()
+            : document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("releases", out var snapshot)
+                && snapshot.ValueKind == JsonValueKind.Array
+                ? snapshot.EnumerateArray().ToArray()
+                : [document.RootElement];
         return entries.Where(r => !r.GetProperty("draft").GetBoolean()
                 && AppReleaseVersion.Allowed(r.GetProperty("tag_name").GetString() ?? "", r.GetProperty("prerelease").GetBoolean(), channel)
                 && (rollbackFrom is null || AppReleaseVersion.IsPreviousStable(r.GetProperty("tag_name").GetString() ?? "", r.GetProperty("prerelease").GetBoolean(), rollbackFrom)))
