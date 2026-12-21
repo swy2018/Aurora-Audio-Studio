@@ -57,15 +57,15 @@ Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 ## 当前版本更新
 
 <!-- current-packages:start -->
-当前源码版本 / Source version: `2.2.0-beta.2`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
+当前源码版本 / Source version: `2.2.0`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- 新增 ACE Music V1 Flash 作为新一代默认音乐创作引擎，支持从 GitHub 官方发行版校验 SHA-256 自动下载 acemusic.exe、自动配置环境与下载适配本机显卡的量化权重，并直接内嵌运行与释放显存。
-- 补齐 Faster-Whisper Large v3 Turbo 为默认字幕模型；全量核验 28 个组件上游地址与安装链路（含 bs-roformer-infer v0.3.0、Subtitle Edit v5.5.0、F5-TTS 1.2.0、mt3-infer v0.2.0）。
-- 保留 2.2.0-beta.1 全部架构升级：统一 AuroraAudioStudio.Core、离线 Web Audio 多轨同步波形混音试听器、交互式乐谱钢琴卷帘预览与 Avalonia 12 跨平台统一桌面预览端源码。
-- 仓库新增仅正式版可用的 Apple Silicon macOS GitHub Actions 自动签名公证工作流（已干跑验证通过）。
-- 本次 Beta 仅提供未签名 Windows x64 安装包与纯净源码包；macOS 仅在正式版发布，缺 VC++/WebView2 裸机首装仍待验收。
+- 新增 ACE Music V1 Flash 作为新一代默认音乐创作引擎（Windows 支持从 GitHub 官方发行版自动校验下载、配置环境与量化权重并内嵌运行），同时将 Faster-Whisper Large v3 Turbo 设为默认字幕模型，并核验全部 28 个组件上游链路。
+- 新增跨平台离线 Web Audio 多轨同步波形混音试听器（Mute/Solo/音量/波形跳转）与交互式乐谱钢琴卷帘预览（分声部过滤与超音域高亮）。
+- 统一 AuroraAudioStudio.Core 共享核心层并模块化拆分主页面与后端服务，优化四语种本地化查找；新增 GitHub API 403/429 限流时自动回退至官网 CDN 清单（下载与 SHA-256 校验不变）。
+- 补齐 Windows 与 macOS 多项稳定性修复（WebView2 崩溃恢复与释放、多屏 WorkArea 窗口钳制、BundledTools 环境清理、MiniMax-Music3 多语言与临时文件去重、Mac 原子写状态与实时任务监听），并随源码提供 Avalonia 12 跨平台统一桌面预览端。
+- 提供未签名 Windows x64 安装包、已通过 Apple 开发者签名并公证的 Apple Silicon macOS 安装包及各自对应纯净源码包；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
 <!-- release-notes-zh:end -->
 
 模型中心分别显示文件状态和运行记录。成功完成任务后，会记录模型版本、时间及计算设备。“仅模型管理”表示支持下载与维护，但不能在 Aurora 内生成内容。可选模型的兼容性与运行表现取决于具体设备，请先使用短素材确认。
@@ -214,11 +214,11 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Added ACE Music V1 Flash as the new default music generation engine with SHA-256-verified acemusic.exe download from official GitHub Releases, automated setup and GPU-tuned weight download, and embedded native serving with clean VRAM release.
-- Marked Faster-Whisper Large v3 Turbo as the default subtitle model and verified all 28 component upstream endpoints and installers (including bs-roformer-infer v0.3.0, Subtitle Edit v5.5.0, F5-TTS 1.2.0, and mt3-infer v0.2.0).
-- Retains all 2.2.0-beta.1 upgrades: unified AuroraAudioStudio.Core, offline Web Audio multi-stem synchronized waveform mixer, interactive score piano-roll preview, and Avalonia 12 cross-platform unified desktop preview source.
-- Added and dry-run verified a formal-only Apple Silicon macOS signing & notarization GitHub Actions workflow.
-- This beta ships an unsigned Windows x64 installer and clean source archive only; macOS packages ship on formal releases only, and bare-metal VC++/WebView2 first-install remains untested.
+- Added ACE Music V1 Flash as the new default music generation engine (automated SHA-256-verified download, setup, GPU-tuned weight download, and embedded native serving on Windows), marked Faster-Whisper Large v3 Turbo as the default subtitle model, and verified all 28 component upstream pipelines.
+- Added offline cross-platform Web Audio multi-stem synchronized waveform mixer (Mute/Solo/Volume/Seek) and interactive score piano-roll preview (part filters and out-of-range highlights).
+- Unified AuroraAudioStudio.Core, modularized MainPage and BackendService, optimized four-language localization, and added automatic GitHub Pages CDN snapshot fallback when GitHub API returns 403/429 rate limits (preserving official downloads and SHA-256 verification).
+- Closed Windows and macOS P1 stability gaps (WebView2 crash recovery & teardown, WorkArea window clamping, BundledTools Python env cleanup, MiniMax-Music3 language/temp WAV dedup, Mac atomic JSON + FileLock + AURORA_TASK_EVENTS) and bundled the unified Avalonia 12 desktop preview source.
+- Ships an unsigned Windows x64 installer, a Developer ID signed and notarized Apple Silicon macOS installer, and matching clean source archives; bare-metal Windows first-install without VC++/WebView2 remains untested.
 <!-- release-notes-en:end -->
 
 Read the [capability matrix](docs/capabilities.json) and [Mac release requirements](docs/macOS-release.md) for exact scope. Download-only models are not runnable workbenches. Retrying an interrupted task restarts inference from its saved inputs and parameters. Windows and Mac 2.1 add MusicXML export and synthesized reference playback; professional notation editing still requires a notation application. Audio playback and subtitle-copy editing are available in Results.
