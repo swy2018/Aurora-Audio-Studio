@@ -46,18 +46,146 @@ def environment(root, family, repair=False, update_source=False):
                 if staging.exists():
                     shutil.rmtree(staging, ignore_errors=True)
                 raise
-    marker = environment_path(root, family) / "aurora-runtime.json"
-    if repair or not marker.exists():
+    active = environment_path(root, family)
+    marker = active / "aurora-runtime.json"
+    needs_source_rebuild = False
+    if update_source and not repair and family in source_updates.PACKAGES and marker.exists():
+        installed = source_updates.installed_source(active)
+        target = source_updates.release(family)
+        needs_source_rebuild = not (
+            installed
+            and installed.get("repository") == target["repository"]
+            and installed.get("commit") == target["commit"]
+        )
+    if repair or not marker.exists() or needs_source_rebuild:
         emit("progress", stage="安装 Mac 运行环境", model=family)
-        install(root, family, repair=repair, update_source=update_source)
+        install(root, family, repair=repair or needs_source_rebuild, update_source=update_source)
 
 
-def _install_acemusic_flash(base):
+def _has_acemusic_weights(models_dir):
+    models_dir = Path(models_dir)
+    if not models_dir.is_dir():
+        return False
+    for path in models_dir.rglob("*"):
+        if path.is_file() and path.suffix.lower() in (".safetensors", ".gguf") and path.stat().st_size > 0:
+            return True
+    return False
+
+
+def _find_external_acemusic(base):
+    home = Path.home()
+    base_resolved = base.resolve()
+    bin_candidates = [
+        home / ".local/bin/acemusic",
+        Path("/opt/homebrew/bin/acemusic"),
+        Path("/usr/local/bin/acemusic"),
+        Path("/Applications/ACE Music.app/Contents/MacOS/acemusic"),
+        Path("/Applications/ACE Music.app/Contents/Resources/acemusic"),
+    ]
+    which_bin = shutil.which("acemusic")
+    if which_bin:
+        bin_candidates.insert(1, Path(which_bin))
+    ext_bin = None
+    for candidate in bin_candidates:
+        try:
+            if candidate.is_file() and candidate.stat().st_size > 0 and not candidate.resolve().is_relative_to(base_resolved):
+                ext_bin = candidate.resolve()
+                break
+        except OSError:
+            continue
+    model_candidates = [
+        home / ".local/share/acemusic/models",
+        home / "Library/Application Support/acemusic/models",
+        home / ".config/acemusic/models",
+        home / "acemusic/models",
+    ]
+    cfg = home / ".config/acemusic/settings.json"
+    if cfg.is_file():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            for key in ("models_dir", "modelsDir", "models"):
+                val = data.get(key)
+                if isinstance(val, str) and val.strip():
+                    model_candidates.insert(0, Path(val.strip()).expanduser())
+        except Exception:
+            pass
+    ext_models = None
+    for candidate in model_candidates:
+        try:
+            if candidate.is_dir() and not candidate.resolve().is_relative_to(base_resolved) and _has_acemusic_weights(candidate):
+                ext_models = candidate.resolve()
+                break
+        except OSError:
+            continue
+    return ext_bin, ext_models
+
+
+def _cow_copy_tree(src, dst):
+    src, dst = Path(src), Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        result = subprocess.run(["/bin/cp", "-cR", str(src), str(dst)], capture_output=True, text=True)
+        if result.returncode == 0:
+            return
+        if dst.exists():
+            shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)
+
+
+def _detect_acemusic_version(exe):
+    try:
+        out = subprocess.check_output([str(exe), "--version"], text=True, stderr=subprocess.STDOUT, timeout=15).strip()
+        import re
+        match = re.search(r"v?\d+\.\d+\.\d+", out)
+        if match:
+            return match.group(0)
+    except Exception:
+        pass
+    return "local"
+
+
+def _import_external_acemusic(base, ext_bin, ext_models):
+    emit("progress", model="ace-music-flash", stage="检测到本机已安装 ACE Music V1 Flash，正在零拷贝导入")
+    staging = base / ("staging-" + uuid.uuid4().hex)
+    staging.mkdir(parents=True, exist_ok=True)
+    try:
+        exe = staging / "acemusic"
+        shutil.copy2(ext_bin, exe)
+        exe.chmod(0o755)
+        _cow_copy_tree(ext_models, staging / "models")
+        version = _detect_acemusic_version(exe)
+        write_atomic(staging / "receipt.json", json.dumps(dict(
+            model="ace-music-flash",
+            installed_at=time.time(),
+            assets=[dict(revision=version)],
+            files=[dict(path="acemusic", size=exe.stat().st_size, sha256=digest(exe))]
+        )))
+        write_atomic(staging / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
+        current = base / "current"
+        if current.exists():
+            shutil.rmtree(current)
+        staging.rename(current)
+        emit("completed", model="ace-music-flash", message=f"已零拷贝导入本机 ACE Music V1 Flash ({version})，无需重复下载权重。")
+    except BaseException:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def _install_acemusic_flash(base, update=False):
     import tarfile
     import urllib.request
+    current = base / "current"
+    ext_bin, ext_models = _find_external_acemusic(base)
+    if not update and not (current / "acemusic").is_file() and ext_bin and ext_models:
+        _import_external_acemusic(base, ext_bin, ext_models)
+        return
     emit("progress", model="ace-music-flash", stage="正在获取 ACE Music V1 Flash 官方发行版")
-    req = urllib.request.Request("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest",
-                                 headers={"User-Agent": "Aurora-Audio-Studio", "Accept": "application/vnd.github+json"})
+    headers = {"User-Agent": "Aurora-Audio-Studio", "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token.strip()}"
+    req = urllib.request.Request("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", headers=headers)
     with urllib.request.urlopen(req, timeout=45) as resp:
         rel = json.load(resp)
     tag = rel["tag_name"]
@@ -76,7 +204,6 @@ def _install_acemusic_flash(base):
         pending.unlink(missing_ok=True)
         raise ValueError("ACE Music V1 Flash SHA-256 校验失败。")
     pending.replace(archive)
-    current = base / "current"
     current.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive, "r:gz") as tf:
         member = next((m for m in tf.getmembers() if Path(m.name).name == "acemusic" and m.isfile()), None)
@@ -87,7 +214,13 @@ def _install_acemusic_flash(base):
             shutil.copyfileobj(src, dst)
         exe.chmod(0o755)
     models_dir = current / "models"
-    models_dir.mkdir(parents=True, exist_ok=True)
+    if not _has_acemusic_weights(models_dir) and ext_models:
+        emit("progress", model="ace-music-flash", stage="正在零拷贝复用本机已有 ACE Music 权重")
+        if models_dir.exists():
+            shutil.rmtree(models_dir)
+        _cow_copy_tree(ext_models, models_dir)
+    else:
+        models_dir.mkdir(parents=True, exist_ok=True)
     emit("progress", model="ace-music-flash", stage="正在自动配置 ACE Music V1 Flash 运行环境")
     subprocess.run([str(current / "acemusic"), "setup", "--model", "flash", "--models", str(models_dir)], check=True)
     emit("progress", model="ace-music-flash", stage="正在自动下载适配 Apple Silicon 的 ACE Music V1 Flash 权重")
@@ -104,6 +237,8 @@ def _check(root, model, deep=True):
         current = root / "models" / model / "current"
         if not (current / "acemusic").is_file():
             raise RuntimeError("未找到 acemusic 可执行文件。")
+        if not _has_acemusic_weights(current / "models"):
+            raise RuntimeError("未找到 ACE Music V1 Flash 模型权重文件。")
         write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
         emit("completed", model=model, message="ACE Music V1 Flash 检查通过。")
         return
@@ -167,13 +302,13 @@ def action(root, model, command):
         try:
             if family == "acemusic-flash":
                 with FileLock(str(base / ".lock"), timeout=0):
-                    _install_acemusic_flash(base)
+                    _install_acemusic_flash(base, update=command == "update")
                 if command == "update":
                     write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=False, message="模型更新完成。", updates=[])))
                 return
             if not CATALOG[model].get("download_only"):
                 source_update = command == "update" and family in source_updates.PACKAGES
-                environment(root, family, repair=command=="repair" or source_update, update_source=source_update)
+                environment(root, family, repair=command == "repair", update_source=source_update)
             if family == "subtitle-edit":
                 from subtitle_edit import install as install_editor
                 with FileLock(str(base / ".lock"), timeout=0):
@@ -195,6 +330,27 @@ def action(root, model, command):
             if family == "subtitle-edit":
                 from subtitle_edit import updates
                 updates(base)
+                return
+            if family == "acemusic-flash":
+                import urllib.error
+                current = base / "current"
+                old = ""
+                if (current / "receipt.json").is_file():
+                    assets = json.loads((current / "receipt.json").read_text(encoding="utf-8")).get("assets") or []
+                    if assets:
+                        old = str(assets[0].get("revision") or "")
+                try:
+                    latest = source_updates.metadata("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest")["tag_name"]
+                except urllib.error.HTTPError as error:
+                    if error.code not in (403, 429):
+                        raise
+                    latest = source_updates._release_via_git_ls_remote("ACE-Music/ACE-Music-V1-Flash")["tag"]
+                available = bool(old) and old.lstrip("vV") != latest.lstrip("vV")
+                msg = f"ACE Music V1 Flash 有新版本：{latest}" if available else f"ACE Music V1 Flash 已是最新版本（{latest}）。"
+                result = dict(at=time.time(), available=available, message=msg, updates=[latest] if available else [])
+                if current.is_dir():
+                    write_atomic(current / "update-status.json", json.dumps(result, ensure_ascii=False))
+                emit("completed", model=model, message=msg, updates=result["updates"])
                 return
             from huggingface_hub import HfApi
             receipt = json.loads((base / "current/receipt.json").read_text(encoding="utf-8"))

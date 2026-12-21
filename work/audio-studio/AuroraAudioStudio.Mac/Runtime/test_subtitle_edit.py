@@ -76,6 +76,17 @@ class SubtitleEditorTests(unittest.TestCase):
         self.assertEqual((current / "keep.txt").read_text(), "original")
         self.assertFalse((self.root / "previous").exists())
 
+    def test_updates_falls_back_to_git_ls_remote_on_403(self):
+        import urllib.error
+        current = self.root / "current"; current.mkdir()
+        (current / "receipt.json").write_text(json.dumps(dict(assets=[dict(revision="v5.1.0")])))
+        with patch.object(editor, "release", side_effect=urllib.error.HTTPError("url", 403, "rate limit", {}, None)), \
+             patch.object(editor.source_updates, "_release_via_git_ls_remote", return_value=dict(tag="v5.5.0")):
+            editor.updates(self.root)
+        status = json.loads((current / "update-status.json").read_text(encoding="utf-8"))
+        self.assertTrue(status["available"])
+        self.assertEqual(status["updates"], ["v5.5.0"])
+
 
 if __name__ == "__main__":
     unittest.main()

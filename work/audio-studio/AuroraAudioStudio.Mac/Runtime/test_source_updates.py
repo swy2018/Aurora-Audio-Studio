@@ -62,6 +62,46 @@ class SourceUpdateTests(unittest.TestCase):
                 self.assertEqual(rel["tag"], "v0.2.0")
                 self.assertEqual(rel["commit"], "c" * 40)
 
+    def test_check_full_403_rate_limit_completes_via_git_ls_remote(self):
+        root = Path(tempfile.mkdtemp(prefix="aurora-source-test-"))
+        info = root / "lib/python3.11/site-packages/bs_roformer_infer-0.1.5.dist-info"
+        info.mkdir(parents=True)
+        (info / "METADATA").write_text("Version: 0.1.5\n")
+        (info / "direct_url.json").write_text(json.dumps(dict(
+            url="https://github.com/openmirlab/bs-roformer-infer.git",
+            vcs_info=dict(vcs="git", commit_id="1" * 40)
+        )))
+        def fake_ls_remote(cmd, **kwargs):
+            if "--tags" in cmd:
+                return f"{'2'*40}\trefs/tags/v0.3.0\n"
+            return f"{'3'*40}\tHEAD\n"
+        with patch.object(source, "metadata", side_effect=urllib.error.HTTPError("url", 403, "rate limit", {}, None)):
+            with patch.object(source.subprocess, "check_output", side_effect=fake_ls_remote):
+                result = source.check(root, "roformer")
+        self.assertTrue(result["available"])
+        self.assertFalse(result["newer_local"])
+        self.assertEqual(result["target"]["tag"], "v0.3.0")
+        self.assertEqual(result["unreleased"], "3" * 8)
+
+    def test_check_403_compare_preserves_newer_local(self):
+        root = Path(tempfile.mkdtemp(prefix="aurora-source-test-"))
+        info = root / "lib/python3.11/site-packages/bs_roformer_infer-0.4.0.dist-info"
+        info.mkdir(parents=True)
+        (info / "METADATA").write_text("Version: 0.4.0\n")
+        (info / "direct_url.json").write_text(json.dumps(dict(
+            url="https://github.com/openmirlab/bs-roformer-infer.git",
+            vcs_info=dict(vcs="git", commit_id="9" * 40)
+        )))
+        def fake_ls_remote(cmd, **kwargs):
+            if "--tags" in cmd:
+                return f"{'2'*40}\trefs/tags/v0.3.0\n"
+            return f"{'2'*40}\tHEAD\n"
+        with patch.object(source, "metadata", side_effect=urllib.error.HTTPError("url", 403, "rate limit", {}, None)):
+            with patch.object(source.subprocess, "check_output", side_effect=fake_ls_remote):
+                result = source.check(root, "roformer")
+        self.assertFalse(result["available"])
+        self.assertTrue(result["newer_local"])
+
     def test_missing_formal_tag_does_not_silently_install_head(self):
         with patch.object(source, "metadata", side_effect=[dict(tag_name="v0.2.0"), urllib.error.HTTPError("url", 404, "missing tag", {}, None)]):
             with self.assertRaises(urllib.error.HTTPError): source.release("mt3")

@@ -39,6 +39,26 @@ def environment_path(root, family):
     return env
 
 
+def _prune_old_environments(base, family, keep_names):
+    pattern = re.compile("^" + re.escape(family) + r"(?:-[0-9a-f]{32})?$")
+    for entry in base.iterdir():
+        if entry.name in keep_names or entry.is_symlink() or not entry.is_dir():
+            continue
+        if pattern.fullmatch(entry.name):
+            shutil.rmtree(entry, ignore_errors=True)
+
+
+def _run_pip_install(args):
+    for attempt in range(3):
+        try:
+            subprocess.run(args, check=True)
+            return
+        except subprocess.CalledProcessError:
+            if attempt >= 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+
+
 def install(root, family, repair=False, update_source=False):
     uv = shutil.which("uv")
     if not uv:
@@ -56,32 +76,39 @@ def install(root, family, repair=False, update_source=False):
             expected_repo = "https://github.com/" + source_updates.PACKAGES[family][1] + ".git"
             if source.get("repository") != expected_repo or not re.fullmatch(r"[0-9a-f]{40}", source.get("commit", "")):
                 raise ValueError("Invalid recorded source revision")
-        subprocess.run([uv, "venv", "--python", "3.11", str(env)], check=True)
-        python = str(env / "bin/python")
-        args = [uv, "pip", "install", "--python", python]
-        if repair: args.append("--reinstall")
-        if family == "ace":
-            args += [str(root / "sources/ace-step"), "torch==2.10.0", "torchaudio==2.10.0", "torchvision==0.25.0"]
-        elif family == "seed":
-            requirements = (root / "sources/seed-vc/requirements-mac.txt").read_text().splitlines()
-            # The upstream Mac file still includes CUDA indexes and nightly torch.
-            args += [r for r in requirements if r and not r.startswith(("--", "torch", "resemblyzer"))]
-            args += ["torch==2.5.1", "torchaudio==2.5.1", "torchvision==0.20.1", "setuptools<81", "gradio_client"]
-        else:
-            dependencies = list(PACKAGES[family])
-            if source:
-                dependencies[0] = source_updates.PACKAGES[family][0] + " @ git+" + source["repository"] + "@" + source["commit"]
-            args += dependencies
-        subprocess.run(args, check=True)
-        subprocess.run([uv, "pip", "check", "--python", python], check=True)
-        subprocess.run([python, "-c", "import " + IMPORTS[family]], check=True, timeout=180)
-        frozen = subprocess.check_output([uv, "pip", "freeze", "--python", python], text=True)
-        (env / "aurora-packages.txt").write_text(frozen)
-        (env / "aurora-runtime.json").write_text(json.dumps(dict(family=family, at=time.time(), python=python, source=source)))
-        pointer = env.parent / (family + ".active")
-        pending = env.parent / (family + ".active-" + uuid.uuid4().hex)
-        pending.write_text(env.name, encoding="utf-8")
-        pending.replace(pointer)
+        try:
+            subprocess.run([uv, "venv", "--python", "3.11", str(env)], check=True)
+            python = str(env / "bin/python")
+            args = [uv, "pip", "install", "--python", python]
+            if repair: args.append("--reinstall")
+            if family == "ace":
+                args += [str(root / "sources/ace-step"), "torch==2.10.0", "torchaudio==2.10.0", "torchvision==0.25.0"]
+            elif family == "seed":
+                requirements = (root / "sources/seed-vc/requirements-mac.txt").read_text().splitlines()
+                # The upstream Mac file still includes CUDA indexes and nightly torch.
+                args += [r for r in requirements if r and not r.startswith(("--", "torch", "resemblyzer"))]
+                args += ["torch==2.5.1", "torchaudio==2.5.1", "torchvision==0.20.1", "setuptools<81", "gradio_client"]
+            else:
+                dependencies = list(PACKAGES[family])
+                if source:
+                    dependencies[0] = source_updates.PACKAGES[family][0] + " @ git+" + source["repository"] + "@" + source["commit"]
+                args += dependencies
+            _run_pip_install(args)
+            subprocess.run([uv, "pip", "check", "--python", python], check=True)
+            subprocess.run([python, "-c", "import " + IMPORTS[family]], check=True, timeout=180)
+            frozen = subprocess.check_output([uv, "pip", "freeze", "--python", python], text=True)
+            (env / "aurora-packages.txt").write_text(frozen)
+            (env / "aurora-runtime.json").write_text(json.dumps(dict(family=family, at=time.time(), python=python, source=source)))
+            pointer = env.parent / (family + ".active")
+            pending = env.parent / (family + ".active-" + uuid.uuid4().hex)
+            pending.write_text(env.name, encoding="utf-8")
+            pending.replace(pointer)
+        except BaseException:
+            if env.exists():
+                shutil.rmtree(env, ignore_errors=True)
+            raise
+        # Retain the immediately previous environment for rollback safety, and prune older stale copies.
+        _prune_old_environments(env.parent, family, {env.name, active.name})
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()

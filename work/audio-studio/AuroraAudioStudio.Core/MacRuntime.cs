@@ -109,6 +109,7 @@ public sealed class MacRuntime : IDisposable
             Path.Combine(Current("ace-music-flash"), "models"),
             Path.Combine(Current("ace-music-flash"), "weights"),
             Path.Combine(Root, "ACE-Music-V1-Flash", "models"),
+            Path.Combine(home, ".local", "share", "acemusic", "models"),
             Path.Combine(home, "Library", "Application Support", "acemusic", "models"),
             Path.Combine(home, ".config", "acemusic", "models"),
             Path.Combine(home, "acemusic", "models")
@@ -135,7 +136,7 @@ public sealed class MacRuntime : IDisposable
     {
         var installed = IsInstalled(id);
         var downloadOnly = Models.TryGetValue(id, out var model) && model.DownloadOnly;
-        string version = "—", health = installed ? "文件齐全 · 待运行验证" : "未安装或需要修复", message = "";
+        string version = "—", health = installed ? (id == "ace-music-flash" && !File.Exists(Path.Combine(Current(id), "receipt.json")) ? "已检测到本机独立安装 · 可直接运行" : "文件齐全 · 待运行验证") : "未安装或需要修复", message = "";
         if (installed && downloadOnly) health = id == "subtitle-edit" ? "外部字幕编辑器" : "仅模型管理 · 尚未接入工作台";
         var available = false;
         try

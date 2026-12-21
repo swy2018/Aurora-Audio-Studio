@@ -1,5 +1,6 @@
 """Official macOS Subtitle Edit component; staged, verified, and recoverable."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,8 +11,10 @@ import urllib.request
 import uuid
 
 from download_models import digest, emit
+import source_updates
 
 REPOSITORY = "https://api.github.com/repos/SubtitleEdit/subtitleedit/releases"
+GIT_REPO = "SubtitleEdit/subtitleedit"
 ASSET = "SubtitleEdit-macOS-ARM64.dmg"
 APP = "Subtitle Edit.app"
 
@@ -25,7 +28,11 @@ def require_closed(base):
 
 def release(tag=None):
     endpoint = REPOSITORY + ("/tags/" + urllib.parse.quote(tag, safe="") if tag else "/latest")
-    with urllib.request.urlopen(urllib.request.Request(endpoint, headers={"User-Agent": "Aurora-Audio-Studio/1.9.0"}), timeout=45) as response:
+    headers = {"User-Agent": "Aurora-Audio-Studio/1.9.0", "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token.strip()}"
+    with urllib.request.urlopen(urllib.request.Request(endpoint, headers=headers), timeout=45) as response:
         data = json.load(response)
     if data.get("draft") or data.get("prerelease"):
         raise ValueError("字幕编辑器不是稳定发行版。")
@@ -133,7 +140,12 @@ def install(base, update=False):
 
 def updates(base):
     old = json.loads((base / "current/receipt.json").read_text())["assets"][0]["revision"]
-    tag, _ = release()
+    try:
+        tag, _ = release()
+    except urllib.error.HTTPError as error:
+        if error.code not in (403, 429):
+            raise
+        tag = source_updates._release_via_git_ls_remote(GIT_REPO)["tag"]
     result = dict(at=time.time(), available=tag != old, message="Subtitle Edit 有新版本：" + tag if tag != old else "Subtitle Edit 已是当前版本。", updates=[tag] if tag != old else [])
     (base / "current/update-status.json").write_text(json.dumps(result, ensure_ascii=False))
     emit("completed", model="subtitle-edit", message=result["message"])

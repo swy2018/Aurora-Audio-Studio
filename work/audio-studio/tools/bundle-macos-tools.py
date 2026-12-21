@@ -27,8 +27,25 @@ if git == Path('/usr/bin/git'):
     raise RuntimeError('Build machine needs a redistributable Git (for example Homebrew git). Do not ship the Xcode launcher.')
 git_core = Path(subprocess.check_output([str(git), '--exec-path'], text=True).strip())
 (bin_dir/'git-core').mkdir(exist_ok=True)
-for name in ('git-remote-http', 'git-remote-https'):
-    queue.append(((git_core/name).resolve(), bin_dir/'git-core'/name))
+MACHO_MAGICS = (b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca')
+def is_macho(path):
+    with path.open('rb') as handle:
+        return handle.read(4) in MACHO_MAGICS
+
+git_core_scripts = []
+for name in ('git-remote-http', 'git-remote-https', 'git-submodule', 'git-submodule--helper', 'git-sh-setup', 'git-sh-i18n', 'git-sh-i18n--envsubst', 'git-parse-remote'):
+    candidate = git_core / name
+    if not candidate.exists():
+        if name in ('git-remote-http', 'git-remote-https', 'git-submodule'):
+            raise FileNotFoundError(candidate)
+        continue
+    resolved = candidate.resolve()
+    if is_macho(resolved):
+        queue.append((resolved, bin_dir/'git-core'/name))
+    else:
+        target = bin_dir/'git-core'/name
+        shutil.copy2(resolved, target)
+        git_core_scripts.append(target)
 templates = git.parent.parent/'share/git-core/templates'
 shutil.copytree(templates, app/'Contents/MacOS/Runtime/share/git-core/templates', dirs_exist_ok=True)
 certificates = app/'Contents/MacOS/Runtime/share/certs'
@@ -103,9 +120,16 @@ manifest = {str(s):str(t.relative_to(app)) for s,t in copies.items()}
 (licenses/'README.txt').write_text('Bundled native tools: uv, Git (including HTTPS transport), FFmpeg/ffprobe, SoX and their runtime libraries.\nExact Homebrew build recipes, source URLs and installed license notices are included by formula directory.\nUpstream sources: https://github.com/astral-sh/uv ; https://git-scm.com ; https://ffmpeg.org ; https://sourceforge.net/projects/sox/\nThis bundle was built for Apple Silicon on macOS 26+.\n')
 isolated = os.environ.copy()
 isolated['PATH'] = str(bin_dir) + ':/usr/bin:/bin'
+isolated['GIT_EXEC_PATH'] = str(bin_dir / 'git-core')
+isolated['GIT_TEMPLATE_DIR'] = str(app / 'Contents/MacOS/Runtime/share/git-core/templates')
+isolated['GIT_SSL_CAINFO'] = str(certificates / 'ca-bundle.crt')
 for key in ('DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH'):
     isolated.pop(key, None)
 for name in ('uv', 'git', 'ffmpeg', 'ffprobe', 'sox'):
     subprocess.run([str(bin_dir/name), '-version' if name in ('ffmpeg', 'ffprobe') else '--version'],
                    env=isolated, check=True, timeout=30, stdout=subprocess.DEVNULL)
-print(f'Bundled {len(copies)} native tools and libraries.')
+import tempfile
+with tempfile.TemporaryDirectory(prefix='aurora-git-submodule-check-') as check_dir:
+    subprocess.run([str(bin_dir/'git'), '-C', check_dir, 'init', '-q'], env=isolated, check=True, timeout=30)
+    subprocess.run([str(bin_dir/'git'), '-C', check_dir, 'submodule', 'status'], env=isolated, check=True, timeout=30)
+print(f'Bundled {len(copies)} native tools and libraries, plus {len(git_core_scripts)} git-core scripts.')

@@ -31,11 +31,28 @@ class EnvironmentTests(unittest.TestCase):
                 target = Path(args[args.index("--python") + 1]).parent.parent
                 (target / "package-state.txt").write_text("broken")
                 raise subprocess.CalledProcessError(1, args)
-        with patch.object(e.subprocess, "run", side_effect=run):
+        with patch.object(e.subprocess, "run", side_effect=run), patch.object(e.time, "sleep"):
             with self.assertRaises(subprocess.CalledProcessError): e.install(self.root, "qwen", repair=True)
         self.assertEqual((self.old / "package-state.txt").read_text(), "working")
         self.assertEqual(json.loads((self.old / "aurora-runtime.json").read_text())["at"], 1)
         self.assertFalse((self.root / "envs/qwen.active").exists())
+        # Verify failed candidate venv directory was cleaned up (no leaked qwen-<uuid> dirs).
+        leaked = [p for p in (self.root / "envs").iterdir() if p.is_dir() and p.name.startswith("qwen-")]
+        self.assertEqual(leaked, [])
+
+    def test_prunes_stale_environments_while_keeping_one_previous(self):
+        def run(args, **kwargs):
+            if args[1] == "venv":
+                target = Path(args[-1]); (target / "bin").mkdir(parents=True)
+                (target / "bin/python").write_text("new interpreter")
+        with patch.object(e.subprocess, "run", side_effect=run), patch.object(e.subprocess, "check_output", return_value="package==1\n"):
+            e.install(self.root, "qwen", repair=True)
+            first_active = e.environment_path(self.root, "qwen")
+            e.install(self.root, "qwen", repair=True)
+            second_active = e.environment_path(self.root, "qwen")
+        self.assertTrue(second_active.is_dir())
+        self.assertTrue(first_active.is_dir())
+        self.assertFalse(self.old.exists())
 
     def test_successful_repair_activates_checked_candidate_without_moving_old(self):
         def run(args, **kwargs):
