@@ -1,7 +1,62 @@
 {
   "schemaVersion": 1,
-  "verifiedAt": "2026-12-21T13:03:31.8281961+00:00",
+  "verifiedAt": "2026-12-21T13:48:30.5445840+00:00",
   "releases": [
+    {
+      "tag_name": "v2.2.0",
+      "draft": false,
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-arm64.dmg",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-arm64.dmg",
+          "size": 105508017,
+          "digest": "sha256:b663ab0406c26b69deaecb892d12012e2dc4263ce6f6853666cb7b208982ab12"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-arm64.dmg.sha256",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-arm64.dmg.sha256",
+          "size": 102,
+          "digest": "sha256:2edb43accd10d073b5b69397eaa3a67972f29142871c98ee8244c18ebc0a4863"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-macOS-Source.zip",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-macOS-Source.zip",
+          "size": 15315104,
+          "digest": "sha256:4c5832b42230225137acbdc3afd25b45520688c6766a23ed15dfc7f17080ae86"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-macOS-Source.zip.sha256",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-macOS-Source.zip.sha256",
+          "size": 109,
+          "digest": "sha256:f8a671618926c36de48c003ba9ab6c1f9899e39f8c13e2e1f015a0f06f81db3a"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-Setup-x64.exe",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-Setup-x64.exe",
+          "size": 425410925,
+          "digest": "sha256:2d228cc0394e5736a1f5041a0688ffbf388e50b22a883fd3782c634977d9f7c3"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-Setup-x64.exe.sha256",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-Setup-x64.exe.sha256",
+          "size": 106,
+          "digest": "sha256:a0cdb55b032ed406d1aa1db19e8a2181fe3abba6a85e05252384745d3e15590c"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-Source.zip",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-Source.zip",
+          "size": 15318434,
+          "digest": "sha256:c0dc29b35848bd03a30882ef2ff099183f313c384229bff018c5686dc959399b"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.2.0-Source.zip.sha256",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.2.0/Aurora-Audio-Studio-2.2.0-Source.zip.sha256",
+          "size": 103,
+          "digest": "sha256:852939609a5a3d782ed937e4d55dc05a3b23507f9eaac870a65d313951da32b2"
+        }
+      ]
+    },
     {
       "tag_name": "v2.2.0-beta.2",
       "draft": false,
