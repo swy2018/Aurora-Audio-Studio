@@ -57,12 +57,13 @@ Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 ## 当前版本更新
 
 <!-- current-packages:start -->
-当前源码版本 / Source version: `2.2.1`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
+当前源码版本 / Source version: `2.2.2`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- 修复 Windows 通过安装程序结束页自动启动 Aurora 时，因继承 Inno Setup RedirectionGuard（ProcessRedirectionTrustPolicy）导致 uv 与 ACE Music V1 Flash 无法遍历 Python 目录联接并报 os error 448 的问题；启动时自动通过 Explorer 无感重启为干净桌面进程。
-- 保留 2.2.0 全部核心升级：ACE Music V1 Flash 新一代默认音乐引擎与自动配置、Faster-Whisper Large v3 Turbo 默认字幕模型、离线 Web Audio 多轨同步波形混音试听器、交互式乐谱钢琴卷帘预览，以及 GitHub API 403/429 限流自动回退官网 CDN 清单。
+- macOS 新增 ACE Music V1 Flash 原生识别与运行适配：自动检测本机已安装的 acemusic / ACE Music.app 与权重目录，并支持在 Mac 上直接自动下载配置与内嵌运行工作台。
+- 修复 macOS 更新 BS-RoFormer / YourMT3+ 等运行环境时，因 GitHub API 403/429 限流导致卡在“安装 Mac 运行环境”并失败的问题，自动回退使用 git ls-remote 解析最新正式标签（不消耗 GitHub API 额度）。
+- 完整保留 2.2.1 / 2.2.0 全部升级：Windows 安装器 RedirectionGuard 继承自动通过 Explorer 无感重启（修复 uv os error 448）、GitHub API 403/429 官网 CDN 清单回退、离线 Web Audio 多轨波形混音试听器与交互式乐谱钢琴卷帘预览。
 - 提供未签名 Windows x64 安装包、已通过 Apple 开发者签名并公证的 Apple Silicon macOS 安装包及各自对应纯净源码包；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
 <!-- release-notes-zh:end -->
 
@@ -212,8 +213,9 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Fixed an issue on Windows where launching Aurora directly from the Inno Setup finish page inherited RedirectionGuard (ProcessRedirectionTrustPolicy), causing uv and ACE Music V1 Flash model updates to fail with os error 448 on Python directory junctions; Aurora now automatically re-dispatches a clean desktop process via Explorer.
-- Retains all 2.2.0 upgrades: ACE Music V1 Flash default music engine with automated setup, Faster-Whisper Large v3 Turbo default subtitle model, offline Web Audio multi-stem synchronized mixer, interactive score piano-roll preview, and automatic GitHub Pages CDN fallback on GitHub API 403/429 rate limits.
+- Added native macOS ACE Music V1 Flash detection, auto-installer, and embedded workbench support: automatically recognizes existing local acemusic / ACE Music.app binaries and weights directories on Apple Silicon Macs.
+- Fixed macOS model environment updates (such as BS-RoFormer and YourMT3+) failing at the runtime setup stage when GitHub API returns 403/429 rate limits by falling back cleanly to git ls-remote formal tag resolution.
+- Retains all 2.2.1 / 2.2.0 upgrades: automatic Explorer re-dispatch when Inno Setup RedirectionGuard is inherited on Windows (fixing uv os error 448), GitHub Pages CDN fallback for app updates, offline Web Audio multi-stem mixer, and interactive score piano-roll preview.
 - Ships an unsigned Windows x64 installer, a Developer ID signed and notarized Apple Silicon macOS installer, and matching clean source archives; bare-metal Windows first-install without VC++/WebView2 remains untested.
 <!-- release-notes-en:end -->
 

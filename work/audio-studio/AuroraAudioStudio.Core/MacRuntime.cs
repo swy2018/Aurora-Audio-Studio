@@ -56,6 +56,8 @@ public sealed class MacRuntime : IDisposable
     public bool IsInstalled(string id)
     {
         if (!Models.TryGetValue(id, out var model)) return false;
+        if (id == "ace-music-flash")
+            return FindAceMusicFlashBinary() is not null && FindAceMusicFlashModelsDir() is not null;
         try
         {
             var receipt = Path.Combine(Current(id), "receipt.json");
@@ -81,6 +83,52 @@ public sealed class MacRuntime : IDisposable
         if (!File.Exists(path)) return false;
         try { using var document = JsonDocument.Parse(File.ReadAllText(path)); return document.RootElement.TryGetProperty("failed", out var failed) && failed.GetBoolean(); }
         catch { return true; }
+    }
+
+    internal string? FindAceMusicFlashBinary()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string[] candidates =
+        [
+            Path.Combine(Current("ace-music-flash"), "acemusic"),
+            Path.Combine(Root, "ACE-Music-V1-Flash", "acemusic"),
+            Path.Combine(home, ".local", "bin", "acemusic"),
+            "/opt/homebrew/bin/acemusic",
+            "/usr/local/bin/acemusic",
+            "/Applications/ACE Music.app/Contents/MacOS/acemusic",
+            "/Applications/ACE Music.app/Contents/Resources/acemusic"
+        ];
+        return candidates.FirstOrDefault(p => File.Exists(p) && new FileInfo(p).Length > 0);
+    }
+
+    internal string? FindAceMusicFlashModelsDir()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var candidates = new List<string>
+        {
+            Path.Combine(Current("ace-music-flash"), "models"),
+            Path.Combine(Current("ace-music-flash"), "weights"),
+            Path.Combine(Root, "ACE-Music-V1-Flash", "models"),
+            Path.Combine(home, "Library", "Application Support", "acemusic", "models"),
+            Path.Combine(home, ".config", "acemusic", "models"),
+            Path.Combine(home, "acemusic", "models")
+        };
+        try
+        {
+            var cfg = Path.Combine(home, ".config", "acemusic", "settings.json");
+            if (File.Exists(cfg))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(cfg));
+                foreach (var prop in new[] { "models_dir", "modelsDir", "models" })
+                {
+                    if (doc.RootElement.TryGetProperty(prop, out var val) && val.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(val.GetString()))
+                        candidates.Insert(0, val.GetString()!);
+                }
+            }
+        }
+        catch { }
+        return candidates.FirstOrDefault(dir => Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
+            .Any(f => (f.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) && new FileInfo(f).Length > 0));
     }
 
     public MacModelStatus ModelStatus(string id)
@@ -252,6 +300,34 @@ public sealed class MacRuntime : IDisposable
     {
         if (settings.Current.SafeMode) throw new InvalidOperationException("安全模式已启用。");
         if (!IsReady(id)) throw new InvalidOperationException("模型或运行环境未完整安装，请先安装或修复。");
+        if (id == "ace-music-flash")
+        {
+            var bin = FindAceMusicFlashBinary() ?? throw new IOException("未找到 acemusic 可执行文件。");
+            var modelsDir = FindAceMusicFlashModelsDir() ?? throw new IOException("未找到 ACE Music V1 Flash 模型权重目录。");
+            var outDir = Path.Combine(settings.Current.OutputRoot, "AI音乐");
+            Directory.CreateDirectory(outDir);
+            var flashListener = new TcpListener(IPAddress.Loopback, 0); flashListener.Start();
+            var flashPort = ((IPEndPoint)flashListener.LocalEndpoint).Port; flashListener.Stop();
+            var flashProc = Start(bin, ["serve", "--model", "flash", "--port", flashPort.ToString(), "--models", modelsDir, "--out", outDir]);
+            using var flashCanceled = token.Register(() => Stop(flashProc));
+            var baseUri = new Uri($"http://127.0.0.1:{flashPort}/");
+            var uiUri = new Uri($"http://127.0.0.1:{flashPort}/?lang={(language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh")}");
+            using var flashClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            try
+            {
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (flashProc.HasExited) throw new IOException("ACE Music V1 Flash 启动失败：" + LastMessage);
+                    try { using var r = await flashClient.GetAsync(baseUri, token); if (r.IsSuccessStatusCode) break; }
+                    catch (HttpRequestException) { }
+                    catch (TaskCanceledException) when (!token.IsCancellationRequested) { }
+                    await Task.Delay(700, token);
+                }
+                return new ModelWorkbenchConnection(uiUri, () => { Stop(flashProc); lock (processes) { if (!processes.Contains(flashProc)) flashProc.Dispose(); } }, Guid.NewGuid().ToString("N"));
+            }
+            catch { Stop(flashProc); throw; }
+        }
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
         var instance = Guid.NewGuid().ToString("N");

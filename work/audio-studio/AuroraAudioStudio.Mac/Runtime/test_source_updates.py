@@ -51,8 +51,16 @@ class SourceUpdateTests(unittest.TestCase):
                     self.assertEqual(result["newer_local"], status == "behind")
 
     def test_metadata_failure_is_never_reported_current(self):
-        with patch.object(source, "metadata", side_effect=urllib.error.HTTPError("url", 403, "rate limit", {}, None)):
+        with patch.object(source, "metadata", side_effect=urllib.error.HTTPError("url", 500, "server error", {}, None)):
             with self.assertRaises(urllib.error.HTTPError): source.release("mt3")
+
+    def test_rate_limit_403_falls_back_to_git_ls_remote(self):
+        ls_out = f"{'a'*40}\trefs/tags/v0.1.0\n{'b'*40}\trefs/tags/v0.2.0\n{'c'*40}\trefs/tags/v0.2.0^{{}}\n{'d'*40}\trefs/tags/v0.3.0-beta.1\n"
+        with patch.object(source, "metadata", side_effect=urllib.error.HTTPError("url", 403, "rate limit", {}, None)):
+            with patch.object(source.subprocess, "check_output", return_value=ls_out):
+                rel = source.release("mt3")
+                self.assertEqual(rel["tag"], "v0.2.0")
+                self.assertEqual(rel["commit"], "c" * 40)
 
     def test_missing_formal_tag_does_not_silently_install_head(self):
         with patch.object(source, "metadata", side_effect=[dict(tag_name="v0.2.0"), urllib.error.HTTPError("url", 404, "missing tag", {}, None)]):

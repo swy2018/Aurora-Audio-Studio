@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,23 +19,54 @@ def metadata(url):
         return json.load(response)
 
 
+def _release_via_git_ls_remote(repo):
+    url = "https://github.com/" + repo + ".git"
+    output = subprocess.check_output(["git", "ls-remote", "--tags", url], text=True, timeout=30)
+    tags = {}
+    for line in output.splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2 or not parts[1].startswith("refs/tags/"):
+            continue
+        sha, ref = parts[0].strip(), parts[1][len("refs/tags/"):].strip()
+        deref = ref.endswith("^{}")
+        tag = ref[:-3] if deref else ref
+        if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+            continue
+        if tag not in tags or deref:
+            tags[tag] = sha
+    if not tags:
+        raise ValueError("Unable to resolve formal release tag via git ls-remote")
+    best_tag = max(tags.keys(), key=lambda t: tuple(int(p) for p in t.lstrip("vV").split(".")))
+    sha = tags[best_tag]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Invalid upstream source revision")
+    return dict(repository=url, commit=sha, tag=best_tag, date="", version=best_tag)
+
+
 def release(family):
     _, repo = PACKAGES[family]
     base = "https://api.github.com/repos/" + repo
     try:
         version = metadata(base + "/releases/latest")
     except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            return _release_via_git_ls_remote(repo)
         if error.code != 404:
             raise
         version = None
-    if version is None:
-        tag = ""
-        commit = metadata(base + "/commits?per_page=1")[0]
-    else:
-        if version.get("draft") or version.get("prerelease"):
-            raise ValueError("Expected a formal release")
-        tag = version["tag_name"]
-        commit = metadata(base + "/commits/" + urllib.parse.quote(tag, safe=""))
+    try:
+        if version is None:
+            tag = ""
+            commit = metadata(base + "/commits?per_page=1")[0]
+        else:
+            if version.get("draft") or version.get("prerelease"):
+                raise ValueError("Expected a formal release")
+            tag = version["tag_name"]
+            commit = metadata(base + "/commits/" + urllib.parse.quote(tag, safe=""))
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            return _release_via_git_ls_remote(repo)
+        raise
     sha = commit["sha"]
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Invalid upstream source revision")

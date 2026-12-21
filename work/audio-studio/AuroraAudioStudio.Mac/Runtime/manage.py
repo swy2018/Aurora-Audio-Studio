@@ -52,8 +52,61 @@ def environment(root, family, repair=False, update_source=False):
         install(root, family, repair=repair, update_source=update_source)
 
 
+def _install_acemusic_flash(base):
+    import tarfile
+    import urllib.request
+    emit("progress", model="ace-music-flash", stage="正在获取 ACE Music V1 Flash 官方发行版")
+    req = urllib.request.Request("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest",
+                                 headers={"User-Agent": "Aurora-Audio-Studio", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        rel = json.load(resp)
+    tag = rel["tag_name"]
+    asset = next((a for a in rel.get("assets", []) if a["name"] == "acemusic-darwin-arm64.tar.gz"), None)
+    if not asset:
+        raise RuntimeError("官方发行版缺少 acemusic-darwin-arm64.tar.gz。")
+    expected = (asset.get("digest") or "").removeprefix("sha256:")
+    downloads = base / "downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    archive = downloads / f"acemusic-darwin-arm64-{tag}.tar.gz"
+    pending = archive.with_suffix(".partial")
+    emit("progress", model="ace-music-flash", stage=f"正在下载 ACE Music V1 Flash {tag}")
+    with urllib.request.urlopen(urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "Aurora-Audio-Studio"}), timeout=120) as r, pending.open("wb") as out:
+        shutil.copyfileobj(r, out)
+    if expected and digest(pending) != expected:
+        pending.unlink(missing_ok=True)
+        raise ValueError("ACE Music V1 Flash SHA-256 校验失败。")
+    pending.replace(archive)
+    current = base / "current"
+    current.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "r:gz") as tf:
+        member = next((m for m in tf.getmembers() if Path(m.name).name == "acemusic" and m.isfile()), None)
+        if not member:
+            raise RuntimeError("压缩包中未找到 acemusic 可执行文件。")
+        exe = current / "acemusic"
+        with tf.extractfile(member) as src, exe.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+        exe.chmod(0o755)
+    models_dir = current / "models"
+    models_dir.mkdir(parents=True, exist_ok=True)
+    emit("progress", model="ace-music-flash", stage="正在自动配置 ACE Music V1 Flash 运行环境")
+    subprocess.run([str(current / "acemusic"), "setup", "--model", "flash", "--models", str(models_dir)], check=True)
+    emit("progress", model="ace-music-flash", stage="正在自动下载适配 Apple Silicon 的 ACE Music V1 Flash 权重")
+    subprocess.run([str(current / "acemusic"), "download", "--model", "flash", "--models", str(models_dir), "--source", "auto"], check=True)
+    write_atomic(current / "receipt.json", json.dumps(dict(model="ace-music-flash", installed_at=time.time(),
+                 assets=[dict(revision=tag)], files=[dict(path="acemusic", size=(current / "acemusic").stat().st_size, sha256=digest(current / "acemusic"))])))
+    write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
+    emit("completed", model="ace-music-flash", message=f"ACE Music V1 Flash {tag} 已安装并配置完成。")
+
+
 def _check(root, model, deep=True):
     family = CATALOG[model]["family"]
+    if family == "acemusic-flash":
+        current = root / "models" / model / "current"
+        if not (current / "acemusic").is_file():
+            raise RuntimeError("未找到 acemusic 可执行文件。")
+        write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
+        emit("completed", model=model, message="ACE Music V1 Flash 检查通过。")
+        return
     current = root / "models" / model / "current"
     receipt = json.loads((current / "receipt.json").read_text())
     if not receipt.get("files"):
@@ -112,6 +165,12 @@ def action(root, model, command):
         require_closed(base)
     if command in ("install", "repair", "update"):
         try:
+            if family == "acemusic-flash":
+                with FileLock(str(base / ".lock"), timeout=0):
+                    _install_acemusic_flash(base)
+                if command == "update":
+                    write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=False, message="模型更新完成。", updates=[])))
+                return
             if not CATALOG[model].get("download_only"):
                 source_update = command == "update" and family in source_updates.PACKAGES
                 environment(root, family, repair=command=="repair" or source_update, update_source=source_update)

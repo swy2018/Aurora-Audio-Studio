@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>AuroraAudioStudio.Desktop</AssemblyName>
-    <Version>2.2.1</Version>
+    <Version>2.2.2</Version>
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
