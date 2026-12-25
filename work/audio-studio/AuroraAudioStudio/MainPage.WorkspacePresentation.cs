@@ -63,7 +63,7 @@ public sealed partial class MainPage
         resultWatcher?.Dispose(); resultWatcher = null;
         InitializeResultWatchers();
         RefreshStorageWarning();
-        if (StorageAvailable) { await ImportWorkbenchResultsAsync(); RefreshWorkspace(); }
+        if (StorageAvailable) { await ImportWorkbenchResultsAsync(); RefreshModels(); RefreshWorkspace(); }
         }
         catch (Exception ex) { SetStatus(localization.Translate(ex.Message)); RefreshStorageWarning(); }
     }

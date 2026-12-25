@@ -4,42 +4,217 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+            <!-- Mineral Studio (方案 A · 青岚制图) Calibrated Light Palette — WCAG AA >= 4.5:1 -->
             <SolidColorBrush x:Key="AuroraBackgroundBrush" Color="#F7FAF8" />
-            <SolidColorBrush x:Key="AuroraPaneBrush" Color="#F0F6F3" />
+            <SolidColorBrush x:Key="AuroraRailBrush" Color="#EDF3EF" />
+            <SolidColorBrush x:Key="AuroraPaneBrush" Color="#F2F6F3" />
             <SolidColorBrush x:Key="AuroraSurfaceBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="AuroraAccentBrush" Color="#267D63" />
+            <SolidColorBrush x:Key="AuroraAccentBrush" Color="#145B47" />
+            <SolidColorBrush x:Key="AuroraAccentHoverBrush" Color="#0E4938" />
+            <SolidColorBrush x:Key="AuroraAccentPressedBrush" Color="#0A3A2C" />
+            <SolidColorBrush x:Key="AuroraAccentSoftBrush" Color="#E2F1EA" />
+            <SolidColorBrush x:Key="AuroraNavSelectedBrush" Color="#D8EAE0" />
             <SolidColorBrush x:Key="AuroraOnAccentBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="AuroraTextBrush" Color="#15231F" />
-            <SolidColorBrush x:Key="AuroraMutedBrush" Color="#5C6D67" />
-            <SolidColorBrush x:Key="AuroraStrokeBrush" Color="#D9E6DF" />
+            <SolidColorBrush x:Key="AuroraTextBrush" Color="#131E1A" />
+            <SolidColorBrush x:Key="AuroraSecondaryBrush" Color="#3E5048" />
+            <SolidColorBrush x:Key="AuroraMutedBrush" Color="#50635A" />
+            <SolidColorBrush x:Key="AuroraStrokeBrush" Color="#D5E1DA" />
+            <SolidColorBrush x:Key="AuroraStrokeStrongBrush" Color="#B8CBC0" />
+            <SolidColorBrush x:Key="AuroraAmberBrush" Color="#8A4B06" />
+            <SolidColorBrush x:Key="AuroraAmberSoftBrush" Color="#FBF1E3" />
+
+            <!-- WinUI 3 Fluent Control Accent & Chrome Overrides (Eliminates Windows default accent/charcoal clash) -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#145B47" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#0E4938" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#0A3A2C" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#145B47" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#0E4938" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0A3A2C" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#145B47" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#0E4938" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#0A3A2C" />
+            <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#145B47" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#0E4938" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#0A3A2C" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#145B47" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#0E4938" />
+            <SolidColorBrush x:Key="ProgressBarForeground" Color="#145B47" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#145B47" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#0E4938" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#0A3A2C" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#145B47" />
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#0E4938" />
+            <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#145B47" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#EDF3EF" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#EDF3EF" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#F7FAF8" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#D5E1DA" />
+            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#145B47" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#D8EAE0" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#CEE3D7" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#C3DBCE" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="#E3ECE7" />
+            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="#1C2E27" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#131E1A" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#0F4F3D" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#0E4938" />
+            <SolidColorBrush x:Key="NavigationViewItemSeparatorForeground" Color="#D5E1DA" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#C2D2C8" />
+            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#F2F6F3" />
+            <SolidColorBrush x:Key="ControlFillColorTertiaryBrush" Color="#E6EFEA" />
+            <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#145B47" />
         </ResourceDictionary>
+
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="AuroraBackgroundBrush" Color="#111A18" />
-            <SolidColorBrush x:Key="AuroraPaneBrush" Color="#16221F" />
-            <SolidColorBrush x:Key="AuroraSurfaceBrush" Color="#1B2824" />
-            <SolidColorBrush x:Key="AuroraAccentBrush" Color="#57C7A4" />
-            <SolidColorBrush x:Key="AuroraOnAccentBrush" Color="#13241F" />
-            <SolidColorBrush x:Key="AuroraTextBrush" Color="#EFF8F4" />
-            <SolidColorBrush x:Key="AuroraMutedBrush" Color="#B0C1BA" />
-            <SolidColorBrush x:Key="AuroraStrokeBrush" Color="#32443E" />
+            <SolidColorBrush x:Key="AuroraBackgroundBrush" Color="#0F1614" />
+            <SolidColorBrush x:Key="AuroraRailBrush" Color="#131C19" />
+            <SolidColorBrush x:Key="AuroraPaneBrush" Color="#16201D" />
+            <SolidColorBrush x:Key="AuroraSurfaceBrush" Color="#1B2723" />
+            <SolidColorBrush x:Key="AuroraAccentBrush" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="AuroraAccentHoverBrush" Color="#63D6B0" />
+            <SolidColorBrush x:Key="AuroraAccentPressedBrush" Color="#39B48D" />
+            <SolidColorBrush x:Key="AuroraAccentSoftBrush" Color="#1B372E" />
+            <SolidColorBrush x:Key="AuroraNavSelectedBrush" Color="#1E3A31" />
+            <SolidColorBrush x:Key="AuroraOnAccentBrush" Color="#0D201A" />
+            <SolidColorBrush x:Key="AuroraTextBrush" Color="#EDF6F2" />
+            <SolidColorBrush x:Key="AuroraSecondaryBrush" Color="#C3D4CD" />
+            <SolidColorBrush x:Key="AuroraMutedBrush" Color="#93A9A0" />
+            <SolidColorBrush x:Key="AuroraStrokeBrush" Color="#2A3B35" />
+            <SolidColorBrush x:Key="AuroraStrokeStrongBrush" Color="#3D524A" />
+            <SolidColorBrush x:Key="AuroraAmberBrush" Color="#F0B058" />
+            <SolidColorBrush x:Key="AuroraAmberSoftBrush" Color="#332512" />
+
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#63D6B0" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#39B48D" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#63D6B0" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#39B48D" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#0D201A" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#0D201A" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#0D201A" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#63D6B0" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#39B48D" />
+            <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#63D6B0" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#39B48D" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#63D6B0" />
+            <SolidColorBrush x:Key="ProgressBarForeground" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#63D6B0" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#39B48D" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#63D6B0" />
+            <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#39B48D" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#131C19" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#131C19" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#0F1614" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#2A3B35" />
+            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#4CC9A1" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#1E3A31" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#25473C" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#2B5245" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="#1B2924" />
+            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="#D8E6E0" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#EDF6F2" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#7AE2BE" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#96EBD0" />
+            <SolidColorBrush x:Key="NavigationViewItemSeparatorForeground" Color="#2A3B35" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#354840" />
+            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#1B2723" />
+            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#22312C" />
+            <SolidColorBrush x:Key="ControlFillColorTertiaryBrush" Color="#283A34" />
+            <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#4CC9A1" />
         </ResourceDictionary>
+
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="AuroraBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AuroraRailBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="AuroraPaneBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="AuroraSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="AuroraAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AuroraAccentHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AuroraAccentPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AuroraAccentSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AuroraNavSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="AuroraOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="AuroraTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AuroraSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AuroraMutedBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <SolidColorBrush x:Key="AuroraStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AuroraStrokeStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AuroraAmberBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AuroraAmberSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ProgressBarForeground" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemSeparatorForeground" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ControlFillColorTertiaryBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
     <Style TargetType="NavigationView">
         <Setter Property="Background" Value="{ThemeResource AuroraBackgroundBrush}" />
     </Style>
     <Style TargetType="Button">
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style x:Key="AuroraLedgerRowButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="20,13" />
+        <Setter Property="MinHeight" Value="58" />
     </Style>
     <Style TargetType="TextBox">
         <Setter Property="CornerRadius" Value="8" />

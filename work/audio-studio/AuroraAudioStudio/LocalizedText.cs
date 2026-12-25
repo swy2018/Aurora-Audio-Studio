@@ -13,7 +13,9 @@ public static class LocalizedText
     public static string TranslateValue(string value) => service?.Translate(value) ?? value;
     private static readonly List<WeakReference<DependencyObject>> targets = [];
     private static readonly DependencyProperty RegisteredProperty = DependencyProperty.RegisterAttached("Registered", typeof(bool), typeof(LocalizedText), new PropertyMetadata(false));
+    private static readonly DependencyProperty AppliedLanguageProperty = DependencyProperty.RegisterAttached("AppliedLanguage", typeof(string), typeof(LocalizedText), new PropertyMetadata(null));
     private static LocalizationService? service;
+    private static string? currentLanguage;
     public static readonly DependencyProperty KeyProperty = Register("Key");
     public static readonly DependencyProperty HeaderKeyProperty = Register("HeaderKey");
     public static readonly DependencyProperty PlaceholderKeyProperty = Register("PlaceholderKey");
@@ -36,13 +38,24 @@ public static class LocalizedText
     private static void Changed(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (!(bool)d.GetValue(RegisteredProperty)) { d.SetValue(RegisteredProperty, true); targets.Add(new(d)); }
+        d.SetValue(AppliedLanguageProperty, null);
         Apply(d);
+    }
+    public static void SetLanguage(string language)
+    {
+        if (string.Equals(language, currentLanguage, StringComparison.Ordinal)) return;
+        currentLanguage = language;
+        targets.RemoveAll(reference => !reference.TryGetTarget(out _));
+        foreach (var reference in targets)
+            if (reference.TryGetTarget(out var target)) target.SetValue(AppliedLanguageProperty, null);
     }
     public static void Refresh(LocalizationService localization)
     {
         service = localization;
         targets.RemoveAll(reference => !reference.TryGetTarget(out _));
-        foreach (var reference in targets) if (reference.TryGetTarget(out var target)) Apply(target);
+        foreach (var reference in targets)
+            if (reference.TryGetTarget(out var target) && (currentLanguage is null || !string.Equals(target.GetValue(AppliedLanguageProperty) as string, currentLanguage, StringComparison.Ordinal)))
+                Apply(target);
     }
     private static void Apply(DependencyObject target)
     {
@@ -52,24 +65,42 @@ public static class LocalizedText
         if (target.GetValue(KeyProperty) is string key)
         {
             var text = Text(key);
-            if (target is TextBlock block) block.Text = text;
-            else if (target is Run run) run.Text = text;
-            else if (target is ContentControl content) content.Content = text;
+            if (target is TextBlock block) { if (block.Text != text) block.Text = text; }
+            else if (target is Run run) { if (run.Text != text) run.Text = text; }
+            else if (target is ContentControl content) { if (!Equals(content.Content, text)) content.Content = text; }
         }
         if (target.GetValue(HeaderKeyProperty) is string header)
         {
-            if (target is ComboBox combo) combo.Header = Text(header);
-            else if (target is TextBox box) box.Header = Text(header);
-            else if (target is ToggleSwitch toggle) toggle.Header = Text(header);
-            else if (target is Expander expander) expander.Header = Text(header);
+            var headerText = Text(header);
+            if (target is ComboBox combo) { if (!Equals(combo.Header, headerText)) combo.Header = headerText; }
+            else if (target is TextBox box) { if (!Equals(box.Header, headerText)) box.Header = headerText; }
+            else if (target is ToggleSwitch toggle) { if (!Equals(toggle.Header, headerText)) toggle.Header = headerText; }
+            else if (target is Expander expander) { if (!Equals(expander.Header, headerText)) expander.Header = headerText; }
         }
-        if (target is TextBox input && target.GetValue(PlaceholderKeyProperty) is string placeholder) input.PlaceholderText = Text(placeholder);
-        if (target.GetValue(NameKeyProperty) is string name) AutomationProperties.SetName(target, Text(name));
+        if (target is TextBox input && target.GetValue(PlaceholderKeyProperty) is string placeholder)
+        {
+            var placeholderText = Text(placeholder);
+            if (input.PlaceholderText != placeholderText) input.PlaceholderText = placeholderText;
+        }
+        if (target.GetValue(NameKeyProperty) is string name)
+        {
+            var nameText = Text(name);
+            if (AutomationProperties.GetName(target) != nameText) AutomationProperties.SetName(target, nameText);
+        }
         if (target is ToggleSwitch toggleSwitch)
         {
-            if (target.GetValue(OnKeyProperty) is string on) toggleSwitch.OnContent = Text(on);
-            if (target.GetValue(OffKeyProperty) is string off) toggleSwitch.OffContent = Text(off);
+            if (target.GetValue(OnKeyProperty) is string on)
+            {
+                var onText = Text(on);
+                if (!Equals(toggleSwitch.OnContent, onText)) toggleSwitch.OnContent = onText;
+            }
+            if (target.GetValue(OffKeyProperty) is string off)
+            {
+                var offText = Text(off);
+                if (!Equals(toggleSwitch.OffContent, offText)) toggleSwitch.OffContent = offText;
+            }
         }
+        if (currentLanguage is not null) target.SetValue(AppliedLanguageProperty, currentLanguage);
     }
 }
 

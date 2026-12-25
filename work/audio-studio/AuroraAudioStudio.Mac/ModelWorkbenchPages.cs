@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Styling;
 using AuroraAudioStudio.Core;
 using AuroraAudioStudio.Services;
 
@@ -33,10 +34,8 @@ public sealed partial class MainWindow
     {
         if (modelStudios.TryGetValue(feature, out var existing)) { existing.Root.IsVisible = true; existing.Update(); return; }
         var models = workspace.Catalog.Definitions.Where(m => m.Feature == feature && m.IsRunnable && workspace.Runtime.Models.ContainsKey(m.Id)).ToArray();
-        var root = new Grid { Margin = new Thickness(24, 20), ColumnDefinitions = new ColumnDefinitions("*,280") };
-        root.Children.Add(new Border { Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14) });
-        Grid.SetColumnSpan(root.Children[0], 2);
-        var left = new Grid { Margin = new Thickness(20), RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        var root = new Grid { Margin = new Thickness(0), ColumnDefinitions = new ColumnDefinitions("*,280"), Background = Canvas };
+        var left = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         root.Children.Add(left);
         var picker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
         AutomationProperties.SetAutomationId(picker, "studio-model-" + feature);
@@ -44,11 +43,14 @@ public sealed partial class MainWindow
         AutomationProperties.SetAutomationId(open, "open-model-workbench");
         var install = new Button { Content = L("installModel") };
         AutomationProperties.SetAutomationId(install, "install-workbench-model");
+        var toggleSide = new Button { Content = L("创作引擎") };
+        AutomationProperties.SetAutomationId(toggleSide, "toggle-studio-inspector");
         var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 10, RowSpacing = 8 };
         picker.VerticalAlignment = VerticalAlignment.Center; actions.Children.Add(picker);
-        var commands = Row(open, install); Grid.SetColumn(commands, 1); actions.Children.Add(commands);
-        left.Children.Add(actions);
-        var stage = new Grid { Margin = new Thickness(0, 14, 0, 10) }; Grid.SetRow(stage, 1); left.Children.Add(stage);
+        var commands = Row(open, install, toggleSide); Grid.SetColumn(commands, 1); actions.Children.Add(commands);
+        var topBar = new Border { Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(18, 10), Child = actions };
+        left.Children.Add(topBar);
+        var stage = new Grid { Margin = new Thickness(0), Background = Canvas }; Grid.SetRow(stage, 1); left.Children.Add(stage);
         var illustration = Txt("♫", 44, true); illustration.HorizontalAlignment = HorizontalAlignment.Center; illustration.Foreground = Accent;
         var emptyTitle = Txt("", 22, true); emptyTitle.TextAlignment = TextAlignment.Center;
         var emptyBody = Txt(""); emptyBody.TextAlignment = TextAlignment.Center;
@@ -71,13 +73,24 @@ public sealed partial class MainWindow
         var releaseTop = new Button();
         releaseTop.VerticalAlignment = VerticalAlignment.Center; commands.Children.Add(releaseTop);
         AutomationProperties.SetAutomationId(release, "release-model-workbench");
-        var side = new Border { Margin = new Thickness(0, 1, 1, 1), Padding = new Thickness(22), Background = Pane, CornerRadius = new CornerRadius(0, 14, 14, 0),
+        var side = new Border { Padding = new Thickness(22), Background = Pane, BorderBrush = Line, BorderThickness = new Thickness(1, 0, 0, 0),
             Child = new ScrollViewer { Content = VStack(engineLabel, modelName, modelState, Rule(), locationLabel, outputPath, results, Rule(), stateLabel, runningState, release) } };
         Grid.SetColumn(side, 1); root.Children.Add(side);
         var state = new ModelStudio { Root = root };
         modelStudios.Add(feature, state); body.Children.Add(root);
         bool updating = false;
+        bool inspectorCollapsed = false;
+        bool wasNarrow = false;
         string infoKey = "";
+        void ApplyInspector()
+        {
+            var tooNarrowForSplit = root.Bounds.Width is > 0 and < 760;
+            var hide = inspectorCollapsed || tooNarrowForSplit;
+            side.IsVisible = !hide;
+            root.ColumnDefinitions[1].Width = new GridLength(hide ? 0 : 280);
+            toggleSide.IsVisible = !tooNarrowForSplit;
+        }
+        toggleSide.Click += (_, _) => { inspectorCollapsed = !inspectorCollapsed; ApplyInspector(); };
         state.Update = Update;
         state.Reset = Reset;
         install.Click += async (_, _) => await SafeAsync(async () => { await InstallFromFeatureAsync(workspace.Drafts[feature].ModelId); Update(); });
@@ -88,6 +101,7 @@ public sealed partial class MainWindow
             state.View?.SetValue(IsVisibleProperty, false);
             if (state.View is not null) { stage.Children.Remove(state.View); state.View = null; }
             state.ConnectedModel = null; emptyScroll.IsVisible = true; progress.IsVisible = false;
+            inspectorCollapsed = false; ApplyInspector();
             Update();
         }
         void Update()
@@ -103,6 +117,7 @@ public sealed partial class MainWindow
             emptyBody.Text = L("选择创作引擎，即刻在 Aurora 中开始。所有处理均在本机完成。");
             emptyNote.Text = text["originalWorkbenchHint"];
             engineLabel.Text = L("创作引擎"); locationLabel.Text = L("保存位置"); stateLabel.Text = L("运行状态");
+            toggleSide.Content = L("创作引擎");
             outputPath.Text = workspace.Settings.Current.OutputRoot; results.Content = L("查看我的成品"); release.Content = text["release"];
             var selected = models[picker.SelectedIndex];
             install.IsVisible = !workspace.Workbenches.IsAvailable(selected.Id);
@@ -171,6 +186,8 @@ public sealed partial class MainWindow
                 await LocalizeModelWorkbenchAsync(view);
                 // WKWebView can be created after its NativeControlHost was arranged.
                 // Re-arrange after navigation so it receives the final content bounds.
+                inspectorCollapsed = true;
+                ApplyInspector();
                 view.InvalidateMeasure(); view.InvalidateArrange(); stage.UpdateLayout();
                 state.ConnectedModel = id;
             }
@@ -186,7 +203,9 @@ public sealed partial class MainWindow
         root.SizeChanged += (_, e) =>
         {
             var narrow = e.NewSize.Width < 1050;
-            side.IsVisible = !narrow; root.ColumnDefinitions[1].Width = new GridLength(narrow ? 0 : 280);
+            if (narrow && !wasNarrow) inspectorCollapsed = true;
+            wasNarrow = narrow;
+            ApplyInspector();
             illustration.IsVisible = e.NewSize.Height >= 330;
         };
         left.SizeChanged += (_, e) =>
@@ -208,7 +227,7 @@ public sealed partial class MainWindow
             using var bytes = new MemoryStream(); font.CopyTo(bytes);
             modelFontUri = modelFontServer.AddResource(bytes.ToArray(), "font/ttf");
         }
-        var script = WorkbenchLocalization.Script(workspace.Localization, workspace.Settings.EffectiveLanguage())
+        var script = WorkbenchLocalization.Script(workspace.Localization, workspace.Settings.EffectiveLanguage(), ActualThemeVariant == ThemeVariant.Dark)
             .Replace("https://aurora-fonts.local/NotoSansJP.ttf", modelFontUri.AbsoluteUri, StringComparison.Ordinal);
         return view.InvokeScript(script);
     }

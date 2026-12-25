@@ -3,12 +3,26 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="AuroraWindowBackground">#F6FBF8</SolidColorBrush>
-          <SolidColorBrush x:Key="AuroraWindowForeground">#17241F</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraWindowBackground">#F7FAF8</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraWindowForeground">#131E1A</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraPrimaryBrush">#145B47</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraPrimaryHoverBrush">#0E4938</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraPrimaryForeground">#FFFFFF</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraNavHoverBrush">#E3ECE7</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraNavSelectedBrush">#D8EAE0</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraNavSelectedForeground">#0F4F3D</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraLedgerHoverBrush">#F2F6F3</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="AuroraWindowBackground">#1B2824</SolidColorBrush>
-          <SolidColorBrush x:Key="AuroraWindowForeground">#EFF8F4</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraWindowBackground">#0F1614</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraWindowForeground">#EDF6F2</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraPrimaryBrush">#4CC9A1</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraPrimaryHoverBrush">#5FD3AE</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraPrimaryForeground">#0D201A</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraNavHoverBrush">#1D2C27</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraNavSelectedBrush">#1B372E</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraNavSelectedForeground">#EDF6F2</SolidColorBrush>
+          <SolidColorBrush x:Key="AuroraLedgerHoverBrush">#1E2C27</SolidColorBrush>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -23,24 +37,66 @@
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="16,8" />
-      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Padding" Value="15,8" />
+      <Setter Property="MinHeight" Value="38" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="0.23,1,0.32,1" />
+          <BrushTransition Property="Background" Duration="0:0:0.16" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.97)" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#165F4D" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource AuroraPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraPrimaryForeground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AuroraPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AuroraPrimaryHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraPrimaryForeground}" />
     </Style>
     <Style Selector="Button.nav">
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraWindowForeground}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Padding" Value="14,11" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="CornerRadius" Value="8" />
     </Style>
-    <Style Selector="Button.selected"><Setter Property="Background" Value="#D9EEE6" /><Setter Property="Foreground" Value="#165F4D" /></Style>
-    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="12,8" /><Setter Property="MinHeight" Value="40" /></Style>
-    <Style Selector="ComboBox"><Setter Property="CornerRadius" Value="8" /><Setter Property="MinHeight" Value="40" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AuroraNavHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraWindowForeground}" />
+    </Style>
+    <Style Selector="Button.selected">
+      <Setter Property="Background" Value="{DynamicResource AuroraNavSelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraNavSelectedForeground}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AuroraNavSelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraNavSelectedForeground}" />
+    </Style>
+    <Style Selector="Button.ledger">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="20,14" />
+    </Style>
+    <Style Selector="Button.ledger:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AuroraLedgerHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AuroraWindowForeground}" />
+    </Style>
+    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="12,8" /><Setter Property="MinHeight" Value="38" /></Style>
+    <Style Selector="ComboBox"><Setter Property="CornerRadius" Value="8" /><Setter Property="MinHeight" Value="38" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
   </Application.Styles>
 </Application>

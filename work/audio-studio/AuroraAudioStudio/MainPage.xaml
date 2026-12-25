@@ -8,6 +8,18 @@
         <ui:LocalizedValueConverter x:Key="LocalizedValue"/>
         <CollectionViewSource x:Name="ModelGroupsSource" IsSourceGrouped="True" ItemsPath="Items"/>
     </Page.Resources>
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="Number0" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+        <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="Shortcut_Invoked"/>
+    </Page.KeyboardAccelerators>
     <Grid>
         <NavigationView x:Name="Shell" IsBackButtonVisible="Collapsed" IsSettingsVisible="False" AutomationProperties.Name="Aurora 主导航"
             PaneDisplayMode="Left" OpenPaneLength="248" CompactPaneLength="52"
@@ -44,126 +56,265 @@
 
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Grid x:Name="PageHeader" Padding="30,22,30,18" SizeChanged="PageHeader_SizeChanged" Background="{ThemeResource AuroraSurfaceBrush}">
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="PageTitle" Text="音乐创作" TextWrapping="Wrap" FontSize="28" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock x:Name="PageSubtitle" Text="从灵感到成品，一站完成生成、编辑与导出。" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}" />
-                        <InfoBar x:Name="StorageInfo" IsOpen="False" IsClosable="False" Severity="Warning" Margin="0,8,0,0">
-                            <StackPanel Spacing="8">
-                                <Button x:Name="RestoreStorageButton" ui:LocalizedText.Key="retryStorage" Click="RestoreStorageButton_Click"/>
-                                <Button x:Name="RecoverSettingsButton" ui:LocalizedText.Key="recoverSettings" Click="RecoverSettingsButton_Click" Visibility="Collapsed"/>
-                            </StackPanel>
-                        </InfoBar>
-                    </StackPanel>
-                    <Border x:Name="LocalModeBadge" Grid.Column="1" Padding="10,6" CornerRadius="8" Background="{ThemeResource AuroraPaneBrush}" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <Ellipse Width="7" Height="7" Fill="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ModeLabel" Text="本地创作" Foreground="{ThemeResource AuroraTextBrush}" FontWeight="SemiBold" />
+                <Border x:Name="PageHeader" Padding="28,16,28,14" SizeChanged="PageHeader_SizeChanged" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="0,0,0,1">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel Spacing="3">
+                            <TextBlock x:Name="PageTitle" Text="音乐创作" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="PageSubtitle" Text="从灵感到成品，一站完成生成、编辑与导出。" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource AuroraMutedBrush}" />
+                            <InfoBar x:Name="StorageInfo" IsOpen="False" IsClosable="False" Severity="Warning" Margin="0,8,0,0">
+                                <StackPanel Spacing="8">
+                                    <Button x:Name="RestoreStorageButton" ui:LocalizedText.Key="retryStorage" Click="RestoreStorageButton_Click"/>
+                                    <Button x:Name="RecoverSettingsButton" ui:LocalizedText.Key="recoverSettings" Click="RecoverSettingsButton_Click" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </InfoBar>
                         </StackPanel>
-                    </Border>
-                </Grid>
+                        <Border x:Name="LocalModeBadge" Grid.Column="1" Padding="11,6" CornerRadius="16" Background="{ThemeResource AuroraAccentSoftBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Ellipse Width="7" Height="7" Fill="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ModeLabel" Text="本地创作" FontSize="12" Foreground="{ThemeResource AuroraAccentBrush}" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
 
                 <Grid Grid.Row="1">
-                    <ScrollViewer x:Name="HomeView">
-                        <Grid Padding="30,28" RowSpacing="26">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                            <Border Padding="30" CornerRadius="14" Background="{ThemeResource AuroraAccentBrush}">
-                                <Grid ColumnSpacing="28"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="10" MaxWidth="700" HorizontalAlignment="Left">
-                                        <TextBlock x:Name="HomeWelcomeTitle" ui:LocalizedText.Key="今天想创作什么？" FontSize="30" FontWeight="SemiBold" Foreground="{ThemeResource AuroraOnAccentBrush}"/>
-                                        <TextBlock x:Name="HomeWelcomeBody" ui:LocalizedText.Key="六个功能互相独立，不需要先新建项目。选择功能后，再按提示添加素材、模型和输出位置。" TextWrapping="Wrap" Foreground="{ThemeResource AuroraOnAccentBrush}" FontSize="15"/>
-                                    </StackPanel>
-                                    <FontIcon Grid.Column="1" Glyph="&#xE8D6;" FontSize="48" Foreground="{ThemeResource AuroraOnAccentBrush}" VerticalAlignment="Center"/>
-                                </Grid>
+                    <ScrollViewer x:Name="HomeView" SizeChanged="HomeView_SizeChanged">
+                        <Grid Padding="28,22,28,26" RowSpacing="20">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+
+                            <!-- Mineral Studio Live Local Pipeline Strip (Replaces bulky solid-green banner & redundant onboarding card) -->
+                            <Border Padding="22,18" CornerRadius="10" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1">
+                                <StackPanel Spacing="16">
+                                    <Grid x:Name="HomeHeroTopGrid" ColumnSpacing="20" RowSpacing="12">
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="HomeHeroActionsColumn" Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel x:Name="HomeHeroTextStack" Spacing="4" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <TextBlock x:Name="HomeWelcomeTitle" ui:LocalizedText.Key="今天想创作什么？" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource AuroraTextBrush}"/>
+                                            <TextBlock x:Name="HomeWelcomeBody" ui:LocalizedText.Key="六个功能互相独立，不需要先新建项目。选择功能后，再按提示添加素材、模型和输出位置。" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}" FontSize="13"/>
+                                        </StackPanel>
+                                        <StackPanel x:Name="HomeHeroActionsStack" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <Button x:Name="HomeMusicQuickButton" ui:LocalizedText.Key="创作音乐" Tag="music" Click="TemplateButton_Click" ui:LocalizedText.NameKey="创作音乐" Style="{StaticResource AccentButtonStyle}"/>
+                                            <Button x:Name="HomeVoiceQuickButton" ui:LocalizedText.Key="制作配音" Tag="voice" Click="TemplateButton_Click" ui:LocalizedText.NameKey="制作配音"/>
+                                            <Button x:Name="HomeSubtitlesQuickButton" ui:LocalizedText.Key="生成字幕" Tag="subtitles" Click="TemplateButton_Click" ui:LocalizedText.NameKey="生成字幕"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
+
+                                    <!-- 4-Stage Cartographic Pipeline Signal Track -->
+                                    <Grid RowSpacing="10">
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Ellipse x:Name="HomePipelineLiveDot" Width="7" Height="7" Fill="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="HomePipelineHeadline" ui:LocalizedText.Key="在 Aurora 中完成" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="HomePipelineMetric" Grid.Column="1" Text="100% 本机运行" FontFamily="Consolas" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <Grid Grid.Row="1">
+                                            <ProgressBar x:Name="HomePipelineProgress" Minimum="0" Maximum="100" Value="25" Height="3" VerticalAlignment="Top" Margin="10,9,10,0" Foreground="{ThemeResource AuroraAccentBrush}" Background="{ThemeResource AuroraStrokeBrush}"/>
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                                <StackPanel Spacing="6">
+                                                    <Border x:Name="HomeStageDot1" Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" Background="{ThemeResource AuroraAccentBrush}" BorderBrush="{ThemeResource AuroraAccentBrush}" BorderThickness="1.5">
+                                                        <FontIcon Glyph="&#xE73E;" FontSize="10" Foreground="{ThemeResource AuroraOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock ui:LocalizedText.Key="源文件与批处理" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="6">
+                                                    <Border x:Name="HomeStageDot2" Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraAccentBrush}" BorderThickness="1.5">
+                                                        <Ellipse Width="6" Height="6" Fill="{ThemeResource AuroraAccentBrush}"/>
+                                                    </Border>
+                                                    <TextBlock ui:LocalizedText.Key="创作引擎" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AuroraSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Spacing="6">
+                                                    <Border x:Name="HomeStageDot3" Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeStrongBrush}" BorderThickness="1.5">
+                                                        <TextBlock Text="3" FontSize="10" FontFamily="Consolas" Foreground="{ThemeResource AuroraMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock ui:LocalizedText.Key="运行状态" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="3" Spacing="6">
+                                                    <Border x:Name="HomeStageDot4" Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeStrongBrush}" BorderThickness="1.5">
+                                                        <TextBlock Text="4" FontSize="10" FontFamily="Consolas" Foreground="{ThemeResource AuroraMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock ui:LocalizedText.Key="成品库" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Grid>
+                                    </Grid>
+                                </StackPanel>
                             </Border>
-                            <Grid Grid.Row="1" ColumnSpacing="12" RowSpacing="12">
-                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+                            <!-- Asymmetric 2-Column Mineral Studio Grid (Left: Structured 6-Workflow Ledger, Right: Recent Works + Active Queue) -->
+                            <Grid x:Name="HomeColumnsGrid" Grid.Row="1" ColumnSpacing="20" RowSpacing="18">
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <Button x:Name="MusicTemplateButton" Grid.Column="0" Tag="music" Click="TemplateButton_Click" AccessKey="M" ui:LocalizedText.NameKey="创作音乐" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="18,14"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE8D6;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource AuroraAccentBrush}"/><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="创作音乐" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="文字到完整歌曲" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></Grid></Button>
-                                <Button x:Name="VoiceTemplateButton" Grid.Column="1" Tag="voice" Click="TemplateButton_Click" AccessKey="V" ui:LocalizedText.NameKey="制作配音" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="18,14"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE720;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource AuroraAccentBrush}"/><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="制作配音" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="设计与克隆音色" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></Grid></Button>
-                                <Button x:Name="SingingTemplateButton" Grid.Column="2" Tag="singing" Click="TemplateButton_Click" AccessKey="G" ui:LocalizedText.NameKey="克隆歌声" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="18,14"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE189;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource AuroraAccentBrush}"/><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="克隆歌声" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="转换与克隆演唱音色" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></Grid></Button>
-                                <Button x:Name="SeparationTemplateButton" Grid.Row="1" Grid.Column="0" Tag="separation" Click="TemplateButton_Click" AccessKey="S" ui:LocalizedText.NameKey="拆分混音" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="18,14"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE9E9;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource AuroraAccentBrush}"/><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="拆分混音" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="人声与乐器分轨" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></Grid></Button>
-                                <Button x:Name="TranscriptionTemplateButton" Grid.Row="1" Grid.Column="1" Tag="transcription" Click="TemplateButton_Click" AccessKey="T" ui:LocalizedText.NameKey="音频转 MIDI" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="18,14"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE70F;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource AuroraAccentBrush}"/><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="音频转 MIDI" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="识别演奏与旋律" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></Grid></Button>
-                                <Button x:Name="SubtitlesTemplateButton" Grid.Row="1" Grid.Column="2" Tag="subtitles" Click="TemplateButton_Click" AccessKey="C" ui:LocalizedText.NameKey="生成字幕" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="18,14"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE8BA;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource AuroraAccentBrush}"/><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="生成字幕" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="视频语音到时间轴" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></Grid></Button>
-                            </Grid>
-                            <Border Grid.Row="2" Padding="20" Background="{ThemeResource AuroraPaneBrush}" CornerRadius="14">
-                                <Grid ColumnSpacing="18">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                                        <TextBlock ui:LocalizedText.Key="第一次使用？直接选择功能" FontSize="17" FontWeight="SemiBold"/>
-                                        <TextBlock ui:LocalizedText.Key="不需要新建项目。进入任一功能后，Aurora 会根据当前任务提示所需的素材、模型和输出位置。" Foreground="{ThemeResource AuroraMutedBrush}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <Button x:Name="HomeMusicQuickButton" Grid.Column="1" ui:LocalizedText.Key="创作音乐" Tag="music" Click="TemplateButton_Click" ui:LocalizedText.NameKey="创作音乐" VerticalAlignment="Center"/>
-                                    <Button x:Name="HomeVoiceQuickButton" Grid.Column="2" ui:LocalizedText.Key="制作配音" Tag="voice" Click="TemplateButton_Click" ui:LocalizedText.NameKey="制作配音" VerticalAlignment="Center"/>
-                                    <Button x:Name="HomeSubtitlesQuickButton" Grid.Column="3" ui:LocalizedText.Key="生成字幕" Tag="subtitles" Click="TemplateButton_Click" ui:LocalizedText.NameKey="生成字幕" VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}"/>
-                                </Grid>
-                            </Border>
-                            <Grid Grid.Row="3" ColumnSpacing="28"><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-                                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                                    <TextBlock ui:LocalizedText.Key="最近处理记录" FontSize="20" FontWeight="SemiBold" Margin="2,0,0,12"/>
-                                    <ListView x:Name="RecentProjectsList" Grid.Row="1" SelectionMode="None">
-                                        <ListView.ItemTemplate><DataTemplate><Grid Padding="14,12" ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="150"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding SourcePath}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}" FontSize="12"/></StackPanel>
-                                            <StackPanel Grid.Column="1"><TextBlock Text="{Binding FeatureDisplay, Converter={StaticResource LocalizedValue}}"/><TextBlock Text="{Binding UpdatedDisplay}" Foreground="{ThemeResource AuroraMutedBrush}" FontSize="12"/></StackPanel>
-                                            <Button Grid.Column="2" ui:LocalizedText.Key="再次处理" Tag="{Binding Id}" Click="OpenProjectButton_Click"/>
-                                        </Grid></DataTemplate></ListView.ItemTemplate>
-                                    </ListView>
-                                    <StackPanel x:Name="ProjectsEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="28"/><TextBlock ui:LocalizedText.Key="完成分轨、扒谱或字幕任务后，处理记录会出现在这里。" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
-                                </Grid>
-                                <Border Grid.Column="1" Padding="22" Background="{ThemeResource AuroraPaneBrush}" CornerRadius="14">
-                                    <StackPanel Spacing="14"><TextBlock ui:LocalizedText.Key="正在进行" FontSize="20" FontWeight="SemiBold"/><TextBlock x:Name="QueueSummaryText" Text="当前没有排队任务" Foreground="{ThemeResource AuroraMutedBrush}"/>
-                                        <ListView x:Name="HomeTasksList" SelectionMode="None" MaxHeight="280"><ListView.ItemTemplate><DataTemplate><StackPanel Padding="4,8"><TextBlock Text="{Binding Title}" FontWeight="SemiBold"/><TextBlock Text="{Binding DisplayStage}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></DataTemplate></ListView.ItemTemplate></ListView>
-                                        <Button ui:LocalizedText.Key="查看全部任务" Tag="tasks" Click="TemplateButton_Click" HorizontalAlignment="Left"/>
+                                <Grid.ColumnDefinitions><ColumnDefinition x:Name="HomeLeftColumn" Width="7*"/><ColumnDefinition x:Name="HomeRightColumn" Width="5*"/></Grid.ColumnDefinitions>
+
+                                <!-- Workflow Launch Ledger (Replaces 6 repetitive boxy cards) -->
+                                <Border x:Name="HomeLedgerCard" CornerRadius="10" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                    <StackPanel>
+                                        <Border Padding="20,13" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="0,0,0,1">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock ui:LocalizedText.Key="第一次使用？直接选择功能" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="6" FontFamily="Consolas" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <Button x:Name="MusicTemplateButton" Tag="music" Click="TemplateButton_Click" AccessKey="M" ui:LocalizedText.NameKey="创作音乐" Style="{StaticResource AuroraLedgerRowButtonStyle}">
+                                            <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{ThemeResource AuroraAccentSoftBrush}"><FontIcon Glyph="&#xE8D6;" FontSize="16" Foreground="{ThemeResource AuroraAccentBrush}"/></Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="创作音乐" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/><TextBlock ui:LocalizedText.Key="文字到完整歌曲" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
+
+                                        <Button x:Name="VoiceTemplateButton" Tag="voice" Click="TemplateButton_Click" AccessKey="V" ui:LocalizedText.NameKey="制作配音" Style="{StaticResource AuroraLedgerRowButtonStyle}">
+                                            <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{ThemeResource AuroraAccentSoftBrush}"><FontIcon Glyph="&#xE720;" FontSize="16" Foreground="{ThemeResource AuroraAccentBrush}"/></Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="制作配音" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/><TextBlock ui:LocalizedText.Key="设计与克隆音色" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
+
+                                        <Button x:Name="SingingTemplateButton" Tag="singing" Click="TemplateButton_Click" AccessKey="G" ui:LocalizedText.NameKey="克隆歌声" Style="{StaticResource AuroraLedgerRowButtonStyle}">
+                                            <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{ThemeResource AuroraAccentSoftBrush}"><FontIcon Glyph="&#xE189;" FontSize="16" Foreground="{ThemeResource AuroraAccentBrush}"/></Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="克隆歌声" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/><TextBlock ui:LocalizedText.Key="转换与克隆演唱音色" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
+
+                                        <Button x:Name="SeparationTemplateButton" Tag="separation" Click="TemplateButton_Click" AccessKey="S" ui:LocalizedText.NameKey="拆分混音" Style="{StaticResource AuroraLedgerRowButtonStyle}">
+                                            <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{ThemeResource AuroraAccentSoftBrush}"><FontIcon Glyph="&#xE9E9;" FontSize="16" Foreground="{ThemeResource AuroraAccentBrush}"/></Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="拆分混音" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/><TextBlock ui:LocalizedText.Key="人声与乐器分轨" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
+
+                                        <Button x:Name="TranscriptionTemplateButton" Tag="transcription" Click="TemplateButton_Click" AccessKey="T" ui:LocalizedText.NameKey="音频转 MIDI" Style="{StaticResource AuroraLedgerRowButtonStyle}">
+                                            <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{ThemeResource AuroraAccentSoftBrush}"><FontIcon Glyph="&#xE70F;" FontSize="16" Foreground="{ThemeResource AuroraAccentBrush}"/></Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="音频转 MIDI" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/><TextBlock ui:LocalizedText.Key="识别演奏与旋律" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
+
+                                        <Button x:Name="SubtitlesTemplateButton" Tag="subtitles" Click="TemplateButton_Click" AccessKey="C" ui:LocalizedText.NameKey="生成字幕" Style="{StaticResource AuroraLedgerRowButtonStyle}">
+                                            <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{ThemeResource AuroraAccentSoftBrush}"><FontIcon Glyph="&#xE8BA;" FontSize="16" Foreground="{ThemeResource AuroraAccentBrush}"/></Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock ui:LocalizedText.Key="生成字幕" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}"/><TextBlock ui:LocalizedText.Key="视频语音到时间轴" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- Right Column: Recent Works Ledger + Live Queue Card -->
+                                <StackPanel x:Name="HomeRightStack" Grid.Column="1" Spacing="16">
+                                    <Border CornerRadius="10" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                            <Border Padding="18,13" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="0,0,0,1">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <TextBlock ui:LocalizedText.Key="最近处理记录" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" VerticalAlignment="Center"/>
+                                                    <HyperlinkButton Grid.Column="1" ui:LocalizedText.Key="成品库" Tag="results" Click="TemplateButton_Click" Padding="0" FontSize="12"/>
+                                                </Grid>
+                                            </Border>
+                                            <ListView x:Name="RecentProjectsList" Grid.Row="1" SelectionMode="None">
+                                                <ListView.ItemTemplate><DataTemplate><Grid Padding="14,9" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}" TextTrimming="CharacterEllipsis"><Run Text="{Binding FeatureDisplay, Converter={StaticResource LocalizedValue}}"/><Run Text=" · "/><Run Text="{Binding UpdatedDisplay}"/></TextBlock></StackPanel>
+                                                    <Button Grid.Column="1" ui:LocalizedText.Key="再次处理" Tag="{Binding Id}" Click="OpenProjectButton_Click" Padding="10,4" MinHeight="30" FontSize="12"/>
+                                                </Grid></DataTemplate></ListView.ItemTemplate>
+                                            </ListView>
+                                            <StackPanel x:Name="ProjectsEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,28" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="24" Foreground="{ThemeResource AuroraMutedBrush}"/><TextBlock ui:LocalizedText.Key="完成分轨、扒谱或字幕任务后，处理记录会出现在这里。" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Padding="18,16" Background="{ThemeResource AuroraPaneBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="10">
+                                        <StackPanel Spacing="12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock ui:LocalizedText.Key="正在进行" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" VerticalAlignment="Center"/>
+                                                <HyperlinkButton Grid.Column="1" ui:LocalizedText.Key="查看全部任务" Tag="tasks" Click="TemplateButton_Click" Padding="0" FontSize="12"/>
+                                            </Grid>
+                                            <TextBlock x:Name="QueueSummaryText" Text="当前没有排队任务" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}"/>
+                                            <ListView x:Name="HomeTasksList" SelectionMode="None" MaxHeight="180"><ListView.ItemTemplate><DataTemplate><StackPanel Padding="4,6" Spacing="2"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="{Binding DisplayStage}" FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></DataTemplate></ListView.ItemTemplate></ListView>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </Grid>
                         </Grid>
                     </ScrollViewer>
 
-                    <Grid x:Name="StudioView" Padding="24,20" SizeChanged="StudioView_SizeChanged">
-                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="StudioSideColumn" Width="280"/></Grid.ColumnDefinitions>
-                        <Border Grid.ColumnSpan="2" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="14" />
-                        <Grid Margin="20">
+                    <Grid x:Name="StudioView" Padding="0" SizeChanged="StudioView_SizeChanged">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="StudioSideColumn" Width="280"/></Grid.ColumnDefinitions>
+                        <Grid>
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                            <StackPanel x:Name="StudioActions" Orientation="Horizontal" Spacing="10">
-                                <ComboBox x:Name="ModelPicker" MinWidth="0" Width="280" HorizontalAlignment="Stretch" SelectedIndex="0" ui:LocalizedText.NameKey="创作引擎选择">
-                                    <ComboBoxItem Content="ACE-Step 1.5 XL Turbo" Tag="ace-step"/>
-                                </ComboBox>
-                                <Button x:Name="InstallWorkbenchModelButton" Content="自动安装模型" Click="InstallWorkbenchModelButton_Click" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
-                                <Button x:Name="OpenWorkbenchButton" Content="进入工作台" Click="OpenWorkbenchButton_Click" Style="{StaticResource AccentButtonStyle}" />
-                            </StackPanel>
-                            <Grid Grid.Row="1" Margin="0,20,22,0">
+                            <!-- Seamless Compact Studio Toolbar -->
+                            <Border Padding="20,10" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="0,0,0,1">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel x:Name="StudioActions" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <ComboBox x:Name="ModelPicker" MinWidth="0" Width="270" HorizontalAlignment="Stretch" SelectedIndex="0" ui:LocalizedText.NameKey="创作引擎选择">
+                                            <ComboBoxItem Content="ACE-Step 1.5 XL Turbo" Tag="ace-step"/>
+                                        </ComboBox>
+                                        <Button x:Name="InstallWorkbenchModelButton" Content="自动安装模型" Click="InstallWorkbenchModelButton_Click" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="OpenWorkbenchButton" Content="进入工作台" Click="OpenWorkbenchButton_Click" Style="{StaticResource AccentButtonStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button x:Name="ToggleStudioInspectorButton" Click="ToggleStudioInspectorButton_Click" Padding="10,6" ui:LocalizedText.NameKey="创作引擎">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xE8A0;" FontSize="13"/>
+                                                <TextBlock ui:LocalizedText.Key="创作引擎" FontSize="12"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <!-- Full-Bleed Embedded Model Workbench Stage (zero nested box margins) -->
+                            <Grid Grid.Row="1" Background="{ThemeResource AuroraBackgroundBrush}">
                                 <ScrollViewer x:Name="StudioEmpty" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" SizeChanged="StudioEmpty_SizeChanged">
-                                <StackPanel x:Name="StudioEmptyContent" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Spacing="14" Padding="0,12">
-                                    <FontIcon x:Name="StudioIllustration" Glyph="&#xE8D6;" FontSize="44" Foreground="{ThemeResource AuroraAccentBrush}" />
-                                    <TextBlock x:Name="EmptyTitle" Text="开启你的下一次创作" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="EmptyBody" Text="选择创作引擎，即刻在 Aurora 中开始。所有处理均在本机完成。" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource AuroraMutedBrush}" />
-                                </StackPanel>
+                                    <StackPanel x:Name="StudioEmptyContent" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480" Spacing="14" Padding="24,18">
+                                        <Border x:Name="StudioIllustrationBadge" Width="60" Height="60" CornerRadius="14" Background="{ThemeResource AuroraAccentSoftBrush}" HorizontalAlignment="Center">
+                                            <FontIcon x:Name="StudioIllustration" Glyph="&#xE8D6;" FontSize="28" Foreground="{ThemeResource AuroraAccentBrush}" />
+                                        </Border>
+                                        <TextBlock x:Name="EmptyTitle" Text="开启你的下一次创作" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="EmptyBody" Text="选择创作引擎，即刻在 Aurora 中开始。所有处理均在本机完成。" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource AuroraMutedBrush}" />
+                                    </StackPanel>
                                 </ScrollViewer>
                                 <StackPanel x:Name="WorkbenchStartingPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-                                    <ProgressRing x:Name="WorkbenchProgress" Width="42" Height="42" IsActive="False" AutomationProperties.Name="正在启动本地创作引擎" AutomationProperties.LiveSetting="Polite" />
+                                    <ProgressRing x:Name="WorkbenchProgress" Width="40" Height="40" IsActive="False" AutomationProperties.Name="正在启动本地创作引擎" AutomationProperties.LiveSetting="Polite" />
                                     <TextBlock ui:LocalizedText.Key="正在启动本地引擎，首次加载可能需要几分钟…" Foreground="{ThemeResource AuroraMutedBrush}" TextWrapping="Wrap" TextAlignment="Center"/>
                                     <Button x:Name="CancelWorkbenchButton" ui:LocalizedText.Key="取消启动" Click="CancelWorkbenchButton_Click" HorizontalAlignment="Center"/>
                                 </StackPanel>
                                 <WebView2 x:Name="Workbench" Visibility="Collapsed" AutomationProperties.Name="本地 AI 创作工作台" />
-                                <InfoBar x:Name="WorkbenchInfo" IsOpen="False" IsClosable="True" VerticalAlignment="Bottom" Margin="12"/>
+                                <InfoBar x:Name="WorkbenchInfo" IsOpen="False" IsClosable="True" VerticalAlignment="Bottom" Margin="16"/>
                             </Grid>
                         </Grid>
-                        <Border x:Name="StudioSidePanel" Grid.Column="1" Margin="0,1,1,1" Background="{ThemeResource AuroraPaneBrush}" CornerRadius="0,14,14,0" Padding="22">
-                            <StackPanel Spacing="18">
-                                <TextBlock ui:LocalizedText.Key="创作引擎" FontSize="16" FontWeight="SemiBold" />
-                                <StackPanel Spacing="8">
-                                    <TextBlock x:Name="CurrentModelName" Text="ACE-Step 1.5 XL Turbo" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="CurrentModelState" Text="正在准备…" Foreground="{ThemeResource AuroraMutedBrush}"/>
+                        <Border x:Name="StudioSidePanel" Grid.Column="1" Background="{ThemeResource AuroraPaneBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1,0,0,0" Padding="20">
+                            <StackPanel Spacing="16">
+                                <TextBlock ui:LocalizedText.Key="创作引擎" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" />
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="CurrentModelName" Text="ACE-Step 1.5 XL Turbo" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="CurrentModelState" Text="正在准备…" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
-                                <TextBlock ui:LocalizedText.Key="保存位置" FontSize="16" FontWeight="SemiBold" />
-                                <TextBlock x:Name="OutputPathText" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}" />
+                                <TextBlock ui:LocalizedText.Key="保存位置" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" />
+                                <TextBlock x:Name="OutputPathText" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}" />
                                 <Button ui:LocalizedText.Key="查看我的成品" Click="OpenOutputButton_Click" HorizontalAlignment="Stretch"/>
                                 <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
-                                <TextBlock ui:LocalizedText.Key="运行状态" FontSize="16" FontWeight="SemiBold" />
-                                <TextBlock x:Name="TaskStatusText" Text="就绪" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}"/>
+                                <TextBlock ui:LocalizedText.Key="运行状态" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" />
+                                <TextBlock x:Name="TaskStatusText" Text="就绪" TextWrapping="Wrap" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}"/>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -176,7 +327,7 @@
                             <ColumnDefinition x:Name="UtilitySideColumn" Width="2*"/>
                         </Grid.ColumnDefinitions>
 
-                        <Border x:Name="UtilityMainPanel" SizeChanged="UtilityMainPanel_SizeChanged" Margin="0,0,14,0" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="14">
+                        <Border x:Name="UtilityMainPanel" SizeChanged="UtilityMainPanel_SizeChanged" Margin="0,0,14,0" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="10">
                             <Grid Padding="30">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -232,22 +383,14 @@
                                     <InfoBar x:Name="UtilityInfo" IsOpen="False" IsClosable="True" Margin="0,6,0,0" />
                                 </StackPanel>
 
-                                <Border Grid.Row="3" Margin="0,30,0,0" Padding="20" Background="{ThemeResource AuroraPaneBrush}" CornerRadius="12" VerticalAlignment="Bottom">
-                                    <Grid ColumnSpacing="18">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                        <FontIcon x:Name="UtilityFeatureIcon" Glyph="&#xE9E9;" FontSize="26" Foreground="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Top"/>
-                                        <StackPanel Grid.Column="1" Spacing="5">
-                                            <TextBlock ui:LocalizedText.Key="在 Aurora 中完成" FontWeight="SemiBold"/>
-                                            <TextBlock ui:LocalizedText.Key="素材、处理过程与结果路径都留在同一个工作区；关闭应用时，Aurora 会安全结束由它启动的任务。" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
+                                <FontIcon x:Name="UtilityFeatureIcon" Glyph="&#xE9E9;" Visibility="Collapsed"/>
                             </Grid>
                         </Border>
 
-                        <Border x:Name="UtilitySidePanel" Grid.Column="1" Margin="0" Background="{ThemeResource AuroraPaneBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="14">
-                            <Grid Padding="26">
+                        <Border x:Name="UtilitySidePanel" Grid.Column="1" Margin="0" Background="{ThemeResource AuroraPaneBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="10">
+                            <Grid Padding="22">
                                 <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
@@ -256,26 +399,38 @@
 
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="5">
-                                        <TextBlock ui:LocalizedText.Key="任务动态" FontSize="18" FontWeight="SemiBold"/>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock ui:LocalizedText.Key="任务动态" FontSize="16" FontWeight="SemiBold"/>
                                         <TextBlock ui:LocalizedText.Key="当前会话的状态与处理记录" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                     </StackPanel>
                                     <Button Grid.Column="1" ui:LocalizedText.Key="清空记录" Click="ClearUtilityLogButton_Click" VerticalAlignment="Center"/>
                                 </Grid>
 
-                                <Border Grid.Row="1" Margin="0,22,0,0" Padding="16" Background="{ThemeResource AuroraSurfaceBrush}" CornerRadius="12">
-                                    <StackPanel Spacing="7">
+                                <Border Grid.Row="1" Margin="0,16,0,0" Padding="15" Background="{ThemeResource AuroraSurfaceBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="10">
+                                    <StackPanel Spacing="6">
                                         <TextBlock ui:LocalizedText.Key="当前状态" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                         <TextBlock x:Name="UtilityStatusText" Text="等待添加素材" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
 
-                                <StackPanel Grid.Row="2" Margin="0,22,0,0" Spacing="5">
-                                    <TextBlock ui:LocalizedText.Key="输出位置" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="UtilityOutputPathText" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}"/>
+                                <!-- Pro-Audio Post-Processing Handoff Bar (Appears immediately when a batch produces verified output) -->
+                                <Border x:Name="UtilityLastOutputPanel" Grid.Row="2" Visibility="Collapsed" Margin="0,12,0,0" Padding="14" Background="{ThemeResource AuroraAccentSoftBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="10">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock x:Name="UtilityLastOutputName" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AuroraAccentBrush}" TextTrimming="CharacterEllipsis"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="UtilityPreviewLastButton" ui:LocalizedText.Key="预览" Click="UtilityPreviewLastButton_Click" Style="{StaticResource AccentButtonStyle}" MinHeight="32" Padding="12,4"/>
+                                            <Button x:Name="UtilityOpenLastFolderButton" ui:LocalizedText.Key="打开位置" Click="UtilityOpenLastFolderButton_Click" MinHeight="32" Padding="12,4"/>
+                                        </StackPanel>
+                                        <Button x:Name="UtilitySendLastToMidiButton" ui:LocalizedText.Key="sendStemsToMidi" Click="UtilitySendLastToMidiButton_Click" Visibility="Collapsed" HorizontalAlignment="Left" MinHeight="32" Padding="12,4"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Grid.Row="3" Margin="0,16,0,0" Spacing="4">
+                                    <TextBlock ui:LocalizedText.Key="输出位置" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="UtilityOutputPathText" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                 </StackPanel>
 
-                                <Grid Grid.Row="3" Margin="0,24,0,0">
+                                <Grid Grid.Row="4" Margin="0,16,0,0">
                                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                                     <TextBlock ui:LocalizedText.Key="活动记录" FontWeight="SemiBold"/>
                                     <ListView x:Name="UtilityLogList" Grid.Row="1" Margin="0,10,0,0" SelectionMode="None">
@@ -312,7 +467,7 @@
                                 <Button ui:LocalizedText.Key="查看本地文件" Click="OpenModelsButton_Click"/>
                             </StackPanel>
                         </Grid>
-                        <ListView x:Name="ModelsList" Grid.Row="1" SelectionMode="None">
+                        <ListView x:Name="ModelsList" Grid.Row="1" SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListView.GroupStyle>
                                 <GroupStyle>
                                     <GroupStyle.HeaderTemplate>
@@ -344,11 +499,11 @@
                                                     <TextBlock Text="{Binding Purpose}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                                 </StackPanel>
                                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                                                    <Border Padding="8,4" CornerRadius="6" Background="{ThemeResource AuroraPaneBrush}">
-                                                        <TextBlock Text="{Binding EditionDisplay}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/>
+                                                    <Border Padding="8,3" CornerRadius="6" Background="{ThemeResource AuroraPaneBrush}" BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1">
+                                                        <TextBlock Text="{Binding EditionDisplay}" FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                                     </Border>
-                                                    <Border Padding="8,4" CornerRadius="6" Background="{ThemeResource AuroraPaneBrush}">
-                                                        <TextBlock Text="{Binding Status}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <Border Padding="8,3" CornerRadius="6" Background="{ThemeResource AuroraAccentSoftBrush}">
+                                                        <TextBlock Text="{Binding Status}" FontSize="11.5" FontWeight="SemiBold" Foreground="{ThemeResource AuroraAccentBrush}" TextWrapping="Wrap"/>
                                                     </Border>
                                                 </StackPanel>
                                             </StackPanel>
@@ -359,7 +514,7 @@
                                             <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                                 <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Health}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Health}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Health}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
                                             </Grid>
                                             <TextBlock Text="{Binding LocalPath}" ToolTipService.ToolTip="{Binding LocalPath}" TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="11" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                         </StackPanel>
@@ -383,7 +538,7 @@
                             <StackPanel><TextBlock ui:LocalizedText.Key="所有本地任务" FontSize="20" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="队列会按顺序使用 GPU；重启 Aurora 后仍可查看、重试或打开结果。" TextWrapping="Wrap" Margin="0,0,12,0" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"><Button x:Name="PauseQueueButton" Content="暂停队列" Click="PauseQueueButton_Click"/><Button ui:LocalizedText.Key="打开成品目录" Click="OpenOutputButton_Click"/></StackPanel>
                         </Grid>
-                        <ListView x:Name="TasksList" Grid.Row="1" SelectionMode="None"><ListView.ItemTemplate><DataTemplate>
+                        <ListView x:Name="TasksList" Grid.Row="1" SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListView.ItemTemplate><DataTemplate>
                             <StackPanel Padding="14,12" Spacing="9">
                                 <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel><TextBlock Text="{Binding InputDisplay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock><Run Text="{Binding CreatedDisplay}"/><Run Text="  "/><Run Text="{Binding DurationDisplay}"/><Run Text="  ·  "/><Run Text="{Binding DisplayStatus}"/><Run Text="  "/><Run Text="{Binding DisplayProgress}"/></TextBlock></StackPanel>
@@ -400,7 +555,7 @@
                     <Grid x:Name="ResultsView" Padding="30,26" Visibility="Collapsed">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <Grid Margin="0,0,0,16"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock ui:LocalizedText.Key="成品库" FontSize="20" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="按时间查看 Aurora 生成的音轨、MIDI、字幕与其他成品。" TextWrapping="Wrap" Margin="0,0,12,0" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel><Button Grid.Column="1" ui:LocalizedText.Key="打开成品目录" Click="OpenOutputButton_Click"/></Grid>
-                        <ListView x:Name="ResultsList" Grid.Row="1" SelectionMode="None"><ListView.ItemTemplate><DataTemplate>
+                        <ListView x:Name="ResultsList" Grid.Row="1" SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListView.ItemTemplate><DataTemplate>
                             <StackPanel Padding="14,12" Spacing="8">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock TextWrapping="Wrap"><Run Text="{Binding ProjectName}"/><Run Text=" · "/><Run Text="{Binding KindDisplay, Converter={StaticResource LocalizedValue}}"/><Run Text=" · "/><Run Text="{Binding CreatedDisplay}"/></TextBlock>

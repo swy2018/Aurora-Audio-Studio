@@ -40,6 +40,7 @@ public sealed class ModelCatalogService(SettingsService settings)
     public string DefaultEditionDisplay => Pick("默认组件", "預設元件", "Default", "標準");
 
     public IReadOnlyList<ModelState> GetStates() => Definitions.Select(ToState).ToList();
+    public ModelState GetState(ModelDefinition model) => ToState(model);
     public IReadOnlyList<ModelState> GetDefaultStates() => Definitions.Where(x => x.IsDefault).Select(ToState).ToList();
     public ModelDefinition? Find(string id) => Definitions.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
     public string DisplayName(ModelDefinition model)

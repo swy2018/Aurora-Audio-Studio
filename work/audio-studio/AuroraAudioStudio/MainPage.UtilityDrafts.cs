@@ -10,6 +10,7 @@ public sealed partial class MainPage
     private UtilityDraftStore utilityDrafts = null!;
     private string? utilityFeature;
     private bool restoringUtilityDraft;
+    private bool utilityDraftDirty;
     private readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     private void InitializeUtilityDrafts()
@@ -25,6 +26,7 @@ public sealed partial class MainPage
     private void ScheduleUtilityDraft()
     {
         if (restoringUtilityDraft || utilityFeature is null) return;
+        utilityDraftDirty = true;
         draftTimer.Stop();
         draftTimer.Start();
     }
@@ -32,17 +34,19 @@ public sealed partial class MainPage
     private void SaveUtilityDraft()
     {
         draftTimer.Stop();
-        if (restoringUtilityDraft || utilityFeature is null) return;
+        if (!utilityDraftDirty || restoringUtilityDraft || utilityFeature is null) return;
         static string Tag(ComboBox picker) => (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var selected = (UtilitySourcesList.SelectedItem as MediaSourceItem)?.Path ?? InputPathBox.Text;
         var draft = new UtilityDraft(utilitySources.Select(x => x.Path).ToList(), selected,
             Tag(UtilityModelPicker), Tag(UtilityPresetPicker), Tag(UtilityTrackModePicker), Tag(SourceLanguagePicker));
-        if (!utilityDrafts.TrySave(utilityFeature, draft, out var error)) SetStatus(error);
+        if (utilityDrafts.TrySave(utilityFeature, draft, out var error)) utilityDraftDirty = false;
+        else SetStatus(error);
     }
 
     private void RestoreUtilityDraft(string tag)
     {
         utilityFeature = tag;
+        utilityDraftDirty = false;
         if (utilityDrafts.Get(tag) is not { } draft) return;
         SelectTag(UtilityPresetPicker, draft.Preset);
         SelectTag(UtilityTrackModePicker, draft.TrackMode);

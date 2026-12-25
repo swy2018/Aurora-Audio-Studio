@@ -1,4 +1,6 @@
-/* Japanese needs its own metrics; do not use thin Latin UI fallback glyphs. */
+/* Aurora Audio Studio · Mineral Studio (方案 A · 青岚制图) Unified Embedded Workbench Theme */
+/* Unifies ACE Music V1 Flash (acemusic serve) and Gradio (ACE-Step / Qwen3-TTS / Seed-VC / F5-TTS / MiniMax) with the native shell. */
+
 @font-face {
   font-family: 'Aurora Japanese';
   src: url('https://aurora-fonts.local/NotoSansJP.ttf') format('truetype');
@@ -6,6 +8,543 @@
   font-style: normal;
   font-display: swap;
 }
+
+:root,
+html[data-aurora-theme="light"],
+html[data-aurora-theme="light"] body,
+html[data-aurora-theme="light"] .dark,
+html[data-aurora-theme="light"] .gradio-container {
+  color-scheme: light !important;
+  --aurora-bg: #F7FAF8;
+  --aurora-surface: #FFFFFF;
+  --aurora-pane: #F2F6F3;
+  --aurora-rail: #EDF3EF;
+  --aurora-accent: #145B47;
+  --aurora-accent-hover: #0E4938;
+  --aurora-accent-soft: #E2F1EA;
+  --aurora-on-accent: #FFFFFF;
+  --aurora-ink: #131E1A;
+  --aurora-secondary: #3E5048;
+  --aurora-muted: #50635A;
+  --aurora-border: #D5E1DA;
+  --aurora-border-strong: #B8CBC0;
+  --aurora-alarm: #B43832;
+  --aurora-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* ACE Music V1 Flash (acemusic serve) exact semantic token unification */
+  --base: var(--aurora-bg) !important;
+  --surface: var(--aurora-surface) !important;
+  --raised: var(--aurora-pane) !important;
+  --line: var(--aurora-border) !important;
+  --text: var(--aurora-ink) !important;
+  --dim: var(--aurora-muted) !important;
+  --signal: var(--aurora-accent) !important;
+  --on-signal: var(--aurora-on-accent) !important;
+  --ready: var(--aurora-accent) !important;
+  --alarm: var(--aurora-alarm) !important;
+  --hover: var(--aurora-rail) !important;
+  --flash: var(--aurora-accent) !important;
+  --r-panel: 12px !important;
+  --r-card: 10px !important;
+  --r-field: 8px !important;
+
+  /* Gradio v4/v5 semantic design token overrides */
+  --body-background-fill: var(--aurora-bg) !important;
+  --background-fill-primary: var(--aurora-surface) !important;
+  --background-fill-secondary: var(--aurora-pane) !important;
+  --block-background-fill: var(--aurora-surface) !important;
+  --block-border-color: var(--aurora-border) !important;
+  --block-border-width: 1px !important;
+  --block-radius: 10px !important;
+  --block-shadow: none !important;
+  --block-label-background-fill: var(--aurora-pane) !important;
+  --block-label-border-color: var(--aurora-border) !important;
+  --block-label-text-color: var(--aurora-secondary) !important;
+  --block-title-text-color: var(--aurora-ink) !important;
+  --panel-background-fill: var(--aurora-surface) !important;
+  --panel-border-color: var(--aurora-border) !important;
+  --border-color-primary: var(--aurora-border) !important;
+  --border-color-accent: var(--aurora-accent) !important;
+  --body-text-color: var(--aurora-ink) !important;
+  --body-text-color-subdued: var(--aurora-muted) !important;
+  --color-accent: var(--aurora-accent) !important;
+  --color-accent-soft: var(--aurora-accent-soft) !important;
+  --link-text-color: var(--aurora-accent) !important;
+  --link-text-color-hover: var(--aurora-accent-hover) !important;
+  --button-primary-background-fill: var(--aurora-accent) !important;
+  --button-primary-background-fill-hover: var(--aurora-accent-hover) !important;
+  --button-primary-border-color: var(--aurora-accent) !important;
+  --button-primary-text-color: var(--aurora-on-accent) !important;
+  --button-secondary-background-fill: var(--aurora-surface) !important;
+  --button-secondary-background-fill-hover: var(--aurora-pane) !important;
+  --button-secondary-border-color: var(--aurora-border-strong) !important;
+  --button-secondary-text-color: var(--aurora-ink) !important;
+  --button-cancel-background-fill: var(--aurora-surface) !important;
+  --button-cancel-border-color: var(--aurora-border-strong) !important;
+  --button-cancel-text-color: var(--aurora-ink) !important;
+  --button-large-radius: 8px !important;
+  --button-small-radius: 7px !important;
+  --input-background-fill: var(--aurora-surface) !important;
+  --input-background-fill-focus: var(--aurora-surface) !important;
+  --input-border-color: var(--aurora-border-strong) !important;
+  --input-border-color-focus: var(--aurora-accent) !important;
+  --input-radius: 8px !important;
+  --input-shadow: none !important;
+  --input-shadow-focus: 0 0 0 2px rgba(20, 91, 71, 0.18) !important;
+  --slider-color: var(--aurora-accent) !important;
+  --checkbox-background-color-selected: var(--aurora-accent) !important;
+  --checkbox-border-color-selected: var(--aurora-accent) !important;
+  --checkbox-border-color: var(--aurora-border-strong) !important;
+  --shadow-drop: none !important;
+  --shadow-drop-lg: none !important;
+  --font: 'Segoe UI Variable Text', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+}
+
+html[data-aurora-theme="dark"],
+html[data-aurora-theme="dark"] body,
+html[data-aurora-theme="dark"] .dark,
+html[data-aurora-theme="dark"] .gradio-container {
+  color-scheme: dark !important;
+  --aurora-bg: #0F1614;
+  --aurora-surface: #1B2723;
+  --aurora-pane: #16201D;
+  --aurora-rail: #131C19;
+  --aurora-accent: #4CC9A1;
+  --aurora-accent-hover: #63D6B0;
+  --aurora-accent-soft: #1B372E;
+  --aurora-on-accent: #0D201A;
+  --aurora-ink: #EDF6F2;
+  --aurora-secondary: #C3D4CD;
+  --aurora-muted: #93A9A0;
+  --aurora-border: #2A3B35;
+  --aurora-border-strong: #3D524A;
+  --aurora-alarm: #F2726A;
+  --input-shadow-focus: 0 0 0 2px rgba(76, 201, 161, 0.22) !important;
+  /* Re-bind Gradio/ACE semantic tokens directly on body/.dark/.gradio-container so descendant .dark never shadows :root */
+  --base: var(--aurora-bg) !important;
+  --surface: var(--aurora-surface) !important;
+  --raised: var(--aurora-pane) !important;
+  --line: var(--aurora-border) !important;
+  --text: var(--aurora-ink) !important;
+  --dim: var(--aurora-muted) !important;
+  --signal: var(--aurora-accent) !important;
+  --on-signal: var(--aurora-on-accent) !important;
+  --ready: var(--aurora-accent) !important;
+  --alarm: var(--aurora-alarm) !important;
+  --hover: var(--aurora-rail) !important;
+  --flash: var(--aurora-accent) !important;
+  --body-background-fill: var(--aurora-bg) !important;
+  --background-fill-primary: var(--aurora-surface) !important;
+  --background-fill-secondary: var(--aurora-pane) !important;
+  --block-background-fill: var(--aurora-surface) !important;
+  --block-border-color: var(--aurora-border) !important;
+  --block-label-background-fill: var(--aurora-pane) !important;
+  --block-label-border-color: var(--aurora-border) !important;
+  --block-label-text-color: var(--aurora-secondary) !important;
+  --block-title-text-color: var(--aurora-ink) !important;
+  --panel-background-fill: var(--aurora-surface) !important;
+  --panel-border-color: var(--aurora-border) !important;
+  --border-color-primary: var(--aurora-border) !important;
+  --border-color-accent: var(--aurora-accent) !important;
+  --body-text-color: var(--aurora-ink) !important;
+  --body-text-color-subdued: var(--aurora-muted) !important;
+  --color-accent: var(--aurora-accent) !important;
+  --color-accent-soft: var(--aurora-accent-soft) !important;
+  --link-text-color: var(--aurora-accent) !important;
+  --link-text-color-hover: var(--aurora-accent-hover) !important;
+  --button-primary-background-fill: var(--aurora-accent) !important;
+  --button-primary-background-fill-hover: var(--aurora-accent-hover) !important;
+  --button-primary-border-color: var(--aurora-accent) !important;
+  --button-primary-text-color: var(--aurora-on-accent) !important;
+  --button-secondary-background-fill: var(--aurora-surface) !important;
+  --button-secondary-background-fill-hover: var(--aurora-pane) !important;
+  --button-secondary-border-color: var(--aurora-border-strong) !important;
+  --button-secondary-text-color: var(--aurora-ink) !important;
+  --button-cancel-background-fill: var(--aurora-surface) !important;
+  --button-cancel-border-color: var(--aurora-border-strong) !important;
+  --button-cancel-text-color: var(--aurora-ink) !important;
+  --input-background-fill: var(--aurora-surface) !important;
+  --input-background-fill-focus: var(--aurora-surface) !important;
+  --input-border-color: var(--aurora-border-strong) !important;
+  --input-border-color-focus: var(--aurora-accent) !important;
+  --slider-color: var(--aurora-accent) !important;
+  --checkbox-background-color-selected: var(--aurora-accent) !important;
+  --checkbox-border-color-selected: var(--aurora-accent) !important;
+  --checkbox-border-color: var(--aurora-border-strong) !important;
+}
+
+html,
+body {
+  background-color: var(--aurora-bg) !important;
+  color: var(--aurora-ink) !important;
+  font-family: var(--font) !important;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Override ACE Music V1 Flash hardcoded #000 text fields while preserving radio/file/button/color controls and borderless stepper inputs */
+input:where(:not([type=checkbox]):not([type=range]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=hidden])),
+textarea {
+  background: var(--aurora-surface) !important;
+  color: var(--aurora-ink) !important;
+  border: 1px solid var(--aurora-border-strong) !important;
+}
+
+input:where(:not([type=checkbox]):not([type=range]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=hidden])):focus,
+textarea:focus {
+  border-color: var(--aurora-accent) !important;
+  box-shadow: var(--input-shadow-focus) !important;
+}
+
+.count input,
+.count input:focus {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.tip {
+  background: var(--aurora-ink) !important;
+  color: var(--aurora-surface) !important;
+}
+
+html[data-aurora-theme="light"] select {
+  background-color: var(--aurora-surface) !important;
+  border: 1px solid var(--aurora-border-strong) !important;
+  border-radius: 8px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%2350635A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+}
+
+html[data-aurora-theme="dark"] select {
+  background-color: var(--aurora-pane) !important;
+  border: 1px solid var(--aurora-border-strong) !important;
+  border-radius: 8px !important;
+}
+
+/* Remove standalone web-wrapper banners, duplicate external logos, update toasts, and cloud marketing pills inside desktop Aurora */
+.top .brand,
+.top .online,
+.top .star,
+.top .outside,
+#nudge,
+#app-update,
+#page-update,
+.gradio-container > footer,
+footer.svelte-1rjryqp,
+.built-with,
+.show-api,
+a[href*="gradio.app"] {
+  display: none !important;
+}
+
+.top {
+  padding: 7px 16px !important;
+  border-bottom: 1px solid var(--aurora-border) !important;
+  background: var(--aurora-pane) !important;
+  gap: 8px 12px !important;
+}
+
+/* Crisp Mineral Studio 3-column architectural panels & playbar for ACE Music V1 Flash */
+.shell {
+  padding: 12px 14px !important;
+  gap: 12px !important;
+  background: var(--aurora-bg) !important;
+}
+
+.shell > section {
+  background: var(--aurora-surface) !important;
+  border: 1px solid var(--aurora-border) !important;
+  border-radius: 12px !important;
+  padding: 18px 20px !important;
+}
+
+.playbar {
+  background: var(--aurora-surface) !important;
+  border-top: 1px solid var(--aurora-border) !important;
+  padding: 12px 22px !important;
+}
+
+/* Unify ACE Music hardcoded dark/black controls, segmented toggles, tabs, switches, and modals */
+.segment,
+.tabs {
+  background: var(--aurora-rail) !important;
+  border: 1px solid var(--aurora-border) !important;
+  border-radius: 9px !important;
+  padding: 2px !important;
+}
+
+.segment span,
+.tabs button,
+.segment > button {
+  color: var(--aurora-muted) !important;
+  border-radius: 7px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.segment input:checked + span,
+.tabs button[aria-selected="true"],
+.segment > button[aria-pressed="true"] {
+  background: var(--aurora-surface) !important;
+  color: var(--aurora-accent) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 2px rgba(19, 30, 26, 0.08) !important;
+}
+
+#create-tasks {
+  margin: -4px 0 14px !important;
+  border-bottom: 1px solid var(--aurora-border) !important;
+}
+
+#create-tasks button {
+  color: var(--aurora-muted) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+}
+
+#create-tasks button:hover {
+  color: var(--aurora-ink) !important;
+  background: transparent !important;
+}
+
+#create-tasks button[aria-pressed="true"] {
+  color: var(--aurora-accent) !important;
+  border-bottom-color: var(--aurora-accent) !important;
+  font-weight: 600 !important;
+}
+
+#engine-source,
+.model-guide {
+  color: var(--aurora-muted) !important;
+}
+
+#generation-model,
+.model-picker label.model-tile,
+.model-guide dt,
+.song-source {
+  color: var(--aurora-ink) !important;
+}
+
+.count {
+  background: var(--aurora-pane) !important;
+  border: 1px solid var(--aurora-border) !important;
+  border-radius: 9px !important;
+}
+
+.count .step,
+.bar-buttons button,
+.song-open,
+.quiet {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.bar-buttons button:not(:disabled):hover {
+  color: var(--aurora-accent) !important;
+}
+
+.rate[aria-pressed="true"],
+.bar-tools .rate[aria-pressed="true"] {
+  background: var(--aurora-accent) !important;
+  color: var(--aurora-on-accent) !important;
+}
+
+.switch input {
+  background: var(--aurora-border-strong) !important;
+}
+
+.switch input:checked {
+  background: var(--aurora-accent) !important;
+}
+
+.score-area,
+.lane-track {
+  background: var(--aurora-pane) !important;
+  border: 1px solid var(--aurora-border) !important;
+}
+
+.sheet-cursor {
+  stroke: var(--aurora-accent) !important;
+}
+
+#task-preview > label,
+#form:not([data-task="music"]) > label:has(textarea) {
+  background: var(--aurora-surface) !important;
+  border-color: var(--aurora-border-strong) !important;
+}
+
+#task-preview > label:focus-within,
+#form:not([data-task="music"]) > label:has(textarea:focus) {
+  border-color: var(--aurora-accent) !important;
+}
+
+.model-face {
+  background: var(--aurora-surface) !important;
+  border-color: var(--aurora-border) !important;
+  color: var(--aurora-ink) !important;
+}
+
+#installed-models button[aria-current="true"],
+.model-tile input:checked + .model-face {
+  background: var(--aurora-accent-soft) !important;
+  color: var(--aurora-accent) !important;
+  border-color: var(--aurora-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--aurora-accent) !important;
+}
+
+#installed-models button[aria-current="true"]::after {
+  color: var(--aurora-accent) !important;
+}
+
+.model-tile input:checked + .model-face::after {
+  background: var(--aurora-accent) !important;
+  border-color: var(--aurora-accent) !important;
+}
+
+#lora-open.active,
+.song-source[data-lora]::after {
+  background: var(--aurora-accent-soft) !important;
+  color: var(--aurora-accent) !important;
+}
+
+#add-task-model {
+  color: var(--aurora-accent) !important;
+}
+
+.model summary,
+.model-menu,
+.menu-items,
+#profile-dialog,
+#lora-dialog {
+  background: var(--aurora-surface) !important;
+  color: var(--aurora-ink) !important;
+  border: 1px solid var(--aurora-border) !important;
+  box-shadow: 0 10px 28px rgba(19, 30, 26, 0.14) !important;
+}
+
+.model summary {
+  box-shadow: none !important;
+}
+
+/* Seamless full-bleed Gradio container */
+.gradio-container {
+  background: var(--aurora-bg) !important;
+  color: var(--aurora-ink) !important;
+  max-width: 100% !important;
+  padding: 14px 18px 20px !important;
+  margin: 0 !important;
+}
+
+/* Tactile Mineral Studio controls & crisp tab indicators */
+.gradio-container button,
+button {
+  transition: transform 150ms var(--aurora-ease), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.gradio-container button:active:not(:disabled),
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+button.primary,
+a.primary,
+.primary,
+.accent,
+.gradio-container button.primary,
+.gradio-container .primary {
+  background: var(--aurora-accent) !important;
+  border-color: var(--aurora-accent) !important;
+  color: var(--aurora-on-accent) !important;
+  font-weight: 600 !important;
+}
+
+button.primary:hover:not(:disabled),
+a.primary:hover,
+.primary:hover:not(:disabled),
+.accent:hover:not(:disabled),
+.gradio-container button.primary:hover:not(:disabled),
+.gradio-container .primary:hover:not(:disabled) {
+  background: var(--aurora-accent-hover) !important;
+  border-color: var(--aurora-accent-hover) !important;
+}
+
+.gradio-container .tab-nav {
+  border-bottom: 1px solid var(--aurora-border) !important;
+  gap: 4px !important;
+}
+
+.gradio-container .tab-nav button {
+  border-radius: 8px 8px 0 0 !important;
+  color: var(--aurora-muted) !important;
+  font-weight: 500 !important;
+}
+
+.gradio-container .tab-nav button.selected {
+  color: var(--aurora-accent) !important;
+  border-color: var(--aurora-border) var(--aurora-border) var(--aurora-surface) !important;
+  background: var(--aurora-surface) !important;
+  font-weight: 600 !important;
+}
+
+/* Harmonize sliders, checkboxes, audio players, and focus rings across all local web UIs */
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--aurora-accent) !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--aurora-accent) !important;
+  outline-offset: 2px !important;
+}
+
+audio,
+video {
+  border-radius: 8px;
+}
+
+/* Tabular figures on timers & audio counters */
+time,
+.time,
+.duration,
+.figures,
+[class*="time"],
+[class*="timer"],
+[class*="progress"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quiet native-feeling scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(20, 91, 71, 0.22);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(20, 91, 71, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gradio-container button,
+  button {
+    transition-duration: 90ms !important;
+  }
+  .gradio-container button:active:not(:disabled),
+  button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+
+/* Japanese needs its own metrics; do not use thin Latin UI fallback glyphs. */
 html:lang(ja) .gradio-container {
   --font: 'Aurora Japanese', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
   --body-text-size: 14px;

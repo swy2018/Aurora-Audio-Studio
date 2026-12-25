@@ -1,8 +1,17 @@
 (() => {
-  if (location.hostname !== '127.0.0.1' || !['7860','7861','7862'].includes(location.port)) return;
+  if (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') return;
   window.auroraLocalizationObserver?.disconnect();
   const token = {};
   window.auroraLocalizationToken = token;
+  const theme = __AURORA_THEME__;
+  document.documentElement.dataset.auroraTheme = theme;
+  const schemeMeta = document.querySelector('meta[name="color-scheme"]');
+  if (schemeMeta) schemeMeta.setAttribute('content', theme);
+  const syncBodyTheme = () => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.body?.classList.toggle('dark', theme === 'dark');
+  };
+  syncBodyTheme();
   const style = document.getElementById('aurora-workbench-style') || document.createElement('style');
   style.id = 'aurora-workbench-style';
   style.textContent = __AURORA_STYLE__;
@@ -59,6 +68,7 @@
   }
   function start() {
     if (!document.body) return;
+    syncBodyTheme();
     apply(document.body);
     document.title = translate(document.title);
     let scheduled = false;

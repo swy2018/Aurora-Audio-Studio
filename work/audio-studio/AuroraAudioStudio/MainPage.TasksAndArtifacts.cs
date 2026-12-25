@@ -140,6 +140,11 @@ public sealed partial class MainPage
     private async void PreviewArtifactButton_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not string path) return;
+        await PreviewArtifactPathAsync(path);
+    }
+
+    private async Task PreviewArtifactPathAsync(string path)
+    {
         Microsoft.UI.Xaml.Controls.MediaPlayerElement? player = null;
         try
         {

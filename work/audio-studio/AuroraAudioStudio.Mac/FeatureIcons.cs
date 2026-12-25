@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             "transcription" => "M2,4 H20 V18 H2 Z M8,4 V18 M14,4 V18 M6,4 V11 H10 V4 M12,4 V11 H16 V4",
             _ => "M3,4 H19 A1,1 0 0 1 20,5 V17 A1,1 0 0 1 19,18 H3 A1,1 0 0 1 2,17 V5 A1,1 0 0 1 3,4 M5,11 H10 M13,11 H17 M5,14 H17"
         };
-        return new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Stroke = Accent, StrokeThickness = 1.5,
-            Width = 22, Height = 22, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        return new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Stroke = Accent, StrokeThickness = 1.65,
+            Width = 18, Height = 18, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     }
 }

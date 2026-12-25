@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         var definitions = workspace.Catalog.Definitions;
         var states = definitions.ToDictionary(m => m.Id, m => runtime.ModelStatus(m.Id));
         var descriptions = workspace.Catalog.GetStates().Select(s => s with { Installed = states[s.Id].Installed }).ToList();
+        var metadata = descriptions.ToDictionary(s => s.Id);
         var pending = runtime.Models.Keys.Where(id => states[id].HasUpdate && states[id].Installed).ToArray();
         var root = new Grid { Margin = new Thickness(28, 24), RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 14 };
         var heading = VStack(Txt(L("创作引擎与模型"), 20, true), Txt(workspace.Catalog.FormatSummary(descriptions), 12)); heading.Spacing = 5;
@@ -66,7 +67,6 @@ public sealed partial class MainWindow
         void Fill()
         {
             list.Children.Clear();
-            var metadata = workspace.Catalog.GetStates().ToDictionary(s => s.Id);
             foreach (var feature in MacWorkspace.Features)
             {
                 var items = definitions.Where(m => m.Feature == feature &&
@@ -84,8 +84,13 @@ public sealed partial class MainWindow
                     var busy = runtime.BusyModel == model.Id;
                     var name = VStack(Txt(info.Name, 17, true), Txt(info.Purpose, 13)); name.Spacing = 3;
                     var stateLabel = !supported ? L("尚无 Mac 适配器") : busy ? L("维护中") : state.HasUpdate ? L("有更新") : state.Health.StartsWith("需要修复") ? L("需要修复") : state.Installed ? state.Health.StartsWith("短任务已验证") ? L("短任务已验证") : L("文件齐全") : L("未安装");
-                    Border Tag(string value) => new() { Background = Pane, Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(6), Child = Txt(value, 12) };
-                    var badges = Row(Tag(info.EditionDisplay), Tag(stateLabel));
+                    Border Tag(string value, bool accent = false)
+                    {
+                        var label = Txt(value, 11.5, accent);
+                        if (accent) label.Foreground = Accent;
+                        return new() { Background = accent ? AccentSoft : Pane, BorderBrush = accent ? AccentSoft : Line, BorderThickness = new Thickness(1), Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(6), Child = label };
+                    }
+                    var badges = Row(Tag(info.EditionDisplay), Tag(stateLabel, state.Installed || state.HasUpdate));
                     if (supported && spec!.DownloadOnly) badges.Children.Add(Tag(model.Id == "subtitle-edit" ? L("外部字幕编辑器") : L("仅模型管理")));
                     var size = supported ? spec!.Gb < .01 ? $"{spec.Gb * 1000:0.##} MB" : $"{spec.Gb:0.##} GB" : "—";
                     var detail = Txt($"{L("版本")} {state.Version} · {L("原版显存参考")} {info.RecommendedVram} · {L("下载约")} {size} · {info.License} · {info.Source}", 12);

@@ -343,8 +343,8 @@ public sealed partial class MainPage
         Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = Language;
         FontFamily = new FontFamily(Language switch { "ja-JP" => "ms-appx:///Assets/Fonts/NotoSansJP.ttf#Noto Sans JP", "zh-CN" => "Microsoft YaHei UI", "zh-TW" => "Microsoft JhengHei UI", _ => "Segoe UI" });
         FontSize = 14;
-        PageTitle.FontSize = Language == "ja-JP" ? 24 : 28;
-        PageSubtitle.LineHeight = 22;
+        PageTitle.FontSize = Language == "ja-JP" ? 21 : 24;
+        PageSubtitle.LineHeight = 20;
         PageSubtitle.MaxWidth = Language == "ja-JP" ? 660 : double.PositiveInfinity;
         PageSubtitle.HorizontalAlignment = HorizontalAlignment.Left;
         Shell.OpenPaneLength = Language == "ja-JP" ? 232 : 248;
@@ -376,6 +376,7 @@ public sealed partial class MainPage
                 if (item.Tag is string id && catalog.Find(id) is { } model) item.Content = catalog.DisplayName(model);
         if (ModelPicker.SelectedItem is ComboBoxItem selected) CurrentModelName.Text = selected.Content?.ToString() ?? "";
         if (!utilitySubmissionBusy) RunUtilityButton.Content = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
+        localizedViews.Clear();
         LocalizeTree(this);
         refreshingPickerText = true;
         try { ApplyPickerTypography(); }
@@ -439,10 +440,15 @@ public sealed partial class MainPage
 
     private void LocalizeTree(DependencyObject root)
     {
+        LocalizedText.SetLanguage(settings.EffectiveLanguage());
         LocalizedText.Refresh(localization);
     }
 
-    private void ApplyTheme() => RequestedTheme = settings.Current.Theme switch { "dark" => ElementTheme.Dark, "system" => ElementTheme.Default, _ => ElementTheme.Light };
+    private void ApplyTheme()
+    {
+        RequestedTheme = settings.Current.Theme switch { "dark" => ElementTheme.Dark, "system" => ElementTheme.Default, _ => ElementTheme.Light };
+        SyncWorkbenchSurfaceTheme();
+    }
     private static void SelectTag(ComboBox box, string tag) { foreach (var value in box.Items.OfType<ComboBoxItem>()) if ((value.Tag as string) == tag) { box.SelectedItem = value; break; } }
     private void ModelPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -452,9 +458,12 @@ public sealed partial class MainPage
     private void UpdateSelectedModelState()
     {
         if (ModelPicker.SelectedItem is not ComboBoxItem item || item.Tag is not string id || catalog.Find(id) is not { } model) return;
-        var installed = catalog.IsInstalled(model);
-        CurrentModelName.Text = catalog.DisplayName(model);
-        CurrentModelState.Text = catalog.GetStates().First(x => x.Id == model.Id).Status;
+        var state = cachedModelLanguage == settings.EffectiveLanguage() && cachedModelRoot == settings.Current.LocalAiRoot
+            ? cachedModelStates?.FirstOrDefault(x => x.Id == model.Id) ?? catalog.GetState(model)
+            : catalog.GetState(model);
+        var installed = state.Installed;
+        CurrentModelName.Text = state.Name;
+        CurrentModelState.Text = state.Status;
         OpenWorkbenchButton.Content = localization.Get("openWorkbench");
         OpenWorkbenchButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
         InstallWorkbenchModelButton.Content = localization.Get("installModel");
@@ -490,11 +499,27 @@ public sealed partial class MainPage
     });
     private void OpenLogsButton_Click(object sender, RoutedEventArgs e) => backend.OpenFolder(settings.LogsRoot);
     private async void RunHealthScanButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(RunHealthScanAsync);
+    private int healthScanVersion;
+    private CancellationTokenSource? healthScanCancellation;
+
     private async Task RunHealthScanAsync()
     {
-        HealthList.ItemsSource = maintenance.Scan();
+        var version = ++healthScanVersion;
+        healthScanCancellation?.Cancel();
+        healthScanCancellation?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        healthScanCancellation = cancellation;
+        var scanTask = Task.Run(maintenance.Scan);
         GpuSummaryText.Text = localization.Translate("正在读取 GPU 信息…");
-        GpuSummaryText.Text = await maintenance.GpuSummaryAsync();
+        var gpuTask = maintenance.GpuSummaryAsync(cancellation.Token);
+        var checks = await scanTask;
+        if (version != healthScanVersion) return;
+        HealthList.ItemsSource = checks;
+        string gpuSummary;
+        try { gpuSummary = await gpuTask; }
+        catch (OperationCanceledException) { return; }
+        if (version != healthScanVersion) return;
+        GpuSummaryText.Text = gpuSummary;
         SafeModeToggle.IsOn = settings.Current.SafeMode;
         AutoReleaseToggle.IsOn = false;
     }

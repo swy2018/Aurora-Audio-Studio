@@ -93,8 +93,24 @@ public sealed partial class MainPage
         }
     }
 
+    private void SyncWorkbenchSurfaceTheme()
+    {
+        var dark = ActualTheme == ElementTheme.Dark;
+        try
+        {
+            Workbench.DefaultBackgroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 15, 22, 20)
+                : Windows.UI.Color.FromArgb(255, 247, 250, 248);
+            if (Workbench.CoreWebView2?.Profile is { } profile)
+                profile.PreferredColorScheme = dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
+        }
+        catch { }
+        _ = LocalizeWorkbenchAsync();
+    }
+
     private async Task NavigateWorkbenchAsync(string url, string readyScript, CancellationToken cancellationToken)
     {
+        SyncWorkbenchSurfaceTheme();
         Workbench.Opacity = 0;
         Workbench.IsHitTestVisible = false;
         Workbench.Visibility = Visibility.Visible;
@@ -108,7 +124,12 @@ public sealed partial class MainPage
                 .WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
             await Workbench.EnsureCoreWebView2Async(environment).AsTask()
                 .WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
-            Workbench.CoreWebView2!.SetVirtualHostNameToFolderMapping("aurora-fonts.local", Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts"), CoreWebView2HostResourceAccessKind.Allow);
+            var wvSettings = Workbench.CoreWebView2!.Settings;
+            wvSettings.IsStatusBarEnabled = false;
+            wvSettings.IsZoomControlEnabled = false;
+            wvSettings.IsSwipeNavigationEnabled = false;
+            Workbench.CoreWebView2.SetVirtualHostNameToFolderMapping("aurora-fonts.local", Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts"), CoreWebView2HostResourceAccessKind.Allow);
+            Workbench.CoreWebView2.DOMContentLoaded += (_, _) => DispatcherQueue.TryEnqueue(() => _ = LocalizeWorkbenchAsync());
             Workbench.CoreWebView2.ProcessFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 connectedWorkbench = null;
@@ -121,6 +142,7 @@ public sealed partial class MainPage
         Workbench.NavigationCompleted += NavigationCompleted;
         try
         {
+            SyncWorkbenchSurfaceTheme();
             Workbench.CoreWebView2!.Navigate(url);
             var completed = await navigation.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
             if (!completed.IsSuccess)
@@ -131,6 +153,7 @@ public sealed partial class MainPage
             Workbench.NavigationCompleted -= NavigationCompleted;
         }
 
+        await LocalizeWorkbenchAsync();
         using var ready = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ready.CancelAfter(TimeSpan.FromSeconds(30));
         try
@@ -140,15 +163,22 @@ public sealed partial class MainPage
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new TimeoutException(); }
         cancellationToken.ThrowIfCancellationRequested();
+        await LocalizeWorkbenchAsync();
+        // Auto-collapse inspector drawer once studio connects so creator gets full-bleed workspace (toggleable anytime).
+        studioInspectorCollapsed = true;
+        ApplyStudioInspectorState();
         Workbench.Opacity = 1;
         Workbench.IsHitTestVisible = true;
-        await LocalizeWorkbenchAsync();
     }
 
     private async Task LocalizeWorkbenchAsync()
     {
         if (Workbench.CoreWebView2 is null || Workbench.Visibility != Visibility.Visible) return;
-        await Workbench.CoreWebView2.ExecuteScriptAsync(WorkbenchLocalization.Script(localization, settings.EffectiveLanguage()));
+        try
+        {
+            await Workbench.CoreWebView2.ExecuteScriptAsync(WorkbenchLocalization.Script(localization, settings.EffectiveLanguage(), ActualTheme == ElementTheme.Dark));
+        }
+        catch { }
     }
 
     private void ResetWebViewSurface()
@@ -186,6 +216,8 @@ public sealed partial class MainPage
         WorkbenchStartingPanel.Visibility = Visibility.Collapsed;
         OpenWorkbenchButton.IsEnabled = true; ModelPicker.IsEnabled = true;
         StudioEmpty.Visibility = Visibility.Visible;
+        studioInspectorCollapsed = StudioView.ActualWidth is > 0 and < 1050;
+        ApplyStudioInspectorState();
         WorkbenchInfo.Severity = InfoBarSeverity.Warning;
         WorkbenchInfo.Message = localization.Translate(message);
         WorkbenchInfo.IsOpen = true;
@@ -249,8 +281,8 @@ public sealed partial class MainPage
             var result = await RunModelInstallAsync(model);
             WorkbenchProgress.IsActive = false;
             WorkbenchProgress.Visibility = Visibility.Collapsed;
-            UpdateSelectedModelState();
             RefreshModels();
+            UpdateSelectedModelState();
             if (!result.Success)
             {
                 SetStatus(result.Message);

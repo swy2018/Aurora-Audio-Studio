@@ -25,14 +25,14 @@ public sealed partial class MainWindow : Window
     private bool readyToClose;
     private Task? shutdownTask;
 
-    private static readonly SolidColorBrush Accent = new(Color.Parse("#267D63"));
+    private static readonly SolidColorBrush Accent = new(Color.Parse("#145B47"));
     private static readonly SolidColorBrush OnAccent = new(Colors.White);
     private SolidColorBrush Surface = new(Color.Parse("#FFFFFF"));
-    private SolidColorBrush Pane = new(Color.Parse("#F0F6F3"));
+    private SolidColorBrush Pane = new(Color.Parse("#EDF3EF"));
     private SolidColorBrush CanvasBrush = new(Color.Parse("#F7FAF8"));
-    private SolidColorBrush Line = new(Color.Parse("#D9E6DF"));
-    private SolidColorBrush Ink = new(Color.Parse("#15231F"));
-    private SolidColorBrush Muted = new(Color.Parse("#5C6D67"));
+    private SolidColorBrush Line = new(Color.Parse("#D5E1DA"));
+    private SolidColorBrush Ink = new(Color.Parse("#131E1A"));
+    private SolidColorBrush Muted = new(Color.Parse("#50635A"));
 
     private static string AppVersion =>
         Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "2.2.0-preview.1";
@@ -188,12 +188,14 @@ public sealed partial class MainWindow : Window
     private void UpdatePalette()
     {
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        Surface.Color = Color.Parse(dark ? "#1B2420" : "#FFFFFF");
-        Pane.Color = Color.Parse(dark ? "#151D1A" : "#F0F6F3");
-        CanvasBrush.Color = Color.Parse(dark ? "#101714" : "#F7FAF8");
-        Line.Color = Color.Parse(dark ? "#2B3B35" : "#D9E6DF");
-        Ink.Color = Color.Parse(dark ? "#EDF5F1" : "#15231F");
-        Muted.Color = Color.Parse(dark ? "#95ACA3" : "#5C6D67");
+        Surface.Color = Color.Parse(dark ? "#1B2723" : "#FFFFFF");
+        Pane.Color = Color.Parse(dark ? "#131C19" : "#EDF3EF");
+        CanvasBrush.Color = Color.Parse(dark ? "#0F1614" : "#F7FAF8");
+        Line.Color = Color.Parse(dark ? "#2A3B35" : "#D5E1DA");
+        Ink.Color = Color.Parse(dark ? "#EDF6F2" : "#131E1A");
+        Muted.Color = Color.Parse(dark ? "#93A9A0" : "#50635A");
+        Accent.Color = Color.Parse(dark ? "#4CC9A1" : "#145B47");
+        OnAccent.Color = Color.Parse(dark ? "#0D201A" : "#FFFFFF");
         Background = CanvasBrush;
         Foreground = Ink;
         headingTitle.Foreground = Ink;

@@ -2,7 +2,7 @@ import { chooseDownload } from './release-policy.mjs';
 import { loadReleaseData } from './release-data.mjs';
 const $ = selector => document.querySelector(selector);
 const featureData = {
-music: [['从文字到完整歌曲','From words to a complete song'],['输入创作描述、歌词与风格，在本地模型工作台中完成创作。','Describe the piece, add lyrics and style, and create in a local model workbench.'],['文字、歌词与风格','Text, lyrics, and style'],'ACE-Step 1.5 XL Turbo',['音频文件','Audio files']],
+music: [['从文字到完整歌曲','From words to a complete song'],['输入创作描述、歌词与风格，在本地模型工作台中完成创作。','Describe the piece, add lyrics and style, and create in a local model workbench.'],['文字、歌词与风格','Text, lyrics, and style'],'ACE Music V1 Flash / ACE-Step 1.5 XL Turbo',['音频文件','Audio files']],
 voice: [['给文字一个声音','Give your words a voice'],['选择专业音色、设计新声音，或使用有授权的参考音频进行声音克隆。','Choose a preset voice, design a voice, or clone from an authorized reference recording.'],['文字与可选参考音频','Text and optional reference audio'],'Qwen3-TTS / F5-TTS',['配音音频','Speech audio']],
 singing: [['保留演唱，转换音色','Keep the performance. Change the voice.'],['准备源歌曲与有授权的参考音频，在歌声工作台中进行音色转换。','Use a source performance and an authorized reference to convert the singing voice.'],['源歌曲与参考音频','Song and reference audio'],'Seed-VC 44.1k',['转换后的音频','Converted audio']],
 separation: [['把混音拆开，继续创作','Separate the mix. Keep creating.'],['从人声与伴奏二轨到多乐器分轨，按任务选择引擎，在成品库导出独立音轨。','Choose vocals and accompaniment or multiple instrument stems, then export the separate tracks.'],['音频或视频素材','Audio or video'],'BS-RoFormer / Demucs',['独立 WAV 音轨','Separate WAV stems']],

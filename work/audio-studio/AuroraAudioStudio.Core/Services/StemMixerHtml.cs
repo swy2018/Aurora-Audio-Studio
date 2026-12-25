@@ -43,12 +43,16 @@ public static class StemMixerHtml
         var readyLabel = isEn ? "Click any waveform to seek · Space to play/pause" : isJa ? "波形クリックでシーク · Spaceで再生/一時停止" : "点击任意波形跳转 · 空格键播放/暂停";
         var resetLabel = isEn ? "Reset Mix" : isJa ? "ミックス初期化" : "重置混音";
 
-        var bg = darkTheme ? "#121917" : "#F5F9F7";
-        var surface = darkTheme ? "#1A2420" : "#FFFFFF";
-        var border = darkTheme ? "#2B3B35" : "#D6E3DC";
-        var ink = darkTheme ? "#EDF5F1" : "#15231F";
-        var muted = darkTheme ? "#94AAA1" : "#5A6E67";
-        var accent = "#267D63";
+        var bg = darkTheme ? "#0F1614" : "#F7FAF8";
+        var surface = darkTheme ? "#1B2723" : "#FFFFFF";
+        var border = darkTheme ? "#2A3B35" : "#D5E1DA";
+        var ink = darkTheme ? "#EDF6F2" : "#131E1A";
+        var muted = darkTheme ? "#93A9A0" : "#50635A";
+        var accent = darkTheme ? "#4CC9A1" : "#145B47";
+        var onAccent = darkTheme ? "#0D201A" : "#FFFFFF";
+        var paletteJson = darkTheme
+            ? "['#4CC9A1', '#7ADCB9', '#7AA2F7', '#F0B058', '#68D0E8', '#A5C4B7']"
+            : "['#145B47', '#2D7D65', '#4F6CD8', '#8A4B06', '#2D8CA8', '#526B62']";
 
         var payload = JsonSerializer.Serialize(tracks.Select(t => new { name = t.Name, url = t.AudioUri.AbsoluteUri }))
             .Replace("</", "<\\/", StringComparison.Ordinal);
@@ -64,10 +68,12 @@ public static class StemMixerHtml
   body { margin: 0; padding: 14px; background: {{bg}}; color: {{ink}}; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; }
   .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: {{surface}}; border: 1px solid {{border}}; border-radius: 10px; margin-bottom: 12px; flex-wrap: wrap; }
   .title { font-weight: 600; font-size: 14px; margin-right: auto; }
-  button { border: 1px solid {{border}}; background: {{surface}}; color: {{ink}}; border-radius: 7px; padding: 6px 12px; cursor: pointer; font: 600 12px inherit; transition: background .15s, border-color .15s; }
+  button { border: 1px solid {{border}}; background: {{surface}}; color: {{ink}}; border-radius: 8px; padding: 6px 12px; cursor: pointer; font: 600 12px inherit; transition: transform 150ms cubic-bezier(0.23,1,0.32,1), background 160ms ease, border-color 160ms ease; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active:not(:disabled) { transform: none; } }
   button:hover:not(:disabled) { border-color: {{accent}}; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button.primary { background: {{accent}}; color: #fff; border-color: {{accent}}; }
+  button.primary { background: {{accent}}; color: {{onAccent}}; border-color: {{accent}}; }
   .time { font-variant-numeric: tabular-nums; font-weight: 600; color: {{muted}}; min-width: 112px; text-align: right; }
   .status { font-size: 12px; color: {{muted}}; margin-bottom: 10px; }
   .tracks { display: flex; flex-direction: column; gap: 8px; }
@@ -76,8 +82,8 @@ public static class StemMixerHtml
   .name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ctrl { display: flex; align-items: center; gap: 6px; }
   .pill { padding: 3px 8px; font-size: 11px; min-width: 28px; }
-  .pill.mute.on { background: #C2413B; color: #fff; border-color: #C2413B; }
-  .pill.solo.on { background: #D9822B; color: #fff; border-color: #D9822B; }
+  .pill.mute.on { background: #8A4B06; color: #fff; border-color: #8A4B06; }
+  .pill.solo.on { background: {{accent}}; color: {{onAccent}}; border-color: {{accent}}; }
   input[type=range] { width: 88px; accent-color: {{accent}}; }
   .wave-wrap { position: relative; height: 58px; cursor: pointer; border-radius: 6px; overflow: hidden; background: {{bg}}; }
   canvas { width: 100%; height: 100%; display: block; }
@@ -95,7 +101,7 @@ public static class StemMixerHtml
   <div id="tracks" class="tracks"></div>
 <script>
 const TRACKS = {{payload}};
-const COLORS = ['#267D63', '#D96B43', '#4F6CD8', '#C88B2E', '#8A5AD6', '#2D8CA8'];
+const COLORS = {{paletteJson}};
 const PLAY_LABEL = {{JsonSerializer.Serialize(playLabel)}};
 const PAUSE_LABEL = {{JsonSerializer.Serialize(pauseLabel)}};
 const READY_LABEL = {{JsonSerializer.Serialize(readyLabel)}};

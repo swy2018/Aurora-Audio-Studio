@@ -77,8 +77,8 @@ public static class ModelHealthPolicy
         }
 
         var missing = required.Where(item => !HasNonemptyFile(item.Path)).Select(item => item.Label).ToList();
-        var indexedRoot = model.Id == "ace-step" ? Path.Combine(root, "checkpoints") : root;
-        foreach (var index in model.UpdateKind != "uv-package" && Directory.Exists(indexedRoot) ? Directory.EnumerateFiles(indexedRoot, "*.index.json", SearchOption.AllDirectories).Where(path => !path.Contains(Path.DirectorySeparatorChar + ".cache" + Path.DirectorySeparatorChar)) : [])
+        var indexedRoot = model.Id is "ace-step" or "seed-vc" ? Path.Combine(root, "checkpoints") : root;
+        foreach (var index in model.UpdateKind != "uv-package" && Directory.Exists(indexedRoot) ? EnumerateIndexFiles(indexedRoot) : [])
         {
             try
             {
@@ -123,6 +123,34 @@ public static class ModelHealthPolicy
                 missing.Add("Seed-VC Whisper 编码器");
         }
         return missing.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static readonly HashSet<string> SkippedIndexDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cache", ".git", ".venv", "venv", "python_embeded", "_internal", "__pycache__", "node_modules", "output", "logs"
+    };
+
+    private static IEnumerable<string> EnumerateIndexFiles(string root)
+    {
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            IEnumerable<string> files;
+            try { files = Directory.EnumerateFiles(current, "*.index.json", SearchOption.TopDirectoryOnly); }
+            catch { continue; }
+            foreach (var file in files) yield return file;
+            IEnumerable<string> directories;
+            try { directories = Directory.EnumerateDirectories(current, "*", SearchOption.TopDirectoryOnly); }
+            catch { continue; }
+            foreach (var directory in directories)
+            {
+                var name = Path.GetFileName(directory);
+                if (!string.IsNullOrEmpty(name) && !SkippedIndexDirectories.Contains(name))
+                    pending.Push(directory);
+            }
+        }
     }
 
     internal static bool HasCompleteModelWeights(string directory)

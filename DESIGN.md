@@ -114,7 +114,17 @@ The website palette uses pale mint paper and white surfaces to organize informat
 - **Sage Copy** (muted): descriptions, navigation-adjacent information, and captions.
 - **Soft Divider** (line): borders, tab divisions, and table rows.
 
-The native Mac shell keeps its observed soft selection mint (#D9EEE6) separately from the website's solid-green selected tabs. Do not replace platform selection colors merely to match the website.
+The native Mac shell keeps its observed soft selection mint (#D8EAE0 / #0F4F3D) separately from the website's solid-green selected tabs. Do not replace platform selection colors merely to match the website.
+
+### Native Desktop System — Mineral Studio (方案 A · 青岚制图, `seed:a57227747a884ea0`)
+
+Both Windows WinUI 3 (`AuroraAudioStudio/Styles/ThemeResources.xaml`) and macOS Avalonia (`AuroraAudioStudio.Mac/App.axaml` & `MainWindow.cs`), plus embedded local model workbenches (`Tools/workbench-ui.css` & `workbench-ui.js`) and offline HTML viewers (`StemMixerHtml.cs`, `ScorePreviewHtml.cs`), share the **Mineral Studio** palette and interaction contract:
+
+- **Light palette**: Canvas `#F7FAF8`, Rail `#EDF3EF`, Secondary Pane `#F2F6F3`, Elevated Surface `#FFFFFF`, Primary Pine Green `#145B47` (hover `#0E4938`, pressed `#0A3A2C`, soft tint `#E2F1EA`), Ink `#131E1A`, Muted `#50635A` (WCAG AA ≥ 5.7:1), Hairline Border `#D5E1DA`, Strong Border `#B8CBC0`, Amber Alert `#8A4B06`.
+- **Dark palette**: Canvas `#0F1614`, Rail `#131C19`, Secondary Pane `#16201D`, Elevated Surface `#1B2723`, Primary Mint `#4CC9A1` (on-accent `#0D201A`), Ink `#EDF6F2`, Muted `#93A9A0`, Border `#2A3B35`.
+- **High Contrast**: All custom and Fluent-overridden keys resolve to Windows `SystemColor*` tokens.
+- **Unified Embedded Model Shell**: WebView2 (`PreferredColorScheme` + `DefaultBackgroundColor`) and `workbench-ui.css` unify both `ACE Music V1 Flash` (`--base`, `--surface`, `--raised`, `--line`, `--text`, `--dim`, `--signal`, segmented controls, panels, modals) and Gradio v4/v5 engines (`ACE-Step`, `Qwen3-TTS`, `Seed-VC`, `F5-TTS`, `MiniMax-Music3`) edge-to-edge into Mineral Studio, removing redundant web-wrapper banners (`.top .brand`, `.online`, `.star`, `.outside`, `#nudge`, `#app-update`, Gradio footers).
+- **Pro-Audio Workflow & Motion**: Asymmetric `7*:5*` Home workbench (4-stage local pipeline rail + 6-workflow ledger + recent works & live queue), full-bleed studio canvas with auto-collapsing/toggleable Inspector drawer, instant post-processing handoff bar (`预览 / 混音试听 / 送去扒谱 / 打开位置`), global navigation shortcuts (`Ctrl+0..6/M/R/T` on Windows, `Cmd+0..9` on macOS, guarded against modal dialogs), and restrained compositor-only transitions (`180–185ms cubic-bezier(0.23,1,0.32,1)`, tactile `scale(0.97)` press, respecting OS reduced-motion settings).
 
 ## Typography
 

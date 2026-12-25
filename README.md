@@ -16,7 +16,7 @@
 
 ![Aurora Mac 实机首页](docs/assets/mac-2.1.0-home.png)
 
-Aurora 2.1 面向 Windows 与 macOS 的本地音频创作。上图为 Mac 2.1.0 实机界面；各平台可下载版本见下表。
+Aurora 面向 Windows 与 macOS 的本地音频创作。上图为 Mac 2.1.0 实机界面；各平台当前可下载版本见下表。
 
 [六个功能界面](https://swy2018.github.io/Aurora-Audio-Studio/#workflows) · [设置界面](docs/assets/mac-2.1.0-settings.png) · [关于界面](docs/assets/mac-2.1.0-about.png)
 
@@ -27,24 +27,22 @@ Aurora 将音乐生成、配音与声音克隆、歌声转换、音轨分离、M
 | | Windows | macOS |
 |---|---|---|
 | 系统 | Windows 10 / 11 x64 | macOS 26+ · Apple Silicon |
-| 安装包 | `Aurora-Audio-Studio-2.1.0-Setup-x64.exe` | `Aurora-Audio-Studio-2.1.0-arm64.dmg` |
-| 获取 | [正式版下载](https://github.com/swy2018/Aurora-Audio-Studio/releases/latest) | [Mac 2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) |
-| Beta 通道 | 当前与 Windows 正式版相同 | [Mac Beta 下载入口](https://swy2018.github.io/Aurora-Audio-Studio/#download) |
+| 安装包 | `Aurora-Audio-Studio-2.2.3-Setup-x64.exe` | `Aurora-Audio-Studio-2.2.3-arm64.dmg` |
+| 获取 | [正式版下载](https://github.com/swy2018/Aurora-Audio-Studio/releases/latest) | [Mac 2.2.3 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.2.3) |
+| Beta 通道 | [Windows 2.3.0-beta.1](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.0-beta.1) | 仅随正式版发布（当前为 2.2.3） |
 | 安装 | 运行标准安装程序 | 打开 DMG，拖入 Applications |
 | 加速 | NVIDIA RTX 推荐，依模型要求 | Apple Silicon 的 MPS / MLX 或 CPU，依模型实现 |
 | 指南 | [Windows 使用说明](work/audio-studio/README-给音乐人的使用说明.md) | [Mac 使用说明](docs/macOS-user-guide.md) |
 
-Mac 对应源码为 Release 中的 `2.1.0-macOS-Source.zip`；普通 `Source.zip` 对应原始发布标签。
+Mac 对应源码为 Release 中的 `Aurora-Audio-Studio-2.2.3-macOS-Source.zip`；普通 `Source.zip` 对应原始发布标签。
 
-请选择与你的系统匹配的安装包；同名 `.sha256` 文件用于校验下载完整性。Windows 正式版为 2.1.0，Mac 正式版为 2.1.0。模型按需安装，不随安装包捆绑。各平台签名说明见[代码签名政策](CODE_SIGNING_POLICY.md)。
+请选择与你的系统匹配的安装包；同名 `.sha256` 文件用于校验下载完整性。Windows 正式版为 2.2.3（测试版 2.3.0-beta.1），Mac 正式版为 2.2.3（macOS 仅发布正式版）。模型按需安装，不随安装包捆绑。各平台签名说明见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 日常使用推荐下载正式版。如需体验预发布功能，可在更新设置中选择 Beta 通道。
 
-Windows 正式版为 2.1.0；Mac 正式版为 2.1.0。Beta 通道按平台选择最新可用版本（包括后续正式版）。详见[版本保留说明](docs/release-retention.md)。
+Windows 正式版为 2.2.3，Windows 测试版为 2.3.0-beta.1；Mac 正式版为 2.2.3。Beta 通道按平台选择最新可用版本（包括后续正式版）。详见[版本保留说明](docs/release-retention.md)。
 
-Windows 2.1.0 整合乐谱整理和工作台改进，修复取消后立即关窗的问题。见[正式版验收范围](docs/validation-2.1.0.md)。Mac 2.1.0 已完成原生构建、代表性功能验收与公证。
-
-Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0)。Mac 适用于 Apple Silicon / macOS 26+，已完成实机验收、Developer ID 签名与 Apple 公证。[Windows 验收范围](docs/validation-2.1.0.md) · [Mac 验收记录](docs/validation-mac-2.1.0.md)。
+Mac 推荐 [2.2.3 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.2.3)，适用于 Apple Silicon / macOS 26+，已完成 Developer ID 签名与 Apple 公证。历史 2.1.0 验收基线见[Windows 验收范围](docs/validation-2.1.0.md) · [Mac 验收记录](docs/validation-mac-2.1.0.md)。
 
 ### 正式版与测试版更新
 
@@ -57,14 +55,14 @@ Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 ## 当前版本更新
 
 <!-- current-packages:start -->
-当前源码版本 / Source version: `2.2.3`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
+当前源码版本 / Source version: `2.3.0-beta.1`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- 修复 macOS 内置 Git 缺少 git-submodule 及辅助脚本，导致 BS-RoFormer / YourMT3+ 等 git+https:// 源码更新报错失败的问题，并在 macOS 打包流程增加隔离环境 git submodule status 自检与 uv pip install 有限重试。
-- 全面补齐 macOS 更新检查（source_updates.py 与 subtitle_edit.py）在 GitHub API 403/429 限流下的自动降级（git ls-remote + 版本比较 + Token 支持 + 5 分钟元数据缓存），不再因匿名限流中断批量更新。
-- 增强 macOS ACE Music V1 Flash 自动探测（支持 ~/.local/share/acemusic/models）与 APFS COW 零拷贝导入复用本机已有权重（避免重复下载 10 GB），并补齐虚拟环境失败回收、旧环境清理与同族共享环境更新去重。
-- 提供未签名 Windows x64 安装包、已通过 Apple 开发者签名并公证的 Apple Silicon macOS 安装包及各自对应纯净源码包；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
+- 全新「Mineral Studio · 青岚制图」浅色主调设计体系（同步支持深色与高对比度主题），重构导航、首页四步创作流、卡片层级与克制的微动效。
+- 统一内嵌 AI 模型工作台与原生壳层视觉（针对 ACE Music V1 Flash 及 Gradio 工作台修复配色注入与 HDR 色彩还原），并升级专业音频工作流：支持沉浸式可折叠侧栏、工具页批处理置顶与一键转入后续流程，以及弹窗态安全快捷键。
+- 专项优化标签页切换与页面刷新性能：模型健康检查跳过虚拟环境与缓存目录（冷扫描显著提速），配合异步刷新、状态缓存、增量列表更新、按需本地化与脏标记草稿保存，大幅缓解切页卡顿且不降低视觉质量。
+- 本次为 Windows 预览测试版，提供未签名 Windows x64 安装包与对应纯净源码包；macOS 仅随正式版签名公证发布（当前正式版仍为 Windows/macOS 2.2.3）；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
 <!-- release-notes-zh:end -->
 
 模型中心分别显示文件状态和运行记录。成功完成任务后，会记录模型版本、时间及计算设备。“仅模型管理”表示支持下载与维护，但不能在 Aurora 内生成内容。可选模型的兼容性与运行表现取决于具体设备，请先使用短素材确认。
@@ -77,7 +75,7 @@ Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 
 | 工作流 | 默认引擎 | 可选引擎 | 主要输出 |
 |---|---|---|---|
-| 音乐创作 | ACE-Step 1.5 XL Turbo | MiniMax-Music3（当前仅 Windows CUDA 后端） | 完整歌曲、纯音乐与草稿 |
+| 音乐创作 | ACE Music V1 Flash | ACE-Step 1.5 XL Turbo、MiniMax-Music3（当前仅 Windows CUDA 后端） | 完整歌曲、纯音乐与草稿 |
 | AI 配音与声音克隆 | Qwen3-TTS 1.7B | Qwen3-TTS 0.6B、F5-TTS | 配音与克隆音频 |
 | 歌声克隆 | Seed-VC 44.1k | 按模型中心扩展 | 歌声与音色转换 |
 | 去人声 / AI 分轨 | BS-RoFormer Vocals Revive V3e（二轨） | BS-RoFormer-SW 六轨、Demucs 4 | 独立 WAV 音轨 |
@@ -200,9 +198,9 @@ Aurora Audio Studio 以 [GNU General Public License v3.0](LICENSE) 开源。模�
 
 ## English
 
-Aurora Audio Studio brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local workspace for Windows and macOS. Windows Stable is 2.1.0; Mac Stable is 2.1.0. The Mac package is Developer ID signed and notarized. Screenshots show the Mac 2.1.0 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
+Aurora Audio Studio brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local workspace for Windows and macOS. Windows Stable is 2.2.3 (Windows Beta: 2.3.0-beta.1); Mac Stable is 2.2.3 (macOS ships on formal releases only). The Mac package is Developer ID signed and notarized. Screenshots show the Mac 2.1.0 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
 
-[Windows 2.1.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) provides the Windows installer and full source. [Mac Stable 2.1.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) provides the native Mac download. See the [acceptance scope](docs/validation-2.1.0.md).
+[Stable 2.2.3](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.2.3) provides the Windows installer, notarized Apple Silicon Mac installer, and matching clean source archives. [Windows Preview 2.3.0-beta.1](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.0-beta.1) provides the latest Windows prerelease installer and source archive. See the historical 2.1.0 [acceptance baseline](docs/validation-2.1.0.md).
 
 Choose Stable or Beta in Settings and save. Stable is the default; Beta includes prereleases and subsequent stable versions. Updates download and verify the package for your platform before installer handoff. Switching from Beta to Stable never silently downgrades. Beta releases are intended for users who want early access; back up important settings before upgrading.
 
@@ -213,10 +211,10 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Fixed macOS bundled Git missing git-submodule and helper scripts, which caused git+https:// source updates (BS-RoFormer, YourMT3+) to fail; added an isolated git submodule status self-check to the macOS packaging pipeline and bounded retries for uv pip install.
-- Hardened macOS update checks (source_updates.py and subtitle_edit.py) against GitHub API 403/429 rate limits across compare, HEAD, and release endpoints with git ls-remote fallbacks, optional GITHUB_TOKEN/GH_TOKEN support, and 5-minute metadata caching.
-- Added macOS ACE Music V1 Flash detection for ~/.local/share/acemusic/models with APFS copy-on-write (cp -cR) zero-copy import of existing local weights, plus failed venv cleanup, stale venv pruning, and shared-family batch update deduplication.
-- Ships an unsigned Windows x64 installer, a Developer ID signed and notarized Apple Silicon macOS installer, and matching clean source archives; bare-metal Windows first-install without VC++/WebView2 remains untested.
+- Introduced the new "Mineral Studio" light-first design system (with full Dark and High Contrast themes), redesigning navigation, the 4-stage home production pipeline, surface hierarchy, and subtle motion cues.
+- Unified embedded AI model workbenches with the native shell (fixing ACE Music V1 Flash and Gradio theme injection and 10-bit HDR color fidelity) and upgraded pro-audio workflows: collapsible full-bleed Studio inspector, above-the-fold batch utilities with one-click downstream handoff, and modal-safe keyboard shortcuts.
+- Optimized tab-switching and page-refresh responsiveness without sacrificing visual quality: model health scanning now skips virtual environments and caches, combined with async refreshes, state caching, incremental list updates, on-demand localization, and dirty-tracked draft persistence.
+- Ships as a Windows preview prerelease with an unsigned Windows x64 installer and matching clean source archive; macOS ships on formal notarized releases only (current Stable remains Windows/macOS 2.2.3); bare-metal Windows first-install without VC++/WebView2 remains untested.
 <!-- release-notes-en:end -->
 
 Read the [capability matrix](docs/capabilities.json) and [Mac release requirements](docs/macOS-release.md) for exact scope. Download-only models are not runnable workbenches. Retrying an interrupted task restarts inference from its saved inputs and parameters. Windows and Mac 2.1 add MusicXML export and synthesized reference playback; professional notation editing still requires a notation application. Audio playback and subtitle-copy editing are available in Results.

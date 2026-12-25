@@ -188,7 +188,6 @@ public sealed partial class MainWindow
         { item.Margin = new Thickness(0, 0, 10, 6); buttons.Children.Add(item); }
         form.Children.Add(buttons);
         form.Children.Add(installModel);
-        form.Children.Add(Panel(VStack(Txt(L("在 Aurora 中完成"), 15, true), Txt(L("素材、处理过程与结果路径都留在同一个工作区；关闭应用时，Aurora 会安全结束由它启动的任务。"))), "#EFF7F3"));
         var logPanel = VStack(Txt(L("任务动态"), 18, true), Txt(L("当前会话的状态与处理记录"), 12),
             Panel(VStack(Txt(L("当前状态"), 12), Txt(utilityRunning.Contains(feature) ? "正在处理 · 可在任务中心查看进度或取消" : draft.Sources.Count == 0 ? L("等待添加素材") : text["waitingForModel"], 15, true))),
             Txt(L("输出位置"), 14, true), Txt(workspace.Settings.Current.OutputRoot, 12), Rule());

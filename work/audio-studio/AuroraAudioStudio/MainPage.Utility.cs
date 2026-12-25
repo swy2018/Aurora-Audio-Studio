@@ -143,11 +143,67 @@ public sealed partial class MainPage
         AutomationProperties.SetHelpText(RunUtilityButton, localization.Translate(help));
     }
 
+    private string? lastUtilityOutputPath;
+    private string? lastUtilityProjectId;
+    private string? lastUtilityFeature;
+
+    private void RefreshLastUtilityOutputPanel()
+    {
+        if (UtilityLastOutputPanel is null || UtilityLastOutputName is null || UtilitySendLastToMidiButton is null) return;
+        var hasValid = lastUtilityFeature == feature
+            && !string.IsNullOrWhiteSpace(lastUtilityOutputPath)
+            && (File.Exists(lastUtilityOutputPath) || Directory.Exists(lastUtilityOutputPath));
+        UtilityLastOutputPanel.Visibility = hasValid ? Visibility.Visible : Visibility.Collapsed;
+        if (!hasValid) return;
+        UtilityLastOutputName.Text = Path.GetFileName(lastUtilityOutputPath);
+        UtilitySendLastToMidiButton.Visibility = feature == "separation" && !string.IsNullOrWhiteSpace(lastUtilityProjectId)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void UtilityPreviewLastButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(lastUtilityOutputPath) || (!File.Exists(lastUtilityOutputPath) && !Directory.Exists(lastUtilityOutputPath)))
+        {
+            SetStatus("成品文件已移动或删除，请检查原保存位置。");
+            return;
+        }
+        if (lastUtilityFeature == "separation")
+        {
+            var stems = StemMixerHtml.DiscoverSiblingStems(lastUtilityOutputPath);
+            if (stems.Count >= 2)
+            {
+                var folder = File.Exists(lastUtilityOutputPath) ? Path.GetDirectoryName(lastUtilityOutputPath) ?? lastUtilityOutputPath : lastUtilityOutputPath;
+                await ShowStemMixerWindowAsync(Path.GetFileName(folder), stems);
+                return;
+            }
+        }
+        if (File.Exists(lastUtilityOutputPath)) await PreviewArtifactPathAsync(lastUtilityOutputPath);
+        else backend.OpenFolder(lastUtilityOutputPath);
+    });
+
+    private async void UtilitySendLastToMidiButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(lastUtilityProjectId)) return;
+        await SendToMidiAsync(projects.TranscriptionSources(lastUtilityProjectId));
+    });
+
+    private void UtilityOpenLastFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(lastUtilityOutputPath) || (!File.Exists(lastUtilityOutputPath) && !Directory.Exists(lastUtilityOutputPath)))
+        {
+            SetStatus("成品文件已移动或删除，请检查原保存位置。");
+            return;
+        }
+        var folder = File.Exists(lastUtilityOutputPath) ? Path.GetDirectoryName(lastUtilityOutputPath)! : lastUtilityOutputPath;
+        backend.OpenFolder(folder);
+    }
+
     private void StudioView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var narrow = e.NewSize.Width < 1050;
-        StudioSideColumn.Width = new GridLength(narrow ? 0 : 280);
-        StudioSidePanel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        if (narrow && !studioWasNarrow) studioInspectorCollapsed = true;
+        studioWasNarrow = narrow;
+        ApplyStudioInspectorState();
         StudioActions.Orientation = e.NewSize.Width < 760 ? Orientation.Vertical : Orientation.Horizontal;
         ModelPicker.Width = e.NewSize.Width < 760 ? double.NaN : 280;
     }
@@ -156,6 +212,7 @@ public sealed partial class MainPage
     {
         // Use the remaining viewport after the picker/buttons, not the whole studio height.
         // Japanese picker metrics and stacked controls can consume substantially more space.
+        StudioIllustrationBadge.Visibility = e.NewSize.Height < 240 ? Visibility.Collapsed : Visibility.Visible;
         StudioIllustration.Visibility = e.NewSize.Height < 240 ? Visibility.Collapsed : Visibility.Visible;
         EmptyTitle.Visibility = e.NewSize.Height < 80 ? Visibility.Collapsed : Visibility.Visible;
         EmptyBody.Visibility = e.NewSize.Height < 170 ? Visibility.Collapsed : Visibility.Visible;
@@ -199,19 +256,20 @@ public sealed partial class MainPage
     private void ApplyUtilityLayout(double width)
     {
         if (UtilitySourceColumn is null) return;
-        var narrow = width < 1100;
-        UtilitySourceColumn.Width = new GridLength(narrow ? 1 : 3, GridUnitType.Star);
-        UtilityPreviewColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-        Grid.SetColumn(UtilityPreviewPanel, narrow ? 0 : 1);
-        Grid.SetRow(UtilityPreviewPanel, narrow ? 1 : 0);
-        UtilityPreviewPanel.Margin = narrow ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+        var stackPreview = width < 620;
+        var stackPickers = width < 580;
+        UtilitySourceColumn.Width = new GridLength(stackPreview ? 1 : 3, GridUnitType.Star);
+        UtilityPreviewColumn.Width = stackPreview ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        Grid.SetColumn(UtilityPreviewPanel, stackPreview ? 0 : 1);
+        Grid.SetRow(UtilityPreviewPanel, stackPreview ? 1 : 0);
+        UtilityPreviewPanel.Margin = stackPreview ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         UtilityModelColumn.Width = new GridLength(1, GridUnitType.Star);
-        UtilityTrackColumn.Width = narrow || feature != "separation" ? new GridLength(0) : new GridLength(190);
-        UtilityPresetColumn.Width = narrow ? new GridLength(0) : new GridLength(190);
-        Grid.SetColumn(UtilityTrackModePicker, narrow ? 0 : 1);
-        Grid.SetRow(UtilityTrackModePicker, narrow ? 1 : 0);
-        Grid.SetColumn(UtilityPresetPicker, narrow ? 0 : 2);
-        Grid.SetRow(UtilityPresetPicker, narrow ? 2 : 0);
+        UtilityTrackColumn.Width = stackPickers || feature != "separation" ? new GridLength(0) : new GridLength(175);
+        UtilityPresetColumn.Width = stackPickers ? new GridLength(0) : new GridLength(145);
+        Grid.SetColumn(UtilityTrackModePicker, stackPickers ? 0 : 1);
+        Grid.SetRow(UtilityTrackModePicker, stackPickers ? 1 : 0);
+        Grid.SetColumn(UtilityPresetPicker, stackPickers ? 0 : 2);
+        Grid.SetRow(UtilityPresetPicker, stackPickers ? 2 : 0);
     }
 
     private void MaintenanceView_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -310,10 +368,23 @@ public sealed partial class MainPage
                 AppendUtilityLog(result.Success ? "batchItemCompleted" : "batchItemFailed", Path.GetFileName(entry.Task.InputPath));
             }
             var completed = batch.Count(x => x.Task.Status == AuroraTaskStates.Completed);
+            var latestCompleted = batch.LastOrDefault(x => x.Task.Status == AuroraTaskStates.Completed);
+            if (latestCompleted.Task is not null)
+            {
+                var candidateOutput = latestCompleted.Task.OutputFiles.FirstOrDefault(File.Exists)
+                    ?? (File.Exists(latestCompleted.Task.OutputPath) || Directory.Exists(latestCompleted.Task.OutputPath) ? latestCompleted.Task.OutputPath : null);
+                if (!string.IsNullOrWhiteSpace(candidateOutput))
+                {
+                    lastUtilityOutputPath = candidateOutput;
+                    lastUtilityProjectId = latestCompleted.Project.Id;
+                    lastUtilityFeature = submittedFeature;
+                }
+            }
             if (feature == submittedFeature)
             {
                 UtilityStatusText.Text = localization.Format("batchSummary", completed, batch.Count);
                 ShowUtility(completed == batch.Count, completed == batch.Count ? "批处理已完成，成品已加入成品库。" : "部分任务未完成，请在任务中心查看日志并重试。");
+                RefreshLastUtilityOutputPanel();
             }
         }
         catch (OperationCanceledException)

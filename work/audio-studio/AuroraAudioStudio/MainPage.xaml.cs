@@ -9,9 +9,14 @@ using Windows.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
+using System.Numerics;
+using Windows.System;
+using Windows.UI.ViewManagement;
 
 namespace AuroraAudioStudio;
 
@@ -80,6 +85,7 @@ public sealed partial class MainPage : Page
         });
         taskQueue.Changed += (_, _) => DispatcherQueue.TryEnqueue(RefreshWorkspace);
         taskQueue.ProgressChanged += (_, task) => DispatcherQueue.TryEnqueue(() => RefreshTaskProgress(task));
+        ActualThemeChanged += (_, _) => { SyncWorkbenchSurfaceTheme(); RefreshWorkspace(); };
         Loaded += MainPage_Loaded;
     }
 
@@ -117,12 +123,12 @@ public sealed partial class MainPage : Page
         feature = tag;
         ReleaseEngineButton.Visibility = tag is "music" or "voice" or "singing" ? Visibility.Visible : Visibility.Collapsed;
         StickyRunButton.Visibility = tag is "separation" or "transcription" or "subtitles" ? Visibility.Visible : Visibility.Collapsed;
-        if (tag == "home") { ShowOnly(HomeView); PageTitle.Text = localization.Get("home"); PageSubtitle.Text = localization.Get("homeSubtitle"); RefreshWorkspace(); return; }
-        if (tag == "tasks") { ShowOnly(TasksView); PageTitle.Text = localization.Get("tasks"); PageSubtitle.Text = localization.Get("tasksSubtitle"); RefreshWorkspace(); return; }
-        if (tag == "results") { ShowOnly(ResultsView); PageTitle.Text = localization.Get("results"); PageSubtitle.Text = localization.Get("resultsSubtitle"); RefreshWorkspace(); return; }
+        if (tag == "home") { ShowOnly(HomeView); PageTitle.Text = localization.Get("home"); PageSubtitle.Text = localization.Get("homeSubtitle"); if (!workspaceLoaded) RefreshWorkspace(); return; }
+        if (tag == "tasks") { ShowOnly(TasksView); PageTitle.Text = localization.Get("tasks"); PageSubtitle.Text = localization.Get("tasksSubtitle"); if (!workspaceLoaded) RefreshWorkspace(); return; }
+        if (tag == "results") { ShowOnly(ResultsView); PageTitle.Text = localization.Get("results"); PageSubtitle.Text = localization.Get("resultsSubtitle"); if (!workspaceLoaded) RefreshWorkspace(); return; }
         if (tag == "settings") { ShowOnly(SettingsView); PageTitle.Text = localization.Get("settings"); PageSubtitle.Text = localization.Get("settingsSubtitle"); return; }
         if (tag == "about") { ShowOnly(AboutView); PageTitle.Text = localization.Get("about"); PageSubtitle.Text = localization.Get("aboutSubtitle"); return; }
-        if (tag == "models") { ShowOnly(ModelsView); PageTitle.Text = localization.Get("models"); PageSubtitle.Text = localization.Get("modelsSubtitle"); RefreshModels(); return; }
+        if (tag == "models") { ShowOnly(ModelsView); PageTitle.Text = localization.Get("models"); PageSubtitle.Text = localization.Get("modelsSubtitle"); RefreshModels(force: false); return; }
         if (tag == "maintenance") { ShowOnly(MaintenanceView); PageTitle.Text = localization.Get("maintenance"); PageSubtitle.Text = localization.Get("maintenanceSubtitle"); _ = RunHealthScanAsync(); return; }
         if (tag is "separation" or "transcription" or "subtitles") { ConfigureUtility(tag); ShowOnly(UtilityScrollViewer); return; }
         ConfigureStudio(tag); ShowOnly(StudioView);
@@ -132,24 +138,43 @@ public sealed partial class MainPage : Page
     {
         PageTitle.Text = localization.Get(tag);
         PageSubtitle.Text = localization.Translate("从灵感到成品，一站完成生成、编辑与导出。");
-        ModelPicker.Items.Clear();
         var options = catalog.Definitions.Where(x => x.Feature == tag && x.IsRunnable).ToList();
-        foreach (var model in options) ModelPicker.Items.Add(new ComboBoxItem { Content = catalog.DisplayName(model), Tag = model.Id });
-        if (ModelPicker.Items.Count > 0) ModelPicker.SelectedIndex = 0;
-        CurrentModelName.Text = options.FirstOrDefault() is { } firstModel ? catalog.DisplayName(firstModel) : "—";
-        CurrentModelState.Text = options.FirstOrDefault() is { } value ? catalog.GetStates().First(x => x.Id == value.Id).Status : localization.Translate("等待安装");
-        UpdateSelectedModelState();
+        var pickerChanged = ModelPicker.Items.Count != options.Count
+            || options.Where((m, i) => (ModelPicker.Items[i] as ComboBoxItem)?.Tag as string != m.Id).Any();
+        refreshingPickerText = true;
+        try
+        {
+            if (pickerChanged)
+            {
+                ModelPicker.Items.Clear();
+                foreach (var model in options) ModelPicker.Items.Add(new ComboBoxItem { Content = catalog.DisplayName(model), Tag = model.Id });
+                if (ModelPicker.Items.Count > 0) ModelPicker.SelectedIndex = 0;
+            }
+            if (connectedWorkbench is { } connectedCheck && connectedCheck.Feature == tag && backend.WorkbenchProcessId(tag) == connectedCheck.Pid)
+                SelectTag(ModelPicker, connectedCheck.Model);
+        }
+        finally { refreshingPickerText = false; }
+        if (options.Count == 0)
+        {
+            CurrentModelName.Text = "—";
+            CurrentModelState.Text = localization.Translate("等待安装");
+        }
+        else UpdateSelectedModelState();
         Workbench.Visibility = Visibility.Collapsed; StudioEmpty.Visibility = Visibility.Visible;
         EmptyTitle.Text = localization.Translate("开启你的下一次创作");
         EmptyBody.Text = localization.Translate("选择创作引擎，即刻在 Aurora 中开始。所有处理均在本机完成。");
         WorkbenchInfo.IsOpen = false;
         if (connectedWorkbench is { } connected && connected.Feature == tag && backend.WorkbenchProcessId(tag) == connected.Pid)
         {
-            SelectTag(ModelPicker, connected.Model);
             Workbench.Visibility = Visibility.Visible;
             StudioEmpty.Visibility = Visibility.Collapsed;
             _ = LocalizeWorkbenchAsync();
             SetStatus("已连接 " + CurrentModelName.Text);
+        }
+        else
+        {
+            studioInspectorCollapsed = StudioView.ActualWidth is > 0 and < 1050;
+            ApplyStudioInspectorState();
         }
     }
 
@@ -196,6 +221,7 @@ public sealed partial class MainPage : Page
         RestoreUtilityDraft(tag);
         ApplyUtilityLayout(UtilityMainPanel.ActualWidth);
         UpdateUtilityRunState();
+        RefreshLastUtilityOutputPanel();
         }
         finally { restoringUtilityDraft = false; }
     }
@@ -256,6 +282,8 @@ public sealed partial class MainPage : Page
         return value;
     }
 
+    private readonly HashSet<UIElement> localizedViews = [];
+
     private void LocalizeAfterLayout(UIElement target)
     {
         if (target is not FrameworkElement element) return;
@@ -279,14 +307,109 @@ public sealed partial class MainPage : Page
         if (PreviewEmpty is not null) PreviewEmpty.Visibility = Visibility.Visible;
     }
 
+    private readonly UISettings uiSettings = new();
+    private bool studioInspectorCollapsed;
+    private bool studioWasNarrow;
+
+    private void Shortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (dialogGate.CurrentCount == 0
+            || (XamlRoot is not null && VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is ContentDialog)))
+            return;
+        var tag = sender.Key switch
+        {
+            VirtualKey.Number0 => "home",
+            VirtualKey.Number1 => "music",
+            VirtualKey.Number2 => "voice",
+            VirtualKey.Number3 => "singing",
+            VirtualKey.Number4 => "separation",
+            VirtualKey.Number5 => "transcription",
+            VirtualKey.Number6 => "subtitles",
+            VirtualKey.M => "models",
+            VirtualKey.R => "results",
+            VirtualKey.T => "tasks",
+            _ => null
+        };
+        if (tag is null) return;
+        SelectNavigation(tag);
+        args.Handled = true;
+    }
+
+    private void HomeView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (HomeHeroTopGrid is null || HomeColumnsGrid is null) return;
+        var stackHero = e.NewSize.Width < 860;
+        HomeHeroActionsColumn.Width = stackHero ? new GridLength(0) : GridLength.Auto;
+        Grid.SetColumnSpan(HomeHeroTextStack, stackHero ? 2 : 1);
+        Grid.SetColumn(HomeHeroActionsStack, stackHero ? 0 : 1);
+        Grid.SetRow(HomeHeroActionsStack, stackHero ? 1 : 0);
+        Grid.SetColumnSpan(HomeHeroActionsStack, stackHero ? 2 : 1);
+
+        var stackCols = e.NewSize.Width < 900;
+        HomeLeftColumn.Width = stackCols ? new GridLength(1, GridUnitType.Star) : new GridLength(7, GridUnitType.Star);
+        HomeRightColumn.Width = stackCols ? new GridLength(0) : new GridLength(5, GridUnitType.Star);
+        Grid.SetColumnSpan(HomeLedgerCard, stackCols ? 2 : 1);
+        Grid.SetColumn(HomeRightStack, stackCols ? 0 : 1);
+        Grid.SetRow(HomeRightStack, stackCols ? 1 : 0);
+        Grid.SetColumnSpan(HomeRightStack, stackCols ? 2 : 1);
+    }
+
+    private void ToggleStudioInspectorButton_Click(object sender, RoutedEventArgs e)
+    {
+        studioInspectorCollapsed = !studioInspectorCollapsed;
+        ApplyStudioInspectorState();
+    }
+
+    private void ApplyStudioInspectorState()
+    {
+        if (StudioSideColumn is null || StudioSidePanel is null) return;
+        var tooNarrowForSplit = StudioView.ActualWidth is > 0 and < 760;
+        var hide = studioInspectorCollapsed || tooNarrowForSplit;
+        StudioSideColumn.Width = new GridLength(hide ? 0 : 280);
+        StudioSidePanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        if (ToggleStudioInspectorButton is not null)
+            ToggleStudioInspectorButton.Visibility = tooNarrowForSplit ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void AnimateViewEntrance(UIElement target)
+    {
+        if (!uiSettings.AnimationsEnabled) return;
+        try
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(target, true);
+            var visual = ElementCompositionPreview.GetElementVisual(target);
+            var compositor = visual.Compositor;
+            var easeOut = compositor.CreateCubicBezierEasingFunction(new Vector2(0.23f, 1.0f), new Vector2(0.32f, 1.0f));
+            var duration = TimeSpan.FromMilliseconds(140);
+
+            var opacity = compositor.CreateScalarKeyFrameAnimation();
+            opacity.InsertKeyFrame(0f, 0f);
+            opacity.InsertKeyFrame(1f, 1f, easeOut);
+            opacity.Duration = duration;
+
+            var translation = compositor.CreateVector3KeyFrameAnimation();
+            translation.InsertKeyFrame(0f, new Vector3(0f, 6f, 0f));
+            translation.InsertKeyFrame(1f, Vector3.Zero, easeOut);
+            translation.Duration = duration;
+
+            visual.StartAnimation(nameof(visual.Opacity), opacity);
+            visual.StartAnimation("Translation", translation);
+        }
+        catch { }
+    }
+
     private void ShowOnly(UIElement target)
     {
         if (target != UtilityScrollViewer) ClearMediaPreview();
         foreach (var value in new UIElement[] { HomeView, StudioView, UtilityScrollViewer, ModelsView, TasksView, ResultsView, MaintenanceView, SettingsView, AboutView })
             value.Visibility = value == target ? Visibility.Visible : Visibility.Collapsed;
-        LocalizeTree(target);
-        DispatcherQueue.TryEnqueue(() => LocalizeTree(target));
-        LocalizeAfterLayout(target);
+        AnimateViewEntrance(target);
+        if (localizedViews.Add(target))
+        {
+            LocalizeTree(target);
+            DispatcherQueue.TryEnqueue(() => LocalizeTree(target));
+            LocalizeAfterLayout(target);
+        }
     }
     public Task ShutdownAsync()
     {
@@ -295,6 +418,8 @@ public sealed partial class MainPage : Page
         activityWatcher?.Dispose();
         resultWatcher?.Dispose();
         inputInspection?.Cancel();
+        healthScanCancellation?.Cancel();
+        healthScanCancellation?.Dispose();
         try { Workbench.Close(); } catch { }
         return CancelUtilitiesAndStopEnginesAsync();
     }
@@ -308,6 +433,7 @@ public sealed partial class MainPage : Page
             var result = await (retry ? taskQueue.RetryAsync(job, Execute) : taskQueue.RunAsync(job, Execute));
             await projects.CompleteTaskAsync(job.ProjectId, job);
             if (result.Success) catalog.RecordSuccessfulRun(job.ModelId, job.Device);
+            DispatcherQueue.TryEnqueue(RefreshWorkspace);
             return result;
         }
         var operation = Run();

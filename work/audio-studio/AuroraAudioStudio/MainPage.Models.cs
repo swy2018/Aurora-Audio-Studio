@@ -17,9 +17,59 @@ namespace AuroraAudioStudio;
 
 public sealed partial class MainPage
 {
-    private void RefreshModels()
+    private IReadOnlyList<ModelState>? cachedModelStates;
+    private string? cachedModelLanguage;
+    private string? cachedModelRoot;
+    private string? lastModelsSignature;
+    private bool refreshingModels;
+    private bool modelsRefreshPending;
+
+    private async void RefreshModels(bool force = true)
     {
-        var states = catalog.GetStates().Select(state =>
+        var currentLanguage = settings.EffectiveLanguage();
+        var currentRoot = settings.Current.LocalAiRoot;
+        if (!force && cachedModelStates is not null && cachedModelLanguage == currentLanguage && cachedModelRoot == currentRoot)
+        {
+            RenderModelStates(cachedModelStates);
+            return;
+        }
+        if (force)
+        {
+            cachedModelStates = null;
+            cachedModelLanguage = null;
+            cachedModelRoot = null;
+        }
+        modelsRefreshPending = true;
+        if (refreshingModels) return;
+        refreshingModels = true;
+        try
+        {
+            do
+            {
+                modelsRefreshPending = false;
+                var languageAtStart = settings.EffectiveLanguage();
+                var rootAtStart = settings.Current.LocalAiRoot;
+                var rawStates = await Task.Run(() => catalog.GetStates());
+                if (modelsRefreshPending || languageAtStart != settings.EffectiveLanguage() || rootAtStart != settings.Current.LocalAiRoot)
+                {
+                    modelsRefreshPending = true;
+                    continue;
+                }
+                cachedModelStates = rawStates;
+                cachedModelLanguage = languageAtStart;
+                cachedModelRoot = rootAtStart;
+                RenderModelStates(rawStates);
+                if (feature is "music" or "voice" or "singing") UpdateSelectedModelState();
+            } while (modelsRefreshPending);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { SetStatus(ex.Message); }
+        finally { refreshingModels = false; }
+    }
+
+    private void RenderModelStates(IReadOnlyList<ModelState> rawStates)
+    {
+        var states = rawStates.Select(state =>
         {
             if (!modelUpdateChecks.TryGetValue(state.Id, out var check)) return state;
             if (check.Path == "available")
@@ -41,6 +91,12 @@ public sealed partial class MainPage
             _ when ModelFeatureOrder.Contains(filter) => states.Where(x => x.Feature == filter).ToList(),
             _ => states
         };
+        ModelSummaryText.Text = catalog.FormatSummary(states);
+        OutputPathText.Text = settings.Current.OutputRoot;
+        var signature = filter + "|" + settings.EffectiveLanguage() + "|" + settings.Current.LocalAiRoot + "|"
+            + string.Join(";", filteredStates.Select(x => $"{x.Id}:{x.Installed}:{x.Version}:{x.LocalPath}:{x.Status}:{x.Health}:{x.PrimaryAction}:{x.CanRollback}"));
+        if (signature == lastModelsSignature && ModelsList.ItemsSource is not null) return;
+        lastModelsSignature = signature;
         var groups = new List<ModelGroup>();
         foreach (var featureId in ModelFeatureOrder)
         {
@@ -49,15 +105,18 @@ public sealed partial class MainPage
         }
         ModelGroupsSource.Source = groups;
         ModelsList.ItemsSource = ModelGroupsSource.View;
-        ModelSummaryText.Text = catalog.FormatSummary(states);
-        OutputPathText.Text = settings.Current.OutputRoot;
     }
 
     private void ModelFilterPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (IsLoaded && !refreshingPickerText && ModelsList is not null) RefreshModels();
+        if (IsLoaded && !refreshingPickerText && ModelsList is not null) RefreshModels(force: false);
     }
 
+    private bool workspaceLoaded;
+    private string? lastRecentSignature;
+    private string? lastHomeTasksSignature;
+    private string? lastTasksSignature;
+    private string? lastResultsSignature;
     private bool refreshingWorkspace;
     private bool workspaceRefreshPending;
     private async void RefreshWorkspace()
@@ -73,7 +132,14 @@ public sealed partial class MainPage
         RefreshStorageWarning();
         var snapshot = await Task.Run(() => (Recent: projects.Recent(), Artifacts: projects.Artifacts()));
         var recent = snapshot.Recent;
-        RecentProjectsList.ItemsSource = recent;
+        var recentTop = recent.Take(4).ToList();
+        var lang = settings.EffectiveLanguage();
+        var recentSig = lang + "|" + string.Join(";", recentTop.Select(x => $"{x.Id}:{x.UpdatedAt.Ticks}:{x.Name}"));
+        if (recentSig != lastRecentSignature || RecentProjectsList.ItemsSource is null)
+        {
+            lastRecentSignature = recentSig;
+            RecentProjectsList.ItemsSource = recentTop;
+        }
         ProjectsEmpty.Visibility = recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var task in taskQueue.Items)
         {
@@ -91,15 +157,55 @@ public sealed partial class MainPage
             task.DisplayProgress = task.IsIndeterminate ? "" : task.Progress <= 0 ? localization.Translate("等待") : $"{Math.Round(task.Progress * 100):0}%";
             task.DisplayStage = localization.Translate(task.Stage);
             task.DisplayMessage = localization.Translate(task.Message);
+            task.NotifyDisplayChanged();
         }
         var active = taskQueue.Items.Where(x => x.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Preparing or AuroraTaskStates.Running).ToList();
-        HomeTasksList.ItemsSource = active.Take(4).ToList();
-        TasksList.ItemsSource = taskQueue.Items.ToList();
+        var homeActive = active.Take(4).ToList();
+        var homeTasksSig = lang + "|" + string.Join(";", homeActive.Select(x => $"{x.Id}:{x.Status}:{x.DisplayStage}:{x.DisplayProgress}:{x.DisplayMessage}:{x.IsIndeterminate}:{x.ProgressPercent:F1}"));
+        if (homeTasksSig != lastHomeTasksSignature || HomeTasksList.ItemsSource is null)
+        {
+            lastHomeTasksSignature = homeTasksSig;
+            HomeTasksList.ItemsSource = homeActive;
+        }
+        var tasksSig = lang + "|" + string.Join(";", taskQueue.Items.Select(x => $"{x.Id}:{x.Status}:{x.DisplayStage}:{x.DisplayProgress}:{x.DisplayMessage}:{x.DurationDisplay}:{x.IsIndeterminate}:{x.ProgressPercent:F1}:{x.CanRetry}:{x.CanCancel}"));
+        if (tasksSig != lastTasksSignature || TasksList.ItemsSource is null)
+        {
+            lastTasksSignature = tasksSig;
+            TasksList.ItemsSource = taskQueue.Items.ToList();
+        }
         TasksEmpty.Visibility = taskQueue.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         QueueSummaryText.Text = active.Count == 0 ? localization.Translate("当前没有排队任务") : localization.Format("activeTaskCount", active.Count);
+        var runningTask = active.FirstOrDefault(x => x.Status == AuroraTaskStates.Running);
+        if (HomePipelineProgress is not null && HomePipelineMetric is not null)
+        {
+            var accentBrush = HomeStageDot1.BorderBrush;
+            if (runningTask is not null)
+            {
+                HomePipelineProgress.Value = runningTask.IsIndeterminate ? 66 : Math.Clamp(runningTask.ProgressPercent, 40, 92);
+                HomePipelineMetric.Text = $"{runningTask.DisplayStage} · {runningTask.DisplayProgress}";
+                HomeStageDot3.BorderBrush = accentBrush;
+            }
+            else if (active.Count > 0)
+            {
+                HomePipelineProgress.Value = 40;
+                HomePipelineMetric.Text = QueueSummaryText.Text;
+                HomeStageDot3.BorderBrush = accentBrush;
+            }
+            else
+            {
+                HomePipelineProgress.Value = 33;
+                HomePipelineMetric.Text = recent.Count > 0 ? $"{recent.Count} · {localization.Get("ready")}" : localization.Get("ready");
+                HomeStageDot3.BorderBrush = HomeStageDot4.BorderBrush;
+            }
+        }
         var artifacts = snapshot.Artifacts;
         foreach (var artifact in artifacts) artifact.Summary = FormatArtifactInfo(artifact.Info);
-        ResultsList.ItemsSource = artifacts;
+        var resultsSig = lang + "|" + string.Join(";", artifacts.Select(x => $"{x.Path}:{x.CreatedAt.Ticks}:{x.Summary}"));
+        if (resultsSig != lastResultsSignature || ResultsList.ItemsSource is null)
+        {
+            lastResultsSignature = resultsSig;
+            ResultsList.ItemsSource = artifacts;
+        }
         ResultsEmpty.Visibility = artifacts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         PauseQueueButton.Content = localization.Translate(taskQueue.IsPaused ? "继续队列" : "暂停队列");
         var current = active.FirstOrDefault(x => x.Status == AuroraTaskStates.Running && x.Feature == feature && x.WorkbenchInstance.Length == 0);
@@ -109,6 +215,7 @@ public sealed partial class MainPage
             UtilityProgress.Visibility = Visibility.Visible;
             UtilityProgress.Value = current.ProgressPercent;
         }
+        workspaceLoaded = true;
         } while (workspaceRefreshPending);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

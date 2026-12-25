@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock subtitle = new();
     private readonly TextBlock status = new();
     private string current = "home";
+    private string? lastRenderedSection;
     private readonly AppSettings settingsDraft;
     private readonly Grid body = new();
     private Border? workbenchHost;
@@ -41,15 +42,18 @@ public sealed partial class MainWindow : Window
     private AuroraAudioStudio.Services.WorkbenchActivityService? activityService;
     private string? receiptStorageWarning;
     private readonly StackPanel storageBanner = new() { Spacing = 8, IsVisible = false };
-    private static readonly SolidColorBrush Muted = new(Color.Parse("#5C6D67"));
-    private static readonly SolidColorBrush Accent = new(Color.Parse("#267D63"));
+    private static readonly SolidColorBrush Muted = new(Color.Parse("#50635A"));
+    private static readonly SolidColorBrush Accent = new(Color.Parse("#145B47"));
+    private static readonly SolidColorBrush AccentSoft = new(Color.Parse("#E2F1EA"));
     private static readonly SolidColorBrush OnAccent = new(Colors.White);
-    private static readonly SolidColorBrush Line = new(Color.Parse("#D9E6DF"));
+    private static readonly SolidColorBrush Line = new(Color.Parse("#D5E1DA"));
     private static readonly SolidColorBrush Surface = new(Color.Parse("#FFFFFF"));
-    private static readonly SolidColorBrush Pane = new(Color.Parse("#F0F6F3"));
+    private static readonly SolidColorBrush Rail = new(Color.Parse("#EDF3EF"));
+    private static readonly SolidColorBrush Pane = new(Color.Parse("#F2F6F3"));
     private static readonly SolidColorBrush Canvas = new(Color.Parse("#F7FAF8"));
-    private static readonly SolidColorBrush Ink = new(Color.Parse("#15231F"));
+    private static readonly SolidColorBrush Ink = new(Color.Parse("#131E1A"));
     private readonly List<Action> languageUpdates = [];
+    private readonly Dictionary<string, Button> navButtons = [];
 
     public MainWindow()
     {
@@ -73,14 +77,14 @@ public sealed partial class MainWindow : Window
         brand.Children.Add(brandText);
         DockPanel.SetDock(brand, Dock.Top); sidebar.Children.Add(brand);
         sidebar.Children.Add(new ScrollViewer { Content = navigation, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
-        root.Children.Add(new Border { Background = Pane, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = sidebar });
+        root.Children.Add(new Border { Background = Rail, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = sidebar });
         var main = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         Grid.SetColumn(main, 1); root.Children.Add(main);
-        title.FontSize = 28; title.FontWeight = FontWeight.SemiBold;
-        subtitle.Foreground = Muted; subtitle.Margin = new Thickness(0, 6, 0, 0);
+        title.FontSize = 24; title.FontWeight = FontWeight.SemiBold;
+        subtitle.Foreground = Muted; subtitle.FontSize = 13; subtitle.Margin = new Thickness(0, 4, 0, 0);
         var heading = new StackPanel { Spacing = 0, Children = { title, subtitle } };
         heading.Children.Add(storageBanner);
-        var header = new Border { Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(28, 24), Child = heading };
+        var header = new Border { Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(28, 16), Child = heading };
         main.Children.Add(header);
         Grid.SetRow(body, 1); main.Children.Add(body); body.Children.Add(page);
         var footer = new Border { Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 11), Child = status };
@@ -115,8 +119,25 @@ public sealed partial class MainWindow : Window
         };
         KeyDown += (_, e) =>
         {
-            if (e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta) && e.Key == Avalonia.Input.Key.S && MacWorkspace.Features.Contains(current) && !IsModelStudio(current))
-            { e.Handled = true; _ = SafeAsync(async () => { await workspace.SaveProjectAsync(workspace.Drafts[current]); status.Text = text["saved"]; }); }
+            if (!e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta)) return;
+            if (e.Key == Avalonia.Input.Key.S && MacWorkspace.Features.Contains(current) && !IsModelStudio(current))
+            { e.Handled = true; _ = SafeAsync(async () => { await workspace.SaveProjectAsync(workspace.Drafts[current]); status.Text = text["saved"]; }); return; }
+            if (e.KeyModifiers != Avalonia.Input.KeyModifiers.Meta) return;
+            var target = e.Key switch
+            {
+                Avalonia.Input.Key.D0 => "home",
+                Avalonia.Input.Key.D1 => "music",
+                Avalonia.Input.Key.D2 => "voice",
+                Avalonia.Input.Key.D3 => "singing",
+                Avalonia.Input.Key.D4 => "separation",
+                Avalonia.Input.Key.D5 => "transcription",
+                Avalonia.Input.Key.D6 => "subtitles",
+                Avalonia.Input.Key.D7 => "models",
+                Avalonia.Input.Key.D8 => "results",
+                Avalonia.Input.Key.D9 => "tasks",
+                _ => null
+            };
+            if (target is not null && target != current) { e.Handled = true; Navigate(target); }
         };
         InitializeReceiptWatcher();
         Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); activityWatcher?.Dispose(); utilityInspectCancellation?.Cancel(); utilityInspectCancellation?.Dispose(); modelOperation?.Cancel(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
@@ -135,14 +156,25 @@ public sealed partial class MainWindow : Window
     private void UpdatePalette()
     {
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        Canvas.Color = Color.Parse(dark ? "#111A18" : "#F7FAF8");
-        Pane.Color = Color.Parse(dark ? "#16221F" : "#F0F6F3");
-        Surface.Color = Color.Parse(dark ? "#1B2824" : "#FFFFFF");
-        Accent.Color = Color.Parse(dark ? "#57C7A4" : "#267D63");
-        OnAccent.Color = Color.Parse(dark ? "#13241F" : "#FFFFFF");
-        Ink.Color = Color.Parse(dark ? "#EFF8F4" : "#15231F");
-        Muted.Color = Color.Parse(dark ? "#B0C1BA" : "#5C6D67");
-        Line.Color = Color.Parse(dark ? "#32443E" : "#D9E6DF");
+        Canvas.Color = Color.Parse(dark ? "#0F1614" : "#F7FAF8");
+        Rail.Color = Color.Parse(dark ? "#131C19" : "#EDF3EF");
+        Pane.Color = Color.Parse(dark ? "#16201D" : "#F2F6F3");
+        Surface.Color = Color.Parse(dark ? "#1B2723" : "#FFFFFF");
+        Accent.Color = Color.Parse(dark ? "#4CC9A1" : "#145B47");
+        AccentSoft.Color = Color.Parse(dark ? "#1B372E" : "#E2F1EA");
+        OnAccent.Color = Color.Parse(dark ? "#0D201A" : "#FFFFFF");
+        Ink.Color = Color.Parse(dark ? "#EDF6F2" : "#131E1A");
+        Muted.Color = Color.Parse(dark ? "#93A9A0" : "#50635A");
+        Line.Color = Color.Parse(dark ? "#2A3B35" : "#D5E1DA");
+        foreach (var studio in modelStudios.Values)
+            if (studio.View is not null && studio.Connection is not null && studio.ConnectedModel is not null)
+                _ = SyncModelWorkbenchThemeQuietAsync(studio.View);
+    }
+
+    private async Task SyncModelWorkbenchThemeQuietAsync(NativeWebView view)
+    {
+        try { await LocalizeModelWorkbenchAsync(view); }
+        catch { }
     }
 
     private void ApplyLanguage()
@@ -155,12 +187,14 @@ public sealed partial class MainWindow : Window
             "zh-TW" => new FontFamily("PingFang TC"), "zh-CN" => new FontFamily("PingFang SC"), _ => FontFamily.Default
         };
         navigation.Children.Clear();
+        navButtons.Clear();
         foreach (var key in new[] { "home", "tasks", "results", "music", "voice", "singing", "separation", "transcription", "subtitles", "models", "maintenance", "settings", "about" })
         {
             if (key is "music" or "separation" or "models" or "settings") navigation.Children.Add(new Border { Height = 1, Background = Line, Margin = new Thickness(10, 9) });
             var button = ActionButton(text[key], () => { Navigate(key); return Task.CompletedTask; }, "nav-" + key);
             button.Classes.Add("nav");
             if (key == current) button.Classes.Add("selected");
+            navButtons[key] = button;
             navigation.Children.Add(button);
         }
         RenderPage();
@@ -170,8 +204,10 @@ public sealed partial class MainWindow : Window
     private void Navigate(string key)
     {
         if (current != key && modelStudios.TryGetValue(current, out var studio)) studio.Startup?.Cancel();
+        if (navButtons.TryGetValue(current, out var previous)) previous.Classes.Remove("selected");
         current = key;
-        ApplyLanguage();
+        if (navButtons.TryGetValue(current, out var next)) next.Classes.Add("selected");
+        RenderPage();
     }
 
     private void RenderPage()
@@ -187,13 +223,26 @@ public sealed partial class MainWindow : Window
         foreach (var pair in modelStudios) pair.Value.Root.IsVisible = current == pair.Key;
         if (workbenchHost is not null) workbenchHost.IsVisible = current == "workbench";
         page.IsVisible = current != "workbench" && !IsModelStudio(current);
+        var sectionChanged = lastRenderedSection != current;
+        lastRenderedSection = current;
         if (current == "workbench") { ShowWorkbench(); return; }
         if (IsModelStudio(current)) { ShowModelStudio(current); return; }
+        page.Transitions = null;
+        if (sectionChanged) page.Opacity = 0;
+        else page.Opacity = 1;
         page.Content = MacWorkspace.Features.Contains(current) ? UtilityPage(current) : current switch
         {
             "home" => HomePage(), "settings" => SettingsPage(), "models" => ModelsPage(),
             "tasks" => TasksPage(), "results" => ResultsPage(), "maintenance" => MaintenancePage(), _ => AboutPage()
         };
+        if (sectionChanged)
+        {
+            page.Transitions = new Avalonia.Animation.Transitions
+            {
+                new Avalonia.Animation.DoubleTransition { Property = Visual.OpacityProperty, Duration = TimeSpan.FromMilliseconds(180) }
+            };
+            Dispatcher.UIThread.Post(() => page.Opacity = 1, DispatcherPriority.Render);
+        }
     }
 
     private void InitializeReceiptWatcher()
@@ -255,86 +304,119 @@ public sealed partial class MainWindow : Window
     private Control HomePage()
     {
         var content = VStack();
-        var welcomeTitle = Txt(text["welcome"], 30, true); welcomeTitle.Foreground = OnAccent;
-        var welcomeBody = Txt(L("六个功能互相独立，不需要先新建项目。选择功能后，再按提示添加素材、模型和输出位置。"), 15); welcomeBody.Foreground = OnAccent;
-        content.Children.Add(new Border { Background = Accent, CornerRadius = new CornerRadius(14), Padding = new Thickness(26), Child = VStack(welcomeTitle, welcomeBody) });
-        var features = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 12, RowSpacing = 12 };
+        content.Spacing = 20;
+        var active = workspace.Queue.Items.Where(t => t.Status is "waiting" or "preparing" or "running").ToArray();
+        var recent = workspace.Projects.Recent(8);
+
+        // Mineral Studio (方案 A · 青岚制图): Live Local Pipeline Strip (no giant solid-green banner)
+        var welcomeTitle = Txt(text["welcome"], 20, true);
+        var welcomeBody = Txt(L("六个功能互相独立，不需要先新建项目。选择功能后，再按提示添加素材、模型和输出位置。"), 13);
+        var quickMusic = ActionButton(L("创作音乐"), () => { Navigate("music"); return Task.CompletedTask; }); quickMusic.Classes.Add("primary");
+        var quickActions = Row(quickMusic,
+            ActionButton(L("制作配音"), () => { Navigate("voice"); return Task.CompletedTask; }),
+            ActionButton(L("生成字幕"), () => { Navigate("subtitles"); return Task.CompletedTask; }));
+        var topRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 18, RowSpacing = 12 };
+        var topText = VStack(welcomeTitle, welcomeBody); topText.Spacing = 4; topRow.Children.Add(topText);
+        quickActions.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(quickActions, 1); topRow.Children.Add(quickActions);
+        topRow.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 760;
+            topRow.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : GridLength.Auto;
+            Grid.SetColumnSpan(topText, narrow ? 2 : 1); Grid.SetColumn(quickActions, narrow ? 0 : 1); Grid.SetRow(quickActions, narrow ? 1 : 0); Grid.SetColumnSpan(quickActions, narrow ? 2 : 1);
+        };
+
+        var runningTask = active.FirstOrDefault(t => t.Status == "running");
+        var stageValue = runningTask is not null ? Math.Clamp(runningTask.Progress * 100, 35, 95) : active.Length > 0 ? 38 : recent.Count > 0 ? 100 : 25;
+        var stageLabel = runningTask is not null ? L(runningTask.Stage) : active.Length > 0 ? workspace.Localization.Format("activeTaskCount", active.Length) : L("在 Aurora 中完成");
+        var pipelineHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        pipelineHeader.Children.Add(Txt(stageLabel, 13, true));
+        var metricText = Txt(runningTask is not null ? runningTask.ProgressDisplay : $"Apple Silicon · {L("ready")}", 12);
+        Grid.SetColumn(metricText, 1); pipelineHeader.Children.Add(metricText);
+        var progressTrack = new ProgressBar { Minimum = 0, Maximum = 100, Value = stageValue, Height = 3, Foreground = Accent, Background = Line };
+        var stages = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 12 };
+        string[] stageTitles = ["源文件与批处理", "创作引擎", "运行状态", "成品库"];
+        for (var s = 0; s < 4; s++)
+        {
+            var reached = stageValue >= (s * 30 + 10);
+            var dot = new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left,
+                Background = reached ? Accent : Surface, BorderBrush = reached ? Accent : Line, BorderThickness = new Thickness(1.5),
+                Child = new TextBlock { Text = reached ? "✓" : (s + 1).ToString(), FontSize = 10, Foreground = reached ? OnAccent : Muted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            var node = VStack(dot, Txt(L(stageTitles[s]), 12, reached)); node.Spacing = 5;
+            Grid.SetColumn(node, s); stages.Children.Add(node);
+        }
+        var pipelinePanel = Panel(VStack(topRow, Rule(), pipelineHeader, progressTrack, stages));
+        pipelinePanel.CornerRadius = new CornerRadius(10); pipelinePanel.Padding = new Thickness(22, 18);
+        content.Children.Add(pipelinePanel);
+
+        // Asymmetric 2-Column Mineral Studio Grid (Left: Structured 6-Workflow Ledger, Right: Recent Works + Queue)
+        var ledgerStack = new StackPanel { Spacing = 0 };
+        var ledgerHead = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        ledgerHead.Children.Add(Txt(L("第一次使用？直接选择功能"), 14, true));
+        var countTag = Txt("6", 12); Grid.SetColumn(countTag, 1); ledgerHead.Children.Add(countTag);
+        ledgerStack.Children.Add(new Border { Padding = new Thickness(20, 13), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = ledgerHead });
+
         string[] titles = ["创作音乐", "制作配音", "克隆歌声", "拆分混音", "音频转 MIDI", "生成字幕"];
         string[] hints = ["文字到完整歌曲", "设计与克隆音色", "转换与克隆演唱音色", "人声与乐器分轨", "识别演奏与旋律", "视频语音到时间轴"];
         for (var i = 0; i < MacWorkspace.Features.Length; i++)
         {
             var key = MacWorkspace.Features[i];
-            var label = VStack(Txt(L(titles[i]), 14, true), Txt(L(hints[i]), 12)); label.Spacing = 2;
+            var iconBadge = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(8), Background = AccentSoft, Child = FeatureIcon(key) };
+            var label = VStack(Txt(L(titles[i]), 14, true), Txt(L(hints[i]), 12)); label.Spacing = 2; label.VerticalAlignment = VerticalAlignment.Center;
+            var arrow = Txt("→", 13); arrow.Foreground = i is 0 or 3 ? Accent : Muted; arrow.VerticalAlignment = VerticalAlignment.Center;
+            var buttonContent = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 14 };
+            buttonContent.Children.Add(iconBadge); Grid.SetColumn(label, 1); buttonContent.Children.Add(label); Grid.SetColumn(arrow, 2); buttonContent.Children.Add(arrow);
             var button = ActionButton("", () => { Navigate(key); return Task.CompletedTask; }, "feature-" + key);
             AutomationProperties.SetName(button, text[key]);
-            var buttonContent = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12 };
-            buttonContent.Children.Add(FeatureIcon(key)); Grid.SetColumn(label, 1); buttonContent.Children.Add(label);
-            button.Content = buttonContent; button.HorizontalAlignment = HorizontalAlignment.Stretch; button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Padding = new Thickness(18, 14); button.Background = Surface;
-            Grid.SetRow(button, i / 3); Grid.SetColumn(button, i % 3); features.Children.Add(button);
+            button.Classes.Add("ledger");
+            button.Content = buttonContent;
+            ledgerStack.Children.Add(button);
+            if (i < MacWorkspace.Features.Length - 1)
+                ledgerStack.Children.Add(new Border { Height = 1, Background = Line });
         }
-        features.SizeChanged += (_, e) =>
-        {
-            var columns = e.NewSize.Width >= 780 ? 3 : e.NewSize.Width >= 520 ? 2 : 1;
-            if (features.ColumnDefinitions.Count == columns) return;
-            features.ColumnDefinitions = new ColumnDefinitions(string.Join(",", Enumerable.Repeat("*", columns)));
-            features.RowDefinitions = new RowDefinitions(string.Join(",", Enumerable.Repeat("Auto", 6 / columns)));
-            for (var i = 0; i < features.Children.Count; i++) { Grid.SetRow(features.Children[i], i / columns); Grid.SetColumn(features.Children[i], i % columns); }
-        };
-        content.Children.Add(features);
-        var guide = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 18, RowSpacing = 12 };
-        var guideText = VStack(Txt(L("第一次使用？直接选择功能"), 17, true), Txt(L("不需要新建项目。进入任一功能后，Aurora 会根据当前任务提示所需的素材、模型和输出位置。")));
-        guideText.Spacing = 4; guideText.VerticalAlignment = VerticalAlignment.Center; guide.Children.Add(guideText);
-        var subtitles = ActionButton(L("生成字幕"), () => { Navigate("subtitles"); return Task.CompletedTask; }); subtitles.Classes.Add("primary");
-        var guideActions = Row(ActionButton(L("创作音乐"), () => { Navigate("music"); return Task.CompletedTask; }), ActionButton(L("制作配音"), () => { Navigate("voice"); return Task.CompletedTask; }), subtitles);
-        guideActions.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(guideActions, 1); guide.Children.Add(guideActions);
-        guide.SizeChanged += (_, e) =>
-        {
-            var narrow = e.NewSize.Width < 780;
-            guide.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : GridLength.Auto;
-            Grid.SetColumnSpan(guideText, narrow ? 2 : 1); Grid.SetColumn(guideActions, narrow ? 0 : 1); Grid.SetRow(guideActions, narrow ? 1 : 0); Grid.SetColumnSpan(guideActions, narrow ? 2 : 1);
-        };
-        var guidePanel = Panel(guide); guidePanel.Background = Pane; guidePanel.Padding = new Thickness(20); content.Children.Add(guidePanel);
-        var recentContent = VStack();
-        var recentHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Margin = new Thickness(0, 8, 0, 0) };
-        var recentTitle = Txt(L("最近处理记录"), 20, true); recentTitle.VerticalAlignment = VerticalAlignment.Center;
-        var openProject = ActionButton(text["openProject"], OpenProjectAsync, "open-project"); openProject.VerticalAlignment = VerticalAlignment.Center;
+        var ledgerCard = new Border { CornerRadius = new CornerRadius(10), Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), ClipToBounds = true, Child = ledgerStack, VerticalAlignment = VerticalAlignment.Top };
+
+        var recentStack = new StackPanel { Spacing = 0 };
+        var recentHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        var recentTitle = Txt(L("最近处理记录"), 14, true); recentTitle.VerticalAlignment = VerticalAlignment.Center;
+        var openProject = ActionButton(text["openProject"], OpenProjectAsync, "open-project"); openProject.Padding = new Thickness(10, 5); openProject.MinHeight = 30;
         recentHeading.Children.Add(recentTitle); Grid.SetColumn(openProject, 1); recentHeading.Children.Add(openProject);
-        recentContent.Children.Add(recentHeading);
-        var recent = workspace.Projects.Recent(8);
-        if (recent.Count == 0) recentContent.Children.Add(Txt(L("完成分轨、扒谱或字幕任务后，处理记录会出现在这里。")));
-        foreach (var project in recent)
+        recentStack.Children.Add(new Border { Padding = new Thickness(18, 12), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = recentHeading });
+        if (recent.Count == 0)
+            recentStack.Children.Add(new Border { Padding = new Thickness(18, 22), Child = Txt(L("完成分轨、扒谱或字幕任务后，处理记录会出现在这里。"), 12.5) });
+        for (var r = 0; r < recent.Count; r++)
         {
+            var project = recent[r];
             var button = ActionButton(L("再次处理"),
                 () => { workspace.LoadProject(project); Navigate(project.Feature); return Task.CompletedTask; }, "project-" + project.Id);
-            var source = Txt(project.SourcePath, 12); source.TextWrapping = TextWrapping.NoWrap; source.TextTrimming = TextTrimming.CharacterEllipsis; ToolTip.SetTip(source, project.SourcePath);
-            var details = VStack(Txt(project.Name, 14, true), source); details.Spacing = 4;
-            var metadata = VStack(Txt(text[project.Feature], 14), Txt(project.UpdatedDisplay, 12)); metadata.Spacing = 4;
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,150,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 14, RowSpacing = 6 };
-            row.Children.Add(details); Grid.SetColumn(metadata, 1); row.Children.Add(metadata);
-            button.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(button, 2); row.Children.Add(button);
-            row.SizeChanged += (_, e) =>
-            {
-                var narrow = e.NewSize.Width < 500;
-                row.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(150);
-                Grid.SetColumnSpan(details, narrow ? 2 : 1); Grid.SetColumn(metadata, narrow ? 0 : 1); Grid.SetRow(metadata, narrow ? 1 : 0); Grid.SetColumnSpan(metadata, narrow ? 2 : 1);
-            };
-            recentContent.Children.Add(new Border { Padding = new Thickness(14, 12), Child = row });
+            button.Padding = new Thickness(10, 4); button.MinHeight = 30; button.VerticalAlignment = VerticalAlignment.Center;
+            var meta = Txt(text[project.Feature] + " · " + project.UpdatedDisplay, 12); meta.TextWrapping = TextWrapping.NoWrap; meta.TextTrimming = TextTrimming.CharacterEllipsis; ToolTip.SetTip(meta, project.SourcePath);
+            var details = VStack(Txt(project.Name, 13.5, true), meta); details.Spacing = 2;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+            row.Children.Add(details); Grid.SetColumn(button, 1); row.Children.Add(button);
+            recentStack.Children.Add(new Border { Padding = new Thickness(18, 11), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, r < recent.Count - 1 ? 1 : 0), Child = row });
         }
-        var active = workspace.Queue.Items.Where(t => t.Status is "waiting" or "preparing" or "running").ToArray();
-        var activity = VStack(Txt(L("正在进行"), 20, true), Txt(active.Length == 0 ? L("当前没有排队任务") : workspace.Localization.Format("activeTaskCount", active.Length)));
-        foreach (var task in active.Take(4)) activity.Children.Add(VStack(Txt(task.Title, 14, true), Txt(L(task.Stage), 12)));
+        var recentCard = new Border { CornerRadius = new CornerRadius(10), Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), ClipToBounds = true, Child = recentStack };
+
+        var activity = VStack(Txt(L("正在进行"), 14, true), Txt(active.Length == 0 ? L("当前没有排队任务") : workspace.Localization.Format("activeTaskCount", active.Length), 12.5));
+        foreach (var task in active.Take(4)) activity.Children.Add(VStack(Txt(task.Title, 13, true), Txt(L(task.Stage), 12)));
         activity.Children.Add(ActionButton(L("查看全部任务"), () => { Navigate("tasks"); return Task.CompletedTask; }, "home-all-tasks"));
-        var activityPanel = Panel(activity); activityPanel.Background = Pane; activityPanel.Padding = new Thickness(22); activityPanel.VerticalAlignment = VerticalAlignment.Top;
-        var records = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,2*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 28, RowSpacing = 18 };
-        records.Children.Add(recentContent); Grid.SetColumn(activityPanel, 1); records.Children.Add(activityPanel);
-        records.SizeChanged += (_, e) =>
+        var activityPanel = Panel(activity, "#EFF7F3"); activityPanel.CornerRadius = new CornerRadius(10); activityPanel.Padding = new Thickness(18, 16);
+
+        var rightCol = VStack(recentCard, activityPanel); rightCol.Spacing = 16;
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("7*,5*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 20, RowSpacing = 18 };
+        columns.Children.Add(ledgerCard); Grid.SetColumn(rightCol, 1); columns.Children.Add(rightCol);
+        columns.SizeChanged += (_, e) =>
         {
-            var stacked = e.NewSize.Width < 780;
-            records.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-            Grid.SetColumn(activityPanel, stacked ? 0 : 1); Grid.SetRow(activityPanel, stacked ? 1 : 0);
+            var stacked = e.NewSize.Width < 820;
+            columns.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(5, GridUnitType.Star);
+            Grid.SetColumnSpan(ledgerCard, stacked ? 2 : 1);
+            Grid.SetColumn(rightCol, stacked ? 0 : 1); Grid.SetRow(rightCol, stacked ? 1 : 0);
+            Grid.SetColumnSpan(rightCol, stacked ? 2 : 1);
         };
-        content.Children.Add(records);
+        content.Children.Add(columns);
         return Scroll(content);
     }
 
@@ -503,7 +585,7 @@ public sealed partial class MainWindow : Window
     private static TextBlock Txt(string value, double size = 14, bool strong = false) => new() { Text = value, FontSize = size, FontWeight = strong ? FontWeight.SemiBold : FontWeight.Normal, Foreground = strong ? Ink : Muted, TextWrapping = TextWrapping.Wrap };
     private static StackPanel VStack(params Control[] items) { var panel = new StackPanel { Spacing = 12 }; foreach (var item in items) panel.Children.Add(item); return panel; }
     private static WrapPanel Row(params Control[] items) { var panel = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 10, LineSpacing = 8 }; foreach (var item in items) { item.VerticalAlignment = VerticalAlignment.Center; panel.Children.Add(item); } return panel; }
-    private static Border Panel(Control child, string color = "#FFFFFF") => new() { Child = child, Padding = new Thickness(24), CornerRadius = new CornerRadius(12), Background = color == "#EFF7F3" ? Pane : Surface, BorderBrush = Line, BorderThickness = new Thickness(1) };
+    private static Border Panel(Control child, string color = "#FFFFFF") => new() { Child = child, Padding = new Thickness(22), CornerRadius = new CornerRadius(10), Background = color == "#EFF7F3" ? Pane : Surface, BorderBrush = Line, BorderThickness = new Thickness(1) };
     private static Border Rule() => new() { Height = 1, Background = Line, Margin = new Thickness(0, 7) };
     private static Control Field(string label, Control child) { var field = VStack(Txt(label, 14, true), child); field.Spacing = 6; return field; }
     private static ScrollViewer Scroll(Control content) => new() { Content = content, Padding = new Thickness(28, 24), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };

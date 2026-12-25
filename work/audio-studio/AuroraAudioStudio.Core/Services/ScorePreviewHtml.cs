@@ -15,12 +15,16 @@ public static class ScorePreviewHtml
         var zoomLabel = isEn ? "Zoom" : isJa ? "拡大" : "缩放";
         var outOfRangeLabel = isEn ? "Out-of-range highlight" : isJa ? "音域外ハイライト" : "超音域高亮";
 
-        var bg = darkTheme ? "#121917" : "#F5F9F7";
-        var surface = darkTheme ? "#1A2420" : "#FFFFFF";
-        var border = darkTheme ? "#2B3B35" : "#D6E3DC";
-        var ink = darkTheme ? "#EDF5F1" : "#15231F";
-        var muted = darkTheme ? "#94AAA1" : "#5A6E67";
-        var accent = "#267D63";
+        var bg = darkTheme ? "#0F1614" : "#F7FAF8";
+        var surface = darkTheme ? "#1B2723" : "#FFFFFF";
+        var border = darkTheme ? "#2A3B35" : "#D5E1DA";
+        var ink = darkTheme ? "#EDF6F2" : "#131E1A";
+        var muted = darkTheme ? "#93A9A0" : "#50635A";
+        var accent = darkTheme ? "#4CC9A1" : "#145B47";
+        var onAccent = darkTheme ? "#0D201A" : "#FFFFFF";
+        var paletteJson = darkTheme
+            ? "['#4CC9A1', '#7ADCB9', '#7AA2F7', '#F0B058', '#68D0E8', '#A5C4B7']"
+            : "['#145B47', '#2D7D65', '#4F6CD8', '#8A4B06', '#2D8CA8', '#526B62']";
 
         var bpm = arrangement.Options.Tempo ?? (arrangement.Tempos.Count > 0 ? 60_000_000d / Math.Max(1, arrangement.Tempos[0].Microseconds) : 120d);
         var measureTicks = Math.Max(1, arrangement.Options.Beats * (MidiScore.Division * 4 / Math.Max(1, arrangement.Options.BeatType)));
@@ -60,8 +64,10 @@ public static class ScorePreviewHtml
   body { margin: 0; padding: 12px; background: {{bg}}; color: {{ink}}; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; }
   .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: {{surface}}; border: 1px solid {{border}}; border-radius: 10px; margin-bottom: 10px; flex-wrap: wrap; }
   .title { font-weight: 600; font-size: 13px; margin-right: auto; }
-  button { border: 1px solid {{border}}; background: {{surface}}; color: {{ink}}; border-radius: 6px; padding: 5px 10px; cursor: pointer; font: 600 12px inherit; }
-  button.primary { background: {{accent}}; color: #fff; border-color: {{accent}}; }
+  button { border: 1px solid {{border}}; background: {{surface}}; color: {{ink}}; border-radius: 7px; padding: 5px 11px; cursor: pointer; font: 600 12px inherit; transition: transform 150ms cubic-bezier(0.23,1,0.32,1), background 160ms ease, border-color 160ms ease; }
+  button:active { transform: scale(0.97); }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
+  button.primary { background: {{accent}}; color: {{onAccent}}; border-color: {{accent}}; }
   .parts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; border: 1px solid {{border}}; background: {{surface}}; cursor: pointer; font-size: 11px; }
   .chip.off { opacity: .45; }
@@ -86,7 +92,7 @@ public static class ScorePreviewHtml
   <audio id="audio" preload="metadata"></audio>
 <script>
 const DATA = {{payload}};
-const COLORS = ['#267D63', '#4F6CD8', '#D96B43', '#C88B2E', '#8A5AD6', '#2D8CA8'];
+const COLORS = {{paletteJson}};
 const PLAY_LABEL = {{JsonSerializer.Serialize(playLabel)}};
 const PAUSE_LABEL = {{JsonSerializer.Serialize(pauseLabel)}};
 const enabled = DATA.parts.map(() => true);
