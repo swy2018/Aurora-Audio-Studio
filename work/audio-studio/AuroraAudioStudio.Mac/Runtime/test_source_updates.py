@@ -113,5 +113,28 @@ class SourceUpdateTests(unittest.TestCase):
         with patch.object(source, "metadata", side_effect=[dict(tag_name="v0.2.0"), bad]):
             with self.assertRaises(ValueError): source.release("mt3")
 
+    def test_commit_403_after_200_release_resolves_exact_formal_tag(self):
+        ls_out = f"{'1'*40}\trefs/tags/v0.2.0\n{'2'*40}\trefs/tags/v0.2.0^{{}}\n"
+        with patch.object(source, "metadata", side_effect=[dict(tag_name="v0.2.0", draft=False, prerelease=False), urllib.error.HTTPError("url", 403, "rate limit", {}, None)]):
+            with patch.object(source.subprocess, "check_output", return_value=ls_out) as mock_cmd:
+                rel = source.release("mt3")
+        self.assertEqual(rel["tag"], "v0.2.0")
+        self.assertEqual(rel["commit"], "2" * 40)
+        self.assertIn("refs/tags/v0.2.0", mock_cmd.call_args[0][0])
+
+    def test_check_403_same_version_different_commit_raises_unverified(self):
+        root = Path(tempfile.mkdtemp(prefix="aurora-source-test-"))
+        info = root / "lib/python3.11/site-packages/bs_roformer_infer-0.3.0.dist-info"
+        info.mkdir(parents=True)
+        (info / "METADATA").write_text("Version: 0.3.0\n")
+        (info / "direct_url.json").write_text(json.dumps(dict(
+            url="https://github.com/openmirlab/bs-roformer-infer.git",
+            vcs_info=dict(vcs="git", commit_id="9" * 40)
+        )))
+        with patch.object(source, "metadata", side_effect=urllib.error.HTTPError("url", 403, "rate limit", {}, None)):
+            with patch.object(source.subprocess, "check_output", return_value=f"{'2'*40}\trefs/tags/v0.3.0\n"):
+                with self.assertRaises(ValueError):
+                    source.check(root, "roformer")
+
 
 if __name__ == "__main__": unittest.main()

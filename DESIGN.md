@@ -1,16 +1,26 @@
 ---
 name: Aurora Audio Studio
-description: A calm local creative studio for Windows and Mac, with a workflow-first Aurora 2.0 website.
+description: A calm local creative studio for Windows and macOS, unified across desktop apps and website under the Mineral Studio 2.3 design system.
 colors:
-  paper: "#f6fbf8"
-  surface: "#fff"
-  ink: "#17241f"
-  muted: "#52675d"
-  line: "#cfe0d8"
-  mint: "#eaf6f1"
-  accent: "#165f4d"
-  hover: "#0f513f"
+  paper: "#f7faf8"
+  rail: "#edf3ef"
+  pane: "#f2f6f3"
+  surface: "#ffffff"
+  ink: "#131e1a"
+  muted: "#50635a"
+  line: "#d5e1da"
+  lineStrong: "#b8cbc0"
+  tint: "#e2f1ea"
+  accent: "#145b47"
+  hover: "#0e4938"
+  active: "#0a3a2c"
   focus: "#0f6a52"
+  darkPaper: "#0f1614"
+  darkSurface: "#1b2723"
+  darkInk: "#edf6f2"
+  darkMuted: "#93a9a0"
+  darkLine: "#2a3b35"
+  darkAccent: "#4cc9a1"
 typography:
   display:
     fontFamily: "Segoe UI Variable Text, Segoe UI, PingFang SC, Microsoft YaHei UI, sans-serif"
@@ -83,7 +93,7 @@ components:
 
 Aurora uses calm white working surfaces, pale mint surroundings, forest text, and deep-green actions. Windows and Mac share that identity while retaining their own desktop typography, controls, and platform behavior. The approved dark rounded A-wave icon remains the application mark.
 
-This refresh records the implemented website in docs/index.html, docs/styles.css, and docs/app.js. Its selected direction is workflow-first, candidate 5, seed 3bf050c7, as recorded in the page's direction contract. The website presents Aurora 2.0 with equal Windows and Mac visibility. Actual Mac 2.0.0 captures, labeled with their capture version, show the current interface. The download section separately identifies available installers; release availability comes from GitHub release assets.
+This 2.3.0 refresh unifies the official website (`docs/index.html`, `docs/styles.css`, `docs/app.js`), GitHub README/SVG badges, and both desktop applications under **Mineral Studio (方案 A · 青岚制图, `seed:a57227747a884ea0`)**. The website supports automatic Light and Dark modes (`color-scheme: light dark` + `light-dark()` with `prefers-color-scheme` fallback), features real **Windows 2.3.0** captures (`docs/assets/win-2.3.0-*.png`, honestly labeled with capture platform and version), and provides equal Windows and macOS download prominence powered by live GitHub Releases with a verified `release-assets.json` snapshot fallback.
 
 The frontmatter records website tokens, not replacement native-app tokens. The native rules below preserve application-specific behavior. The rendered references are .impeccable/review/desktop.png, mobile.png, and hero-repro.png; these visual records do not assert model inference success or release verification.
 

@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -13,8 +15,193 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     HttpClient? downloadClient = null, HttpClient? metadataTransport = null)
 {
     private const string ManifestUrl = "https://raw.githubusercontent.com/swy2018/Aurora-Audio-Studio/main/model-manifest.json";
+    private static readonly TimeSpan GitHubMetadataCacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly ConcurrentDictionary<string, (DateTimeOffset At, string Body)> GitHubMetadataCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly HttpClient client = downloadClient ?? CreateClient();
     private readonly HttpClient metadataClient = metadataTransport ?? CreateMetadataClient();
+    private readonly bool useGitHubMetadataCache = metadataTransport is null;
+    internal Func<string, string, CancellationToken, Task<string?>>? GitLsRemoteOverride { get; set; }
+
+    private static bool IsGitHubRateLimit(HttpStatusCode status) => status is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests;
+
+    private async Task<(HttpStatusCode Status, string Body)> GetGitHubApiAsync(string url, CancellationToken cancellationToken)
+    {
+        if (useGitHubMetadataCache && GitHubMetadataCache.TryGetValue(url, out var cached)
+            && DateTimeOffset.UtcNow - cached.At < GitHubMetadataCacheTtl)
+            return (HttpStatusCode.OK, cached.Body);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var rawToken = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+            if (string.IsNullOrWhiteSpace(rawToken)) rawToken = Environment.GetEnvironmentVariable("GH_TOKEN");
+            if (!string.IsNullOrWhiteSpace(rawToken)
+                && AuthenticationHeaderValue.TryParse("Bearer " + rawToken.Trim(), out var auth))
+                request.Headers.Authorization = auth;
+        }
+        using var response = await metadataClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (response.StatusCode == HttpStatusCode.OK && useGitHubMetadataCache)
+            GitHubMetadataCache[url] = (DateTimeOffset.UtcNow, body);
+        return (response.StatusCode, body);
+    }
+
+    private async Task<string?> RunGitLsRemoteAsync(string repositoryUrl, string arguments, CancellationToken cancellationToken)
+    {
+        if (GitLsRemoteOverride is not null)
+            return await GitLsRemoteOverride(repositoryUrl, arguments, cancellationToken);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(30));
+            var info = new ProcessStartInfo(BundledTools.Find("git") ?? "git")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            info.ArgumentList.Add("ls-remote");
+            var refs = new List<string>();
+            foreach (var part in arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part.StartsWith('-')) info.ArgumentList.Add(part);
+                else refs.Add(part);
+            }
+            info.ArgumentList.Add(repositoryUrl);
+            foreach (var r in refs) info.ArgumentList.Add(r);
+            info.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            using var process = new Process { StartInfo = info };
+            BackgroundProcess.Start(process);
+            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var errorTask = process.StandardError.ReadToEndAsync();
+            try { await BackgroundProcess.WaitForExitAsync(process, deadline.Token); }
+            finally { await Task.WhenAll(outputTask, errorTask).WaitAsync(TimeSpan.FromSeconds(10)); }
+            return process.ExitCode == 0 ? await outputTask : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch { return null; }
+    }
+
+    private static bool TryParseStrictVersion(string? raw, out Version version)
+    {
+        version = new Version(0, 0);
+        var trimmed = (raw ?? "").Trim().TrimStart('v', 'V');
+        return Regex.IsMatch(trimmed, @"^\d+(?:\.\d+){1,3}$") && Version.TryParse(trimmed, out version!);
+    }
+
+    private async Task<GitHubRepositoryRelease?> ResolveGitHubRepositoryViaGitAsync(string owner, string repository, CancellationToken cancellationToken)
+    {
+        var repoUrl = $"https://github.com/{owner}/{repository}.git";
+        string? formalTag = null;
+        bool confirmedNoFormalRelease = false;
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://github.com/{owner}/{repository}/releases/latest");
+            using var resp = await metadataClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            Uri? targetUri = resp.StatusCode is HttpStatusCode.Found or HttpStatusCode.MovedPermanently or HttpStatusCode.RedirectKeepVerb or HttpStatusCode.TemporaryRedirect
+                ? resp.Headers.Location
+                : resp.IsSuccessStatusCode ? resp.RequestMessage?.RequestUri : null;
+            if (targetUri is not null)
+            {
+                var path = targetUri.IsAbsoluteUri ? targetUri.AbsolutePath : targetUri.OriginalString;
+                var tagMatch = Regex.Match(path, @"/releases/tag/([^/?#]+)$", RegexOptions.IgnoreCase);
+                if (tagMatch.Success)
+                    formalTag = Uri.UnescapeDataString(tagMatch.Groups[1].Value);
+                else if (Regex.IsMatch(path, @"/releases/?$", RegexOptions.IgnoreCase))
+                    confirmedNoFormalRelease = true;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return null; }
+
+        if (!string.IsNullOrWhiteSpace(formalTag))
+        {
+            var commit = await ResolveGitTagCommitViaLsRemoteAsync(owner, repository, formalTag, cancellationToken);
+            if (string.IsNullOrWhiteSpace(commit)) return null;
+            return new(owner, repository, formalTag, "", commit, "");
+        }
+
+        if (!confirmedNoFormalRelease) return null;
+
+        var headOutput = await RunGitLsRemoteAsync(repoUrl, "--symref HEAD", cancellationToken);
+        if (!string.IsNullOrWhiteSpace(headOutput))
+        {
+            var branch = "main";
+            var commit = "";
+            foreach (var rawLine in headOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var line = rawLine.Trim();
+                if (line.StartsWith("ref: refs/heads/", StringComparison.Ordinal))
+                {
+                    var tab = line.IndexOf('\t');
+                    if (tab > "ref: refs/heads/".Length)
+                        branch = line["ref: refs/heads/".Length..tab].Trim();
+                }
+                else
+                {
+                    var parts = line.Split('\t', 2);
+                    if (parts.Length == 2 && parts[1].Trim() == "HEAD" && Regex.IsMatch(parts[0].Trim(), "^[0-9a-fA-F]{40}$"))
+                        commit = parts[0].Trim().ToLowerInvariant();
+                }
+            }
+            if (commit.Length == 40)
+                return new(owner, repository, "", branch, commit, "");
+        }
+        return null;
+    }
+
+    private async Task<string?> ResolveGitTagCommitViaLsRemoteAsync(string owner, string repository, string tag, CancellationToken cancellationToken)
+    {
+        var output = await RunGitLsRemoteAsync($"https://github.com/{owner}/{repository}.git", $"--tags refs/tags/{tag} refs/tags/{tag}^{{}}", cancellationToken);
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        string? direct = null;
+        string? deref = null;
+        var exactRef = "refs/tags/" + tag;
+        var derefRef = exactRef + "^{}";
+        foreach (var rawLine in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = rawLine.Trim().Split('\t', 2);
+            if (parts.Length != 2) continue;
+            var sha = parts[0].Trim();
+            if (!Regex.IsMatch(sha, "^[0-9a-fA-F]{40}$")) continue;
+            var refName = parts[1].Trim();
+            if (refName.Equals(derefRef, StringComparison.Ordinal)) deref = sha.ToLowerInvariant();
+            else if (refName.Equals(exactRef, StringComparison.Ordinal)) direct = sha.ToLowerInvariant();
+        }
+        return deref ?? direct;
+    }
+
+    private async Task<(bool Found, string? Sha256)> TryResolveExpandedAssetAsync(string owner, string repository, string tag, string exactAssetName, CancellationToken cancellationToken)
+    {
+        var html = await metadataClient.GetStringAsync(
+            $"https://github.com/{owner}/{repository}/releases/expanded_assets/{Uri.EscapeDataString(tag)}",
+            cancellationToken);
+        var escapedName = Regex.Escape(Uri.EscapeDataString(exactAssetName));
+        var rawName = Regex.Escape(exactAssetName);
+        foreach (Match li in Regex.Matches(html, @"<li\b[^>]*>[\s\S]*?</li>", RegexOptions.IgnoreCase))
+        {
+            if (!Regex.IsMatch(li.Value, $@"/releases/download/[^""'\s]+/(?:{escapedName}|{rawName})[""']", RegexOptions.IgnoreCase))
+                continue;
+            var digestMatch = Regex.Match(li.Value, @"sha256:([0-9a-f]{64})", RegexOptions.IgnoreCase);
+            return (true, digestMatch.Success ? digestMatch.Groups[1].Value.ToLowerInvariant() : null);
+        }
+        return (false, null);
+    }
+
+    private async Task<string?> ResolveGitHeadViaLsRemoteAsync(string owner, string repository, CancellationToken cancellationToken)
+    {
+        var output = await RunGitLsRemoteAsync($"https://github.com/{owner}/{repository}.git", "HEAD", cancellationToken);
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        foreach (var rawLine in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = rawLine.Trim().Split('\t', 2);
+            if (parts.Length == 2 && Regex.IsMatch(parts[0].Trim(), "^[0-9a-fA-F]{40}$"))
+                return parts[0].Trim().ToLowerInvariant();
+        }
+        return null;
+    }
     public string? FindRunningProcess(ModelDefinition model)
     {
         var root = Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot);
@@ -155,8 +342,6 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return await InstallFixedFileAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("roformer-registry", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
             return await InstallRoformerRegistryModelAsync(model, root, progress, cancellationToken);
-        if (model.UpdateKind.Equals("ace-music-flash", StringComparison.OrdinalIgnoreCase))
-            return await CheckAceMusicFlashAsync(model, root, cancellationToken);
         if (model.UpdateKind.Equals("github-release", StringComparison.OrdinalIgnoreCase))
             return await InstallGitHubReleaseAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("github-release-git", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
@@ -244,12 +429,38 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         if (string.IsNullOrWhiteSpace(release.Tag))
         {
             var current = local.Path.Equals(release.Commit, StringComparison.OrdinalIgnoreCase);
-            return new(true, current ? $"已是最新日期版 {release.DateVersion}" : $"发现日期版 {release.DateVersion}", current ? "current" : "available");
+            var label = string.IsNullOrWhiteSpace(release.DateVersion)
+                ? $"提交 {release.Commit[..Math.Min(8, release.Commit.Length)]}"
+                : $"日期版 {release.DateVersion}";
+            return new(true, current ? $"已是最新{label}" : $"发现{label}", current ? "current" : "available");
         }
+        if (release.Commit.Length == 40 && local.Path.Equals(release.Commit, StringComparison.OrdinalIgnoreCase))
+            return new(true, $"已是最新正式版 {release.Tag}", "current");
         try
         {
             var compareUrl = $"https://api.github.com/repos/{release.Owner}/{release.Repository}/compare/{local.Path}...{Uri.EscapeDataString(release.Tag)}";
-            using var document = JsonDocument.Parse(await metadataClient.GetStringAsync(compareUrl, cancellationToken));
+            var (statusCode, body) = await GetGitHubApiAsync(compareUrl, cancellationToken);
+            if (IsGitHubRateLimit(statusCode))
+            {
+                if (release.Commit.Length == 40 && Directory.Exists(Path.Combine(root, ".git")))
+                {
+                    var ancestor = await RunGitAsync(root, $"merge-base --is-ancestor {release.Commit} {local.Path}", cancellationToken);
+                    if (ancestor.Success)
+                        return new(true, $"已是最新正式版 {release.Tag}", "current");
+                }
+                var localTag = File.Exists(Path.Combine(root, ".aurora-version"))
+                    ? File.ReadAllText(Path.Combine(root, ".aurora-version")).Trim()
+                    : "";
+                if (TryParseStrictVersion(localTag, out var localVer) && TryParseStrictVersion(release.Tag, out var remoteVer) && localVer != remoteVer)
+                {
+                    var newerAvailable = localVer < remoteVer;
+                    return new(true, newerAvailable ? $"发现正式版 {release.Tag}" : $"已是最新正式版 {release.Tag}", newerAvailable ? "available" : "current");
+                }
+                return new(false, $"暂时无法比较 {model.Name} 正式版", "unverified");
+            }
+            if (statusCode != HttpStatusCode.OK)
+                return new(false, $"暂时无法比较 {model.Name} 正式版");
+            using var document = JsonDocument.Parse(body);
             var status = document.RootElement.GetProperty("status").GetString();
             var available = status is "ahead" or "diverged";
             return new(true, available ? $"发现正式版 {release.Tag}" : $"已是最新正式版 {release.Tag}", available ? "available" : "current");
@@ -283,9 +494,33 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         OperationResult checkout;
         if (!string.IsNullOrWhiteSpace(release.Tag))
         {
+            var expectedCommit = release.Commit;
+            if (!Regex.IsMatch(expectedCommit, "^[0-9a-fA-F]{40}$"))
+            {
+                var commitUrl = $"https://api.github.com/repos/{release.Owner}/{release.Repository}/commits/{Uri.EscapeDataString(release.Tag)}";
+                var (commitStatus, commitBody) = await GetGitHubApiAsync(commitUrl, cancellationToken);
+                if (commitStatus == HttpStatusCode.OK)
+                {
+                    using var commitDoc = JsonDocument.Parse(commitBody);
+                    expectedCommit = commitDoc.RootElement.GetProperty("sha").GetString() ?? "";
+                }
+                else if (IsGitHubRateLimit(commitStatus))
+                {
+                    expectedCommit = await ResolveGitTagCommitViaLsRemoteAsync(release.Owner, release.Repository, release.Tag, cancellationToken) ?? "";
+                }
+            }
+            if (!Regex.IsMatch(expectedCommit, "^[0-9a-fA-F]{40}$"))
+                return new(false, $"暂时无法验证 {model.Name} 正式版标签修订，已停止安装。");
             var fetch = await RunGitAsync(staging, $"fetch --quiet --force origin refs/tags/{release.Tag}:refs/tags/{release.Tag}", cancellationToken, TimeSpan.FromMinutes(5));
             if (!fetch.Success) return fetch;
             checkout = await RunGitAsync(staging, $"checkout --detach refs/tags/{release.Tag}", cancellationToken, TimeSpan.FromMinutes(5));
+            if (checkout.Success)
+            {
+                var headCheck = await RunGitAsync(staging, "rev-parse HEAD", cancellationToken);
+                if (!headCheck.Success || !string.Equals(headCheck.Path, expectedCommit, StringComparison.OrdinalIgnoreCase))
+                    return new(false, $"{model.Name} 上游标签修订与校验值不一致，已停止安装。");
+                release = release with { Commit = expectedCommit.ToLowerInvariant() };
+            }
         }
         else
         {
@@ -298,7 +533,13 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         var provision = await ProvisionGitRepositoryAsync(model, staging, progress, cancellationToken);
         if (!provision.Success) return provision;
         cancellationToken.ThrowIfCancellationRequested();
-        var version = string.IsNullOrWhiteSpace(release.Tag) ? release.DateVersion : release.Tag;
+        var version = !string.IsNullOrWhiteSpace(release.Tag)
+            ? release.Tag
+            : !string.IsNullOrWhiteSpace(release.DateVersion)
+                ? release.DateVersion
+                : release.Commit[..Math.Min(8, release.Commit.Length)];
+        var kindLabel = !string.IsNullOrWhiteSpace(release.Tag) ? "正式版"
+            : !string.IsNullOrWhiteSpace(release.DateVersion) ? "日期版" : "提交";
         File.WriteAllText(Path.Combine(staging, ".aurora-revision"), string.IsNullOrWhiteSpace(release.Commit) ? release.Tag : release.Commit);
         File.WriteAllText(Path.Combine(staging, ".aurora-version"), version);
         ModelInstallTransaction.Commit(root);
@@ -309,7 +550,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return finalProbe;
         }
         WriteInstalledVersion(model.Id, version);
-        return new(true, $"{model.Name} 已安装并配置至 {(string.IsNullOrWhiteSpace(release.Tag) ? "日期版" : "正式版")} {version}", "current");
+        return new(true, $"{model.Name} 已安装并配置至 {kindLabel} {version}", "current");
     }
 
     private async Task<OperationResult> ProvisionGitRepositoryAsync(ModelDefinition model, string root, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
@@ -452,20 +693,30 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             var owner = segments[0];
             var repository = segments[1].EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? segments[1][..^4] : segments[1];
             var apiRoot = $"https://api.github.com/repos/{owner}/{repository}";
-            using var response = await metadataClient.GetAsync(apiRoot + "/releases/latest", cancellationToken);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            var (status, body) = await GetGitHubApiAsync(apiRoot + "/releases/latest", cancellationToken);
+            if (IsGitHubRateLimit(status))
+                return await ResolveGitHubRepositoryViaGitAsync(owner, repository, cancellationToken);
+            if (status == HttpStatusCode.NotFound)
             {
-                using var repositoryDocument = JsonDocument.Parse(await metadataClient.GetStringAsync(apiRoot, cancellationToken));
+                var (repoStatus, repoBody) = await GetGitHubApiAsync(apiRoot, cancellationToken);
+                if (IsGitHubRateLimit(repoStatus))
+                    return await ResolveGitHubRepositoryViaGitAsync(owner, repository, cancellationToken);
+                if (repoStatus != HttpStatusCode.OK) return null;
+                using var repositoryDocument = JsonDocument.Parse(repoBody);
                 var branch = repositoryDocument.RootElement.GetProperty("default_branch").GetString();
                 if (string.IsNullOrWhiteSpace(branch)) return null;
-                using var commitDocument = JsonDocument.Parse(await metadataClient.GetStringAsync(apiRoot + "/commits/" + Uri.EscapeDataString(branch), cancellationToken));
+                var (commitStatus, commitBody) = await GetGitHubApiAsync(apiRoot + "/commits/" + Uri.EscapeDataString(branch), cancellationToken);
+                if (IsGitHubRateLimit(commitStatus))
+                    return await ResolveGitHubRepositoryViaGitAsync(owner, repository, cancellationToken);
+                if (commitStatus != HttpStatusCode.OK) return null;
+                using var commitDocument = JsonDocument.Parse(commitBody);
                 var commit = commitDocument.RootElement.GetProperty("sha").GetString();
                 var dateText = commitDocument.RootElement.GetProperty("commit").GetProperty("committer").GetProperty("date").GetString();
                 if (string.IsNullOrWhiteSpace(commit) || !DateTimeOffset.TryParse(dateText, out var date)) return null;
                 return new(owner, repository, "", branch, commit, date.UtcDateTime.ToString("yyyy.MM.dd"));
             }
-            response.EnsureSuccessStatusCode();
-            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (status != HttpStatusCode.OK) return null;
+            using var document = JsonDocument.Parse(body);
             if (document.RootElement.TryGetProperty("draft", out var draft) && draft.GetBoolean()
                 || document.RootElement.TryGetProperty("prerelease", out var prerelease) && prerelease.GetBoolean()) return null;
             var tag = document.RootElement.GetProperty("tag_name").GetString();
@@ -488,12 +739,14 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     {
         var release = await GetGitHubReleaseAssetAsync(model, cancellationToken);
         if (release is null) return new(false, "暂时无法读取 GitHub Release");
+        if (release.Size <= 0 && string.IsNullOrWhiteSpace(release.Digest))
+            return new(false, $"当前受 GitHub API 限流影响，无法获取 {model.Name} 的官方校验摘要与文件大小，请稍后重试或配置 GITHUB_TOKEN 后再安装。");
         var folder = Path.Combine(settings.UpdatesRoot, "Models", model.Id, release.Version);
         Directory.CreateDirectory(folder);
         var package = Path.Combine(folder, release.Name);
-        await DownloadFileAsync(release.Url, package, progress, cancellationToken, release.Size);
+        await DownloadFileAsync(release.Url, package, progress, cancellationToken, release.Size > 0 ? release.Size : null);
         var packageInfo = new FileInfo(package);
-        if (packageInfo.Length != release.Size) return new(false, "下载文件大小与 GitHub Release 不一致，已停止更新。");
+        if (release.Size > 0 && packageInfo.Length != release.Size) return new(false, "下载文件大小与 GitHub Release 不一致，已停止更新。");
         if (!string.IsNullOrWhiteSpace(release.Digest))
         {
             progress?.Report(new(null, "正在校验 GitHub Release 摘要"));
@@ -552,15 +805,55 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     {
         try
         {
-            var endpoint = model.Id.Equals("subtitle-edit", StringComparison.OrdinalIgnoreCase)
+            var isSubtitleEdit = model.Id.Equals("subtitle-edit", StringComparison.OrdinalIgnoreCase);
+            var endpoint = isSubtitleEdit
                 ? "https://api.github.com/repos/SubtitleEdit/subtitleedit/releases/latest"
                 : "https://api.github.com/repos/Purfview/whisper-standalone-win/releases/tags/Faster-Whisper-XXL";
-            using var document = JsonDocument.Parse(await metadataClient.GetStringAsync(endpoint, cancellationToken));
+            var (status, body) = await GetGitHubApiAsync(endpoint, cancellationToken);
+            if (IsGitHubRateLimit(status))
+            {
+                if (isSubtitleEdit)
+                {
+                    var gitRelease = await ResolveGitHubRepositoryViaGitAsync("SubtitleEdit", "subtitleedit", cancellationToken);
+                    if (gitRelease is null || string.IsNullOrWhiteSpace(gitRelease.Tag)) return null;
+                    var (found, sha256) = await TryResolveExpandedAssetAsync("SubtitleEdit", "subtitleedit", gitRelease.Tag, "SubtitleEdit-Windows-x64.zip", cancellationToken);
+                    if (!found) return null;
+                    var fallbackVersion = gitRelease.Tag.TrimStart('v', 'V');
+                    return new(fallbackVersion, "SubtitleEdit-Windows-x64.zip",
+                        $"https://github.com/SubtitleEdit/subtitleedit/releases/download/{Uri.EscapeDataString(gitRelease.Tag)}/SubtitleEdit-Windows-x64.zip",
+                        0, sha256, "zip");
+                }
+                var expandedHtml = await metadataClient.GetStringAsync(
+                    "https://github.com/Purfview/whisper-standalone-win/releases/expanded_assets/Faster-Whisper-XXL",
+                    cancellationToken);
+                var matches = new List<(string Name, Version Version, string? Digest)>();
+                foreach (Match li in Regex.Matches(expandedHtml, @"<li\b[^>]*>[\s\S]*?</li>", RegexOptions.IgnoreCase))
+                {
+                    var hrefMatch = Regex.Match(li.Value,
+                        @"/Purfview/whisper-standalone-win/releases/download/Faster-Whisper-XXL/(?<name>Faster-Whisper-XXL_r(?<version>\d+(?:\.\d+)+)_windows\.7z)[""']",
+                        RegexOptions.IgnoreCase);
+                    if (!hrefMatch.Success) continue;
+                    var digestMatch = Regex.Match(li.Value, @"sha256:([0-9a-f]{64})", RegexOptions.IgnoreCase);
+                    matches.Add((
+                        hrefMatch.Groups["name"].Value,
+                        Version.Parse(hrefMatch.Groups["version"].Value),
+                        digestMatch.Success ? digestMatch.Groups[1].Value.ToLowerInvariant() : null));
+                }
+                var best = matches.DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(x => x.Version)
+                    .FirstOrDefault();
+                if (best.Name is null) return null;
+                return new(best.Version.ToString(), best.Name,
+                    $"https://github.com/Purfview/whisper-standalone-win/releases/download/Faster-Whisper-XXL/{Uri.EscapeDataString(best.Name)}",
+                    0, best.Digest, "7z");
+            }
+            if (status != HttpStatusCode.OK) return null;
+            using var document = JsonDocument.Parse(body);
             var assets = document.RootElement.GetProperty("assets").EnumerateArray().ToArray();
             JsonElement asset;
             string version;
             string kind;
-            if (model.Id.Equals("subtitle-edit", StringComparison.OrdinalIgnoreCase))
+            if (isSubtitleEdit)
             {
                 asset = assets.First(x => x.GetProperty("name").GetString() == "SubtitleEdit-Windows-x64.zip");
                 version = (document.RootElement.GetProperty("tag_name").GetString() ?? "").TrimStart('v', 'V');
@@ -588,6 +881,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return new(version, asset.GetProperty("name").GetString()!, asset.GetProperty("browser_download_url").GetString()!,
                 asset.GetProperty("size").GetInt64(), digest, kind);
         }
+        catch (OperationCanceledException) { throw; }
         catch { return null; }
     }
 
@@ -847,8 +1141,18 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
 
     private async Task<OperationResult> CheckAceMusicFlashAsync(ModelDefinition model, string root, CancellationToken cancellationToken)
     {
-        using var document = JsonDocument.Parse(await metadataClient.GetStringAsync("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", cancellationToken));
-        var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
+        var tag = "";
+        var (status, body) = await GetGitHubApiAsync("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", cancellationToken);
+        if (IsGitHubRateLimit(status))
+        {
+            var gitRelease = await ResolveGitHubRepositoryViaGitAsync("ACE-Music", "ACE-Music-V1-Flash", cancellationToken);
+            tag = gitRelease?.Tag ?? "";
+        }
+        else if (status == HttpStatusCode.OK)
+        {
+            using var document = JsonDocument.Parse(body);
+            tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
+        }
         if (string.IsNullOrWhiteSpace(tag)) return new(false, "暂时无法读取 ACE Music V1 Flash 官方版本。");
         var localVersion = File.Exists(Path.Combine(root, ".aurora-version"))
             ? File.ReadAllText(Path.Combine(root, ".aurora-version")).Trim()
@@ -871,16 +1175,44 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     private async Task<OperationResult> InstallAceMusicFlashAsync(ModelDefinition model, string root, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
         progress?.Report(new(null, "正在获取 ACE Music V1 Flash 官方发行版"));
-        using var document = JsonDocument.Parse(await metadataClient.GetStringAsync("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", cancellationToken));
-        var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
-        var assets = document.RootElement.GetProperty("assets").EnumerateArray().ToArray();
-        var asset = assets.FirstOrDefault(a => string.Equals(a.GetProperty("name").GetString(), "acemusic-windows-amd64.zip", StringComparison.OrdinalIgnoreCase));
-        if (asset.ValueKind == JsonValueKind.Undefined)
-            return new(false, "官方发行版缺少 acemusic-windows-amd64.zip 安装包。");
-        var url = asset.GetProperty("browser_download_url").GetString() ?? "";
-        var size = asset.TryGetProperty("size", out var sizeProp) ? sizeProp.GetInt64() : (long?)null;
-        var expectedDigest = asset.TryGetProperty("digest", out var digestProp) ? digestProp.GetString() ?? "" : "";
-        if (expectedDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) expectedDigest = expectedDigest[7..];
+        string tag;
+        string url;
+        long? size = null;
+        string expectedDigest = "";
+        var (status, body) = await GetGitHubApiAsync("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", cancellationToken);
+        if (IsGitHubRateLimit(status))
+        {
+            var gitRelease = await ResolveGitHubRepositoryViaGitAsync("ACE-Music", "ACE-Music-V1-Flash", cancellationToken);
+            tag = gitRelease?.Tag ?? "";
+            if (string.IsNullOrWhiteSpace(tag))
+                return new(false, "暂时无法读取 ACE Music V1 Flash 官方版本。");
+            var (found, sha256) = await TryResolveExpandedAssetAsync("ACE-Music", "ACE-Music-V1-Flash", tag, "acemusic-windows-amd64.zip", cancellationToken);
+            if (!found)
+                return new(false, "官方发行版缺少 acemusic-windows-amd64.zip 安装包。");
+            if (string.IsNullOrWhiteSpace(sha256))
+                return new(false, "当前受 GitHub API 限流影响且无法读取官方 SHA-256 校验摘要，已停止安装 ACE Music V1 Flash。");
+            expectedDigest = sha256;
+            url = $"https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/download/{Uri.EscapeDataString(tag)}/acemusic-windows-amd64.zip";
+        }
+        else if (status == HttpStatusCode.OK)
+        {
+            using var document = JsonDocument.Parse(body);
+            tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
+            var assets = document.RootElement.GetProperty("assets").EnumerateArray().ToArray();
+            var asset = assets.FirstOrDefault(a => string.Equals(a.GetProperty("name").GetString(), "acemusic-windows-amd64.zip", StringComparison.OrdinalIgnoreCase));
+            if (asset.ValueKind == JsonValueKind.Undefined)
+                return new(false, "官方发行版缺少 acemusic-windows-amd64.zip 安装包。");
+            url = asset.GetProperty("browser_download_url").GetString() ?? "";
+            size = asset.TryGetProperty("size", out var sizeProp) ? sizeProp.GetInt64() : (long?)null;
+            expectedDigest = asset.TryGetProperty("digest", out var digestProp) ? digestProp.GetString() ?? "" : "";
+            if (expectedDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) expectedDigest = expectedDigest[7..];
+            if (!Regex.IsMatch(expectedDigest, "^[0-9a-fA-F]{64}$"))
+                return new(false, "官方发行版缺少有效的 SHA-256 校验摘要，已停止安装 ACE Music V1 Flash。");
+        }
+        else
+        {
+            return new(false, $"暂时无法读取 ACE Music V1 Flash 官方版本（HTTP {(int)status}）。");
+        }
 
         Directory.CreateDirectory(root);
         var downloadDir = Path.Combine(settings.AppDataRoot, "Downloads");

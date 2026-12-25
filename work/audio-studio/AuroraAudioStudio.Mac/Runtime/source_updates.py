@@ -83,6 +83,34 @@ def _head_via_git_ls_remote(repo):
     return ""
 
 
+def _tag_commit_via_git_ls_remote(repo, tag):
+    url = "https://github.com/" + repo + ".git"
+    output = subprocess.check_output(
+        ["git", "ls-remote", "--tags", url, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
+        text=True,
+        timeout=30,
+    )
+    direct = ""
+    deref = ""
+    exact_ref = "refs/tags/" + tag
+    deref_ref = exact_ref + "^{}"
+    for line in output.splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2:
+            continue
+        sha, ref = parts[0].strip(), parts[1].strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            continue
+        if ref == deref_ref:
+            deref = sha
+        elif ref == exact_ref:
+            direct = sha
+    sha = deref or direct
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Unable to resolve exact formal release tag commit via git ls-remote")
+    return dict(repository=url, commit=sha, tag=tag, date="", version=tag)
+
+
 def _release_via_git_ls_remote(repo):
     url = "https://github.com/" + repo + ".git"
     output = subprocess.check_output(["git", "ls-remote", "--tags", url], text=True, timeout=30)
@@ -129,6 +157,8 @@ def release(family):
             commit = metadata(base + "/commits/" + urllib.parse.quote(tag, safe=""))
     except urllib.error.HTTPError as error:
         if error.code in (403, 429):
+            if version is not None and tag:
+                return _tag_commit_via_git_ls_remote(repo, tag)
             return _release_via_git_ls_remote(repo)
         raise
     sha = commit["sha"]
@@ -180,9 +210,9 @@ def check(environment, family):
                     elif numbers(local_ver) < numbers(formal):
                         status = "ahead"
                     else:
-                        status = "identical"
+                        raise ValueError("无法读取已安装版本")
                 else:
-                    status = "ahead"
+                    raise ValueError("无法读取已安装版本")
         if status not in ("ahead", "behind", "identical"):
             raise ValueError("无法读取已安装版本")
         current = status != "ahead"

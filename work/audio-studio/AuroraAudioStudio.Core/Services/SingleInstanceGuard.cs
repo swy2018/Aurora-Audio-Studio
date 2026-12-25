@@ -16,7 +16,8 @@ public sealed class SingleInstanceGuard : IDisposable
     public SingleInstanceGuard(string name = ApplicationKey)
     {
         mutex = new Mutex(true, name, out ownsMutex);
-        activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationKey);
+        var eventName = string.Equals(name, ApplicationKey, StringComparison.Ordinal) ? ActivationKey : name + ".Activate";
+        activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, eventName);
     }
 
     public void SignalPrimary() => activationEvent.Set();

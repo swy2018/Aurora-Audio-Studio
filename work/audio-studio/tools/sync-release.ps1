@@ -1,4 +1,4 @@
-param([switch]$Check)
+﻿param([switch]$Check)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 $metadata = Get-Content -Raw -LiteralPath (Join-Path $repo 'docs/release.json') | ConvertFrom-Json
@@ -35,7 +35,7 @@ foreach ($button in @('download','changelog')) {
     $versionCenter = 92 + ($width - 92) / 2
     $rightWidth = $width - 92
     Sync-Text "docs/assets/readme-button-$button.svg" @"
-<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="36" role="img" aria-label="$label $version"><rect width="$width" height="36" rx="3" fill="#4b5150"/><rect x="92" width="$rightWidth" height="36" rx="3" fill="#0abfa9"/><g font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="600" text-anchor="middle"><text x="46" y="23" fill="white">$label</text><text x="$versionCenter" y="23" fill="#082a25">$version</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="36" role="img" aria-label="$label $version"><rect width="$width" height="36" rx="8" fill="#1B2B25"/><path d="M92 0h$($rightWidth - 8)a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8H92z" fill="#145B47"/><rect x="0.5" y="0.5" width="$($width - 1)" height="35" rx="7.5" fill="none" stroke="#2D4A3F"/><g font-family="Segoe UI Variable Text,Segoe UI,Microsoft YaHei UI,sans-serif" font-size="13.5" font-weight="600" text-anchor="middle"><text x="46" y="23" fill="#EDF6F2">$label</text><text x="$versionCenter" y="23" fill="#FFFFFF">$version</text></g></svg>
 "@
 }
 $readme = [IO.File]::ReadAllText((Join-Path $repo 'README.md'))

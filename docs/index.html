@@ -1,57 +1,270 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f6fbf8">
-<meta name="description" content="Aurora Audio Studio 2.0：Windows 与 macOS 的本地音频创作工作台。音乐、配音、歌声、分轨、MIDI 与字幕，模型和成果由你掌控。">
-<title>Aurora Audio Studio 2.0 · Windows &amp; Mac</title>
-<link rel="icon" href="assets/aurora-icon.png"><link rel="stylesheet" href="styles.css"><script type="module" src="app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7faf8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1614">
+<meta name="description" content="Aurora Audio Studio 2.3：Windows 与 macOS 的本地 AI 音频创作工作台。音乐、配音、歌声、分轨、MIDI 与字幕，Mineral Studio 统一界面，模型与成果完全归你掌控。">
+<title>Aurora Audio Studio 2.3 · Windows &amp; macOS</title>
+<link rel="icon" href="assets/aurora-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
 </head>
 <body>
-<!-- THESIS: Workflow-first Aurora 2.0, Windows and Mac equally visible.
-OWN-WORLD: Aurora white/mint, emerald ink, native sans typography, restrained geometry.
-STORY: Choose a creative task, inspect a real Mac screen, select the correct OS and release channel.
-FIRST VIEWPORT: Centered headline and equal platform actions, six-workflow tab strip, two-column text and real Mac screenshot.
-FORM: workflow-first, candidate 5, seed 3bf050c7; user selected 2026-09-09. User subsequently requires real Mac screenshots, replacing mock flow artwork.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance -->
+<!-- Mineral Studio 2.3.0 · Unified Web & Desktop Design System (seed:a57227747a884ea0) -->
 <a class="skip-link" href="#content" data-zh="跳到主要内容" data-en="Skip to content">跳到主要内容</a>
-<header><nav class="shell" aria-label="Navigation">
-<a class="brand" href="#top"><img src="assets/aurora-icon.png" width="40" height="40" alt=""><span>Aurora <small>Audio Studio</small></span></a>
-<div class="nav-links"><a href="#workflows" data-zh="功能" data-en="Workflows">功能</a><a href="#models" data-zh="模型支持" data-en="Models">模型支持</a><a href="#download" data-zh="下载" data-en="Download">下载</a><a href="https://github.com/swy2018/Aurora-Audio-Studio">GitHub</a><button id="language" aria-label="Switch language">EN</button></div>
-</nav></header>
+
+<header class="site-header">
+  <nav class="shell nav-bar" aria-label="Primary">
+    <a class="brand" href="#top">
+      <img src="assets/aurora-icon.png" width="38" height="38" alt="">
+      <span class="brand-name">Aurora <small>Audio Studio</small></span>
+      <span class="version-tag" aria-label="Version 2.3.0">2.3.0</span>
+    </a>
+    <div class="nav-links">
+      <a href="#workflows" data-zh="六大工作流" data-en="Workflows">六大工作流</a>
+      <a href="#model-center" data-zh="模型中心" data-en="Model Center">模型中心</a>
+      <a href="#download" data-zh="下载" data-en="Download">下载</a>
+      <a href="#models" data-zh="模型目录" data-en="Catalog">模型目录</a>
+      <a href="https://github.com/swy2018/Aurora-Audio-Studio" target="_blank" rel="noopener">GitHub</a>
+      <button type="button" id="language" class="lang-btn" aria-label="Switch language">EN</button>
+    </div>
+  </nav>
+</header>
+
 <main id="content">
-<section class="hero shell" id="top">
-<h1 data-zh="从一个想法，到一份作品。" data-en="From an idea to something you can hear.">从一个想法，到一份作品。</h1>
-<p class="lead" data-zh="音乐、配音、歌声、分轨、MIDI 与字幕，在 Windows 和 Mac 本地完成。" data-en="Music, voice, singing, stems, MIDI, and subtitles. Created locally on Windows and Mac.">音乐、配音、歌声、分轨、MIDI 与字幕，在 Windows 和 Mac 本地完成。</p>
-<div class="platform-actions"><a class="button" href="#windows-download">Windows <span data-zh="下载" data-en="download">下载</span><span aria-hidden="true">→</span></a><a class="button" href="#mac-download">macOS <span data-zh="下载" data-en="download">下载</span><span aria-hidden="true">→</span></a></div>
-<p class="release-line" data-zh="Windows 正式版 2.2.3 · Mac 正式版 2.2.3 · Windows 测试版 2.3.0-beta.1" data-en="Windows Stable 2.2.3 · Mac Stable 2.2.3 · Windows Beta 2.3.0-beta.1">Windows 正式版 2.2.3 · Mac 正式版 2.2.3 · Windows 测试版 2.3.0-beta.1</p>
-</section>
-<section class="shell workflows" id="workflows" aria-label="Workflows">
-<div class="workflow-tabs" role="tablist" aria-label="Workflow previews">
-<button role="tab" id="tab-music" aria-selected="true" aria-controls="workflow-panel" data-feature="music" data-zh="音乐创作" data-en="Music">音乐创作</button>
-<button role="tab" id="tab-voice" aria-selected="false" tabindex="-1" aria-controls="workflow-panel" data-feature="voice" data-zh="配音与声音克隆" data-en="Voice &amp; cloning">配音与声音克隆</button>
-<button role="tab" id="tab-singing" aria-selected="false" tabindex="-1" aria-controls="workflow-panel" data-feature="singing" data-zh="歌声转换" data-en="Singing">歌声转换</button>
-<button role="tab" id="tab-separation" aria-selected="false" tabindex="-1" aria-controls="workflow-panel" data-feature="separation" data-zh="AI 分轨" data-en="Stems">AI 分轨</button>
-<button role="tab" id="tab-transcription" aria-selected="false" tabindex="-1" aria-controls="workflow-panel" data-feature="transcription" data-zh="MIDI 扒谱" data-en="MIDI">MIDI 扒谱</button>
-<button role="tab" id="tab-subtitles" aria-selected="false" tabindex="-1" aria-controls="workflow-panel" data-feature="subtitles" data-zh="视频字幕" data-en="Subtitles">视频字幕</button>
-</div>
-<div id="workflow-panel" role="tabpanel" aria-labelledby="tab-music" class="workflow-panel">
-<div class="workflow-copy"><h2 id="workflow-title">从文字到完整歌曲</h2><p id="workflow-description">输入创作描述、歌词与风格，在本地模型工作台中完成创作。</p><dl><div><dt data-zh="输入" data-en="Input">输入</dt><dd id="workflow-input">文字、歌词与风格</dd></div><div><dt data-zh="引擎" data-en="Engine">引擎</dt><dd id="workflow-engine">ACE Music V1 Flash / ACE-Step 1.5 XL Turbo</dd></div><div><dt data-zh="输出" data-en="Output">输出</dt><dd id="workflow-output">音频文件</dd></div></dl><a href="#models" data-zh="查看平台与模型支持 →" data-en="Check platform and model support →">查看平台与模型支持 →</a></div>
-<figure><a id="workflow-image-link" href="assets/mac-2.1.0-music.png" target="_blank" rel="noopener"><img id="workflow-image" src="assets/mac-2.1.0-music.png" width="1365" height="945" alt="Aurora Mac 音乐创作实机界面"></a><figcaption data-zh="Mac 2.1.0 实机界面。点击查看原图，安装包版本见下载区。" data-en="Mac 2.1.0 interface. Click to view the original; see Downloads for package versions.">Mac 2.1.0 实机界面。点击查看原图，安装包版本见下载区。</figcaption></figure>
-</div>
-</section>
-<section class="shell download" id="download">
-<div class="section-heading"><h2 data-zh="选择适合你设备的版本。" data-en="Choose your platform.">选择适合你设备的版本。</h2><p data-zh="Windows 正式版为 2.2.3（测试版 2.3.0-beta.1），Mac 正式版为 2.2.3（已签名并通过 Apple 公证；macOS 仅随正式版发布）。模型按需下载。" data-en="Windows Stable is 2.2.3 (Beta 2.3.0-beta.1); Mac Stable is 2.2.3, signed and notarized (macOS ships on formal releases only). Download models as needed.">Windows 正式版为 2.2.3（测试版 2.3.0-beta.1），Mac 正式版为 2.2.3（已签名并通过 Apple 公证；macOS 仅随正式版发布）。模型按需下载。</p></div>
-<label class="channel-label" for="download-channel"><span data-zh="下载通道" data-en="Download channel">下载通道</span><select id="download-channel"><option value="stable" data-zh="正式版（推荐）" data-en="Stable (recommended)">正式版（推荐）</option><option value="beta" data-zh="测试版（含正式版）" data-en="Beta (includes Stable)">测试版（含正式版）</option></select></label>
-<div class="platform-grid">
-<article id="windows-download"><h3>Windows</h3><p>Windows 10 / 11 · x64</p><dl><div><dt data-zh="加速" data-en="Acceleration">加速</dt><dd data-zh="NVIDIA RTX 推荐，按模型要求选择" data-en="NVIDIA RTX recommended; requirements vary by model">NVIDIA RTX 推荐，按模型要求选择</dd></div><div><dt data-zh="安装" data-en="Install">安装</dt><dd data-zh="标准 EXE 安装程序" data-en="Standard EXE installer">标准 EXE 安装程序</dd></div><div><dt data-zh="签名" data-en="Signing">签名</dt><dd data-zh="当前 Windows 包未签名" data-en="Windows packages are currently unsigned">当前 Windows 包未签名</dd></div></dl><a class="button package-link" id="download-windows" href="https://github.com/swy2018/Aurora-Audio-Studio/releases" data-zh="查看 Windows 发布包" data-en="View Windows releases">查看 Windows 发布包</a><p id="windows-version" class="package-status" aria-live="polite"></p><a id="checksum-windows" hidden>SHA-256</a></article>
-<article id="mac-download"><h3>macOS</h3><p>macOS 26+ · Apple Silicon</p><dl><div><dt data-zh="加速" data-en="Acceleration">加速</dt><dd data-zh="Apple Silicon · 按模型使用 MPS / MLX / CPU" data-en="Apple Silicon · MPS / MLX / CPU depending on model">Apple Silicon · 按模型使用 MPS / MLX / CPU</dd></div><div><dt data-zh="安装" data-en="Install">安装</dt><dd data-zh="打开 DMG，拖入 Applications" data-en="Open the DMG and drag into Applications">打开 DMG，拖入 Applications</dd></div><div><dt data-zh="签名" data-en="Signing">签名</dt><dd data-zh="Developer ID 签名与 Apple 公证" data-en="Developer ID signed and Apple notarized">Developer ID 签名与 Apple 公证</dd></div></dl><a class="button package-link" id="download-mac" href="https://github.com/swy2018/Aurora-Audio-Studio/releases" data-zh="查看 Mac 发布包" data-en="View Mac releases">查看 Mac 发布包</a><p id="mac-version" class="package-status" aria-live="polite"></p><a id="checksum-mac" hidden>SHA-256</a></article>
-</div><p class="download-note" data-zh="安装前预留模型中心建议的空间。Beta 可能不稳定；切回正式版不会自动降级。系统权限提示由你确认。" data-en="Reserve the storage recommended by Model Center. Betas may be unstable. Returning to Stable never silently downgrades; system permission prompts require your approval.">安装前预留模型中心建议的空间。Beta 可能不稳定；切回正式版不会自动降级。系统权限提示由你确认。</p>
-</section>
-<section class="shell local-section"><div><h2 data-zh="模型在本地，成果归你管理。" data-en="Local models. Results under your control.">模型在本地，成果归你管理。</h2><p data-zh="从一段音频开始创作，在成品库试听、校对字幕、查看 MIDI 信息并导出结果。任务保留素材和参数，模型可按需安装和更新。" data-en="Start with an audio file, then preview audio, review subtitles, inspect MIDI, and export from the results library. Tasks retain inputs and settings. Install and update models as needed.">从一段音频开始创作，在成品库试听、校对字幕、查看 MIDI 信息并导出结果。任务保留素材和参数，模型可按需安装和更新。</p><p data-zh="应用不提供云端生成服务。安装下载会连接 GitHub、Hugging Face、PyPI 等来源；指定依赖可使用经官方摘要校验的备用镜像。" data-en="Aurora has no cloud-generation service. Setup downloads use GitHub, Hugging Face, PyPI and documented sources; a specified dependency may use a mirror with official checksum verification.">应用不提供云端生成服务。安装下载会连接 GitHub、Hugging Face、PyPI 等来源；指定依赖可使用经官方摘要校验的备用镜像。</p></div><figure><a href="assets/mac-2.1.0-home.png" target="_blank" rel="noopener"><img src="assets/mac-2.1.0-home.png" width="1365" height="945" loading="lazy" alt="Aurora Mac 首页实机截图" data-alt-zh="Aurora Mac 首页实机截图" data-alt-en="Real Aurora Mac home screen"></a><figcaption data-zh="Mac 2.1.0 首页 · 六个功能无需先新建项目" data-en="Mac 2.1.0 home · Six workflows, no project setup required">Mac 2.1.0 首页 · 六个功能无需先新建项目</figcaption></figure></section>
-<section class="shell" id="models"><h2 data-zh="模型支持与使用要求" data-en="Model support and requirements">模型支持与使用要求</h2><p data-zh="模型中心分别显示安装状态和运行验证记录。标注为“仅模型管理”的六个模型目前仅支持下载与管理，不能在 Aurora 内生成内容。" data-en="Model Center shows installation status and execution checks separately. Six models marked management-only support downloads and management, not generation within Aurora.">模型中心分别显示安装状态和运行验证记录。标注为“仅模型管理”的六个模型目前仅支持下载与管理，不能在 Aurora 内生成内容。</p><p data-zh="MiniMax-Music3 当前需要 CUDA；Faster-Whisper XXL 不支持 Mac。Mac 字幕功能使用 Whisper。生成结果可能因硬件、模型精度和随机设置而不同。" data-en="MiniMax-Music3 currently requires CUDA, and Faster-Whisper XXL is not available on Mac. Mac subtitles use Whisper. Results may vary with hardware, model precision, and random settings.">MiniMax-Music3 当前需要 CUDA；Faster-Whisper XXL 不支持 Mac。Mac 字幕功能使用 Whisper。生成结果可能因硬件、模型精度和随机设置而不同。</p>
-<details><summary data-zh="查看模型目录与许可证" data-en="View model catalog and licenses">查看模型目录与许可证</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Model catalog"><table><thead><tr><th data-zh="模型" data-en="Model">模型</th><th>Windows</th><th>Mac</th><th data-zh="许可证" data-en="License">许可证</th></tr></thead><tbody id="models-body"></tbody></table></div><p id="model-status"><a href="capabilities.json" data-zh="打开模型数据" data-en="Open model data">打开模型数据</a></p></details></section>
-<section class="shell update-section"><div><h2 data-zh="选择适合你的更新通道。" data-en="Choose your update channel.">选择适合你的更新通道。</h2><p data-zh="在设置中选择适合你的更新通道：正式版适合日常使用，Beta 提供预发布版本。保存设置后，Aurora 会按所选通道检查更新，并提供对应系统的安装包。" data-en="Choose an update channel in Settings: Stable for everyday use, or Beta for prerelease versions. After saving, Aurora checks your selected channel and offers the installer for your operating system.">在设置中选择适合你的更新通道：正式版适合日常使用，Beta 提供预发布版本。保存设置后，Aurora 会按所选通道检查更新，并提供对应系统的安装包。</p><a href="https://github.com/swy2018/Aurora-Audio-Studio/issues/new/choose" data-zh="反馈问题与建议 →" data-en="Report an issue or share feedback →">反馈问题与建议 →</a></div><figure><a href="assets/mac-2.1.0-settings.png" target="_blank" rel="noopener"><img src="assets/mac-2.1.0-settings.png" width="1365" height="945" loading="lazy" alt="Aurora Mac 更新通道设置" data-alt-zh="Aurora Mac 更新通道设置" data-alt-en="Aurora Mac update channel settings"></a><figcaption data-zh="Mac 2.1.0 设置 · 默认使用正式版通道" data-en="Mac 2.1.0 Settings · Stable channel by default">Mac 2.1.0 设置 · 默认使用正式版通道</figcaption></figure></section>
+  <section class="hero shell" id="top">
+    <div class="hero-copy">
+      <p class="hero-meta" data-zh="Mineral Studio · Windows &amp; macOS 本地 AI 音频工作台" data-en="Mineral Studio · Local AI Audio Workspace for Windows &amp; macOS">Mineral Studio · Windows &amp; macOS 本地 AI 音频工作台</p>
+      <h1 data-zh="从一个想法，到一份作品。" data-en="From an idea to something you can hear.">从一个想法，到一份作品。</h1>
+      <p class="lead" data-zh="把音乐创作、AI 配音与声音克隆、歌声转换、分轨、MIDI 扒谱与视频字幕收进同一个本地工作台。不依赖云端生成，素材、模型与成品全程留在你的硬盘上。" data-en="Music, voice cloning, singing conversion, stem separation, MIDI transcription, and video subtitles inside one calm local studio. No cloud generation — every source file, model, and master stays on your disk.">把音乐创作、AI 配音与声音克隆、歌声转换、分轨、MIDI 扒谱与视频字幕收进同一个本地工作台。不依赖云端生成，素材、模型与成品全程留在你的硬盘上。</p>
+      <div class="platform-actions">
+        <a class="button button-primary" href="#windows-download">
+          <span>Windows <span data-zh="下载" data-en="Download">下载</span></span>
+          <span class="arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="button button-primary" href="#mac-download">
+          <span>macOS <span data-zh="下载" data-en="Download">下载</span></span>
+          <span class="arrow" aria-hidden="true">→</span>
+        </a>
+      </div>
+      <p class="release-line" data-zh="Windows 正式版 2.3.0 · macOS（Apple Silicon）公证正式版 2.3.0" data-en="Windows Stable 2.3.0 · macOS (Apple Silicon) Notarized Stable 2.3.0">Windows 正式版 2.3.0 · macOS（Apple Silicon）公证正式版 2.3.0</p>
+    </div>
+
+    <figure class="studio-frame hero-frame">
+      <a href="assets/win-2.3.0-home.png" target="_blank" rel="noopener">
+        <img src="assets/win-2.3.0-home.png" width="1600" height="1028" fetchpriority="high" alt="Aurora Audio Studio Windows 2.3.0 实机首页" data-alt-zh="Aurora Audio Studio Windows 2.3.0 实机首页" data-alt-en="Real Aurora Audio Studio Windows 2.3.0 home interface">
+      </a>
+      <figcaption data-zh="Windows 2.3.0 实机首页 · 全新 Mineral Studio 浅色设计体系与四步创作管线，六个功能独立直达，无需先新建工程。" data-en="Real Windows 2.3.0 Home · Mineral Studio design system with a 4-stage production pipeline and six direct workflows — no project boilerplate required.">Windows 2.3.0 实机首页 · 全新 Mineral Studio 浅色设计体系与四步创作管线，六个功能独立直达，无需先新建工程。</figcaption>
+    </figure>
+  </section>
+
+  <section class="shell section-block workflows" id="workflows" aria-labelledby="workflows-heading">
+    <div class="section-header">
+      <h2 id="workflows-heading" data-zh="六个独立工作流，一套统一交互。" data-en="Six dedicated workflows. One unified studio.">六个独立工作流，一套统一交互。</h2>
+      <p data-zh="内嵌模型工作台与原生壳层共享 Mineral Studio 视觉与操作习惯：左侧沉浸创作、右侧可折叠引擎面板、批处理队列与一键转入后续流程。" data-en="Embedded AI workbenches and native tools share Mineral Studio styling and ergonomics: collapsible engine inspector, batch queue above the fold, and one-click downstream handoff.">内嵌模型工作台与原生壳层共享 Mineral Studio 视觉与操作习惯：左侧沉浸创作、右侧可折叠引擎面板、批处理队列与一键转入后续流程。</p>
+    </div>
+
+    <div class="workflow-tabs-shell">
+      <div class="workflow-tabs" role="tablist" aria-label="Workflow previews">
+        <button type="button" role="tab" id="tab-music" aria-selected="true" data-feature="music" data-zh="音乐创作" data-en="Music">音乐创作</button>
+        <button type="button" role="tab" id="tab-voice" aria-selected="false" tabindex="-1" data-feature="voice" data-zh="配音与声音克隆" data-en="Voice &amp; Cloning">配音与声音克隆</button>
+        <button type="button" role="tab" id="tab-singing" aria-selected="false" tabindex="-1" data-feature="singing" data-zh="歌声转换" data-en="Singing">歌声转换</button>
+        <button type="button" role="tab" id="tab-separation" aria-selected="false" tabindex="-1" data-feature="separation" data-zh="AI 分轨" data-en="Stems">AI 分轨</button>
+        <button type="button" role="tab" id="tab-transcription" aria-selected="false" tabindex="-1" data-feature="transcription" data-zh="MIDI 扒谱" data-en="MIDI &amp; Score">MIDI 扒谱</button>
+        <button type="button" role="tab" id="tab-subtitles" aria-selected="false" tabindex="-1" data-feature="subtitles" data-zh="视频字幕" data-en="Subtitles">视频字幕</button>
+      </div>
+    </div>
+
+    <div id="workflow-panel" role="tabpanel" aria-labelledby="tab-music" class="workflow-panel">
+      <div class="workflow-copy surface-card">
+        <h3 id="workflow-title">从文字到完整歌曲</h3>
+        <p id="workflow-description">输入创作描述、歌词与风格，在统一的本地模型工作台中直接生成完整歌曲与编曲。</p>
+        <dl class="spec-ledger">
+          <div>
+            <dt data-zh="输入" data-en="Input">输入</dt>
+            <dd id="workflow-input">文字描述、歌词与风格</dd>
+          </div>
+          <div>
+            <dt data-zh="默认引擎" data-en="Default">默认引擎</dt>
+            <dd id="workflow-engine">ACE Music V1 Flash</dd>
+          </div>
+          <div>
+            <dt data-zh="可选引擎" data-en="Optional">可选引擎</dt>
+            <dd id="workflow-optional">ACE-Step 1.5 XL Turbo · MiniMax-Music3</dd>
+          </div>
+          <div>
+            <dt data-zh="输出" data-en="Output">输出</dt>
+            <dd id="workflow-output">本地音频文件（成品库统一试听与导出）</dd>
+          </div>
+        </dl>
+        <a class="inline-link" href="#models" data-zh="查看 28 个模型与双平台支持 →" data-en="Inspect all 28 models and platform support →">查看 28 个模型与双平台支持 →</a>
+      </div>
+
+      <figure class="studio-frame">
+        <a id="workflow-image-link" href="assets/win-2.3.0-music.png" target="_blank" rel="noopener">
+          <img id="workflow-image" src="assets/win-2.3.0-music.png" width="1600" height="1028" loading="lazy" alt="Aurora Windows 2.3.0 音乐创作实机界面">
+        </a>
+        <figcaption id="workflow-caption" data-zh="Windows 2.3.0 实机界面 · 点击查看原图，安装包版本以页面下方下载区为准。" data-en="Real Windows 2.3.0 interface · Click for full resolution; see Downloads below for exact package versions.">Windows 2.3.0 实机界面 · 点击查看原图，安装包版本以页面下方下载区为准。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="shell section-block split-feature" id="model-center" aria-labelledby="model-center-heading">
+    <div class="split-copy">
+      <h2 id="model-center-heading" data-zh="模型在本地，状态透明可控。" data-en="Local models, verified and transparent.">模型在本地，状态透明可控。</h2>
+      <p data-zh="模型中心将 28 个创作引擎与运行组件按工作流清晰分组，独立展示「文件是否齐全」与「本机是否验证运行」，下载前明确给出显存建议、磁盘空间与上游许可。" data-en="Model Center organizes 28 engines and runtimes by workflow, tracking file readiness separately from verified local runs while disclosing VRAM, disk space, and upstream licenses upfront.">模型中心将 28 个创作引擎与运行组件按工作流清晰分组，独立展示「文件是否齐全」与「本机是否验证运行」，下载前明确给出显存建议、磁盘空间与上游许可。</p>
+      <ul class="fact-list">
+        <li data-zh="更新检查内置 GitHub API 403/429 限流自动降级（git ls-remote 与官方发布页），批量检查稳定可靠。" data-en="Automatic fallback on GitHub API 403/429 rate limits via git ls-remote and release metadata keeps batch checks reliable.">更新检查内置 GitHub API 403/429 限流自动降级（git ls-remote 与官方发布页），批量检查稳定可靠。</li>
+        <li data-zh="托管模型支持原子安装与环境保留机制：更新失败不破坏现有模型，并支持回退至上一可用版本（独立 CLI 引擎按官方版本管理）。" data-en="Managed models use transactional updates that keep working environments intact on failure and support rollback (standalone CLI engines follow upstream releases).">托管模型支持原子安装与环境保留机制：更新失败不破坏现有模型，并支持回退至上一可用版本（独立 CLI 引擎按官方版本管理）。</li>
+        <li data-zh="无云端生成服务：所有推理与转码在你的设备完成，仅安装和检查更新时访问公开模型源。" data-en="Zero cloud generation: all inference and transcoding happen locally; network access is used only for updates and model downloads.">无云端生成服务：所有推理与转码在你的设备完成，仅安装和检查更新时访问公开模型源。</li>
+      </ul>
+    </div>
+    <figure class="studio-frame">
+      <a href="assets/win-2.3.0-models.png" target="_blank" rel="noopener">
+        <img src="assets/win-2.3.0-models.png" width="1600" height="1028" loading="lazy" alt="Aurora Windows 2.3.0 模型中心实机界面" data-alt-zh="Aurora Windows 2.3.0 模型中心实机界面" data-alt-en="Real Aurora Windows 2.3.0 Model Center screen">
+      </a>
+      <figcaption data-zh="Windows 2.3.0 模型中心 · 统一管理 28 个引擎的安装、校验、更新与回退。" data-en="Windows 2.3.0 Model Center · Install, verify, update, and roll back 28 components in one ledger.">Windows 2.3.0 模型中心 · 统一管理 28 个引擎的安装、校验、更新与回退。</figcaption>
+    </figure>
+  </section>
+
+  <section class="shell section-block download" id="download" aria-labelledby="download-heading">
+    <div class="download-header">
+      <div class="section-header">
+        <h2 id="download-heading" data-zh="选择适合你设备的版本。" data-en="Choose your platform.">选择适合你设备的版本。</h2>
+        <p data-zh="Windows 与 macOS 正式版均为 2.3.0；macOS 安装包已通过 Apple Developer ID 签名与公证（macOS 仅随正式版发布）。模型按需安装，不随安装包捆绑。" data-en="Both Windows and macOS Stable are 2.3.0. The macOS DMG is Developer ID signed and Apple notarized (macOS ships on formal releases only). Models download on demand.">Windows 与 macOS 正式版均为 2.3.0；macOS 安装包已通过 Apple Developer ID 签名与公证（macOS 仅随正式版发布）。模型按需安装，不随安装包捆绑。</p>
+      </div>
+      <label class="channel-label" for="download-channel">
+        <span data-zh="下载通道" data-en="Channel">下载通道</span>
+        <select id="download-channel">
+          <option value="stable" data-zh="正式版（推荐）" data-en="Stable (recommended)">正式版（推荐）</option>
+          <option value="beta" data-zh="测试版（含正式版）" data-en="Beta (includes Stable)">测试版（含正式版）</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="platform-grid">
+      <article id="windows-download" class="surface-card platform-card">
+        <div class="platform-card-top">
+          <h3>Windows</h3>
+          <span class="platform-arch">Windows 10 / 11 · x64</span>
+        </div>
+        <dl class="spec-ledger">
+          <div>
+            <dt data-zh="加速" data-en="GPU">加速</dt>
+            <dd data-zh="推荐 NVIDIA RTX（CUDA），按模型需求匹配显存" data-en="NVIDIA RTX (CUDA) recommended; VRAM depends on model">推荐 NVIDIA RTX（CUDA），按模型需求匹配显存</dd>
+          </div>
+          <div>
+            <dt data-zh="安装" data-en="Install">安装</dt>
+            <dd data-zh="标准 EXE 安装程序，内置 uv / Git / FFmpeg / SoX" data-en="Standard EXE installer with bundled uv, Git, FFmpeg &amp; SoX">标准 EXE 安装程序，内置 uv / Git / FFmpeg / SoX</dd>
+          </div>
+          <div>
+            <dt data-zh="签名" data-en="Signing">签名</dt>
+            <dd data-zh="当前 Windows 包未签名，随附 SHA-256 校验文件" data-en="Unsigned Windows installer; verified SHA-256 provided">当前 Windows 包未签名，随附 SHA-256 校验文件</dd>
+          </div>
+        </dl>
+        <div class="platform-cta">
+          <a class="button button-primary package-link" id="download-windows" href="https://github.com/swy2018/Aurora-Audio-Studio/releases" data-zh="查看 Windows 发布包" data-en="View Windows releases">查看 Windows 发布包</a>
+          <div class="package-meta">
+            <p id="windows-version" class="package-status" aria-live="polite"></p>
+            <a id="checksum-windows" class="checksum-link" hidden>SHA-256</a>
+          </div>
+        </div>
+      </article>
+
+      <article id="mac-download" class="surface-card platform-card">
+        <div class="platform-card-top">
+          <h3>macOS</h3>
+          <span class="platform-arch">macOS 26+ · Apple Silicon</span>
+        </div>
+        <dl class="spec-ledger">
+          <div>
+            <dt data-zh="加速" data-en="Silicon">加速</dt>
+            <dd data-zh="Apple Silicon · 按模型自动启用 MPS / MLX / CPU" data-en="Apple Silicon · MPS / MLX / CPU depending on engine">Apple Silicon · 按模型自动启用 MPS / MLX / CPU</dd>
+          </div>
+          <div>
+            <dt data-zh="安装" data-en="Install">安装</dt>
+            <dd data-zh="打开 DMG，拖入 Applications 即可使用" data-en="Open DMG and drag Aurora into Applications">打开 DMG，拖入 Applications 即可使用</dd>
+          </div>
+          <div>
+            <dt data-zh="签名" data-en="Signing">签名</dt>
+            <dd data-zh="Apple Developer ID 签名与公证，随附 SHA-256" data-en="Apple Developer ID signed &amp; notarized with SHA-256">Apple Developer ID 签名与公证，随附 SHA-256</dd>
+          </div>
+        </dl>
+        <div class="platform-cta">
+          <a class="button button-primary package-link" id="download-mac" href="https://github.com/swy2018/Aurora-Audio-Studio/releases" data-zh="查看 Mac 发布包" data-en="View Mac releases">查看 Mac 发布包</a>
+          <div class="package-meta">
+            <p id="mac-version" class="package-status" aria-live="polite"></p>
+            <a id="checksum-mac" class="checksum-link" hidden>SHA-256</a>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <p class="download-note" data-zh="安装大型模型前请预留模型中心建议的磁盘空间。切换回正式版通道不会自动降级；系统权限与安装确认均由你亲自操作。" data-en="Reserve the storage recommended in Model Center before installing large weights. Returning to Stable never silently downgrades; OS permission prompts always require your approval.">安装大型模型前请预留模型中心建议的磁盘空间。切换回正式版通道不会自动降级；系统权限与安装确认均由你亲自操作。</p>
+  </section>
+
+  <section class="shell section-block" id="models" aria-labelledby="models-heading">
+    <div class="section-header">
+      <h2 id="models-heading" data-zh="模型支持与上游许可" data-en="Model catalog and licenses">模型支持与上游许可</h2>
+      <p data-zh="标注为「仅模型管理」的六个模型目前支持下载、校验与维护，不在 Aurora 内直接生成内容。MiniMax-Music3 当前需 NVIDIA CUDA；Faster-Whisper XXL 仅支持 Windows，macOS 字幕使用原生 Whisper。" data-en="Six models marked Management only support download and maintenance without in-app generation. MiniMax-Music3 currently requires NVIDIA CUDA; Faster-Whisper XXL is Windows-only, while macOS uses native Whisper.">标注为「仅模型管理」的六个模型目前支持下载、校验与维护，不在 Aurora 内直接生成内容。MiniMax-Music3 当前需 NVIDIA CUDA；Faster-Whisper XXL 仅支持 Windows，macOS 字幕使用原生 Whisper。</p>
+    </div>
+    <details class="surface-card catalog-disclosure">
+      <summary data-zh="展开全部 28 个模型接入状态与许可证" data-en="View all 28 model interfaces and licenses">展开全部 28 个模型接入状态与许可证</summary>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Model catalog">
+        <table>
+          <thead>
+            <tr>
+              <th data-zh="模型" data-en="Model">模型</th>
+              <th>Windows</th>
+              <th>macOS</th>
+              <th data-zh="上游许可" data-en="License">上游许可</th>
+            </tr>
+          </thead>
+          <tbody id="models-body"></tbody>
+        </table>
+      </div>
+      <p id="model-status"><a href="capabilities.json" data-zh="查看原始 capabilities.json" data-en="Open raw capabilities.json">查看原始 capabilities.json</a></p>
+    </details>
+  </section>
+
+  <section class="shell section-block split-feature" id="updates" aria-labelledby="updates-heading">
+    <div class="split-copy">
+      <h2 id="updates-heading" data-zh="清晰可控的更新与回退。" data-en="Predictable updates and safe rollback.">清晰可控的更新与回退。</h2>
+      <p data-zh="在设置中随时切换界面语言（简体中文、繁体中文、English、日本語）、浅色/深色主题、存储路径与更新通道。正式版通道稳定可靠，也支持一键回退至上一个正式版，全程保留你的模型与成品。" data-en="Switch between four languages, Light or Dark themes, storage roots, and Stable or Beta update channels anytime. Roll back to the previous stable release with one confirmation while keeping models and results intact.">在设置中随时切换界面语言（简体中文、繁体中文、English、日本語）、浅色/深色主题、存储路径与更新通道。正式版通道稳定可靠，也支持一键回退至上一个正式版，全程保留你的模型与成品。</p>
+      <div class="text-links">
+        <a class="inline-link" href="assets/win-2.3.0-about.png" target="_blank" rel="noopener" data-zh="查看 2.3.0 关于界面截图 →" data-en="View 2.3.0 About screen →">查看 2.3.0 关于界面截图 →</a>
+        <a class="inline-link" href="https://github.com/swy2018/Aurora-Audio-Studio/issues/new/choose" target="_blank" rel="noopener" data-zh="反馈问题与建议 →" data-en="Report an issue or feedback →">反馈问题与建议 →</a>
+      </div>
+    </div>
+    <figure class="studio-frame">
+      <a href="assets/win-2.3.0-settings.png" target="_blank" rel="noopener">
+        <img src="assets/win-2.3.0-settings.png" width="1600" height="1028" loading="lazy" alt="Aurora Windows 2.3.0 设置与更新通道实机界面" data-alt-zh="Aurora Windows 2.3.0 设置与更新通道实机界面" data-alt-en="Real Aurora Windows 2.3.0 Settings and update channel screen">
+      </a>
+      <figcaption data-zh="Windows 2.3.0 设置界面 · 语言即时生效，默认启用正式版更新通道。" data-en="Windows 2.3.0 Settings · Instant language switching and Stable updates by default.">Windows 2.3.0 设置界面 · 语言即时生效，默认启用正式版更新通道。</figcaption>
+    </figure>
+  </section>
 </main>
-<footer class="shell"><a class="brand" href="#top">Aurora Audio Studio 2.0</a><p data-zh="为 Windows 与 Mac 的本地创作者而做。" data-en="For local creators on Windows and Mac.">为 Windows 与 Mac 的本地创作者而做。</p><div><a href="https://github.com/swy2018/Aurora-Audio-Studio">源码 / Source</a><a href="https://github.com/swy2018/Aurora-Audio-Studio/blob/main/PRIVACY.md">隐私 / Privacy</a><a href="https://github.com/swy2018/Aurora-Audio-Studio/blob/main/LICENSE">GPL-3.0</a><a href="release-notes.md">更新日志 / Changelog</a></div></footer>
-</body></html>
+
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div>
+      <a class="brand" href="#top">
+        <img src="assets/aurora-icon.png" width="32" height="32" alt="">
+        <span class="brand-name">Aurora Audio Studio</span>
+      </a>
+      <p class="footer-tagline" data-zh="为 Windows 与 macOS 的本地声音创作者而做 · GNU GPL v3.0 开源。" data-en="Built for local sound creators on Windows and macOS · Open source under GNU GPL v3.0.">为 Windows 与 macOS 的本地声音创作者而做 · GNU GPL v3.0 开源。</p>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/swy2018/Aurora-Audio-Studio" target="_blank" rel="noopener" data-zh="GitHub 源码" data-en="Source">GitHub 源码</a>
+      <a href="https://github.com/swy2018/Aurora-Audio-Studio/blob/main/PRIVACY.md" target="_blank" rel="noopener" data-zh="隐私说明" data-en="Privacy">隐私说明</a>
+      <a href="https://github.com/swy2018/Aurora-Audio-Studio/blob/main/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener" data-zh="签名政策" data-en="Signing">签名政策</a>
+      <a href="https://github.com/swy2018/Aurora-Audio-Studio/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0</a>
+      <a href="release-notes.md" data-zh="更新日志" data-en="Release notes">更新日志</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AuroraAudioStudio.Models;
@@ -24,12 +25,26 @@ public sealed partial class ModelUpdateService
             ?? throw new IOException("暂时无法读取 GitHub 上游版本");
         var commit = release.Commit;
         var date = release.DateVersion;
-        if (release.Tag.Length > 0)
+        if (release.Tag.Length > 0 && !Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$"))
         {
             var url = $"https://api.github.com/repos/{release.Owner}/{release.Repository}/commits/{Uri.EscapeDataString(release.Tag)}";
-            using var document = JsonDocument.Parse(await metadataClient.GetStringAsync(url, token));
-            commit = document.RootElement.GetProperty("sha").GetString() ?? "";
-            date = DateTimeOffset.Parse(document.RootElement.GetProperty("commit").GetProperty("committer").GetProperty("date").GetString()!, System.Globalization.CultureInfo.InvariantCulture).UtcDateTime.ToString("yyyy.MM.dd");
+            var (status, body) = await GetGitHubApiAsync(url, token);
+            if (IsGitHubRateLimit(status))
+            {
+                var exactCommit = await ResolveGitTagCommitViaLsRemoteAsync(release.Owner, release.Repository, release.Tag, token);
+                if (!string.IsNullOrEmpty(exactCommit))
+                    commit = exactCommit;
+            }
+            else if (status == HttpStatusCode.OK)
+            {
+                using var document = JsonDocument.Parse(body);
+                commit = document.RootElement.GetProperty("sha").GetString() ?? "";
+                date = DateTimeOffset.Parse(document.RootElement.GetProperty("commit").GetProperty("committer").GetProperty("date").GetString()!, System.Globalization.CultureInfo.InvariantCulture).UtcDateTime.ToString("yyyy.MM.dd");
+            }
+            else
+            {
+                throw new IOException("暂时无法读取 GitHub 上游版本");
+            }
         }
         if (!Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$")) throw new InvalidDataException("Invalid upstream source revision.");
         return new(repository, commit.ToLowerInvariant(), release.Tag, date);
@@ -77,11 +92,32 @@ public sealed partial class ModelUpdateService
         if (installed is not null && !current)
         {
             var repo = new Uri(latest.Repository).AbsolutePath.Trim('/')[..^4];
-            using var comparison = JsonDocument.Parse(await metadataClient.GetStringAsync($"https://api.github.com/repos/{repo}/compare/{installed.Commit}...{latest.Commit}", token));
-            var status = comparison.RootElement.GetProperty("status").GetString();
-            if (status is not ("ahead" or "behind" or "identical")) return new(false, "无法读取已安装版本", "unverified");
-            ahead = status == "behind";
-            current = status is "behind" or "identical";
+            var (compareStatus, compareBody) = await GetGitHubApiAsync($"https://api.github.com/repos/{repo}/compare/{installed.Commit}...{latest.Commit}", token);
+            if (IsGitHubRateLimit(compareStatus))
+            {
+                var localTag = !string.IsNullOrWhiteSpace(installed.Tag) ? installed.Tag : localVersion;
+                if (TryParseStrictVersion(localTag, out var localVer) && TryParseStrictVersion(latest.Tag, out var targetVer) && localVer != targetVer)
+                {
+                    ahead = localVer > targetVer;
+                    current = localVer > targetVer;
+                }
+                else
+                {
+                    return new(false, "无法读取已安装版本", "unverified");
+                }
+            }
+            else if (compareStatus == HttpStatusCode.OK)
+            {
+                using var comparison = JsonDocument.Parse(compareBody);
+                var status = comparison.RootElement.GetProperty("status").GetString();
+                if (status is not ("ahead" or "behind" or "identical")) return new(false, "无法读取已安装版本", "unverified");
+                ahead = status == "behind";
+                current = status is "behind" or "identical";
+            }
+            else
+            {
+                throw new IOException("暂时无法读取 GitHub 上游版本");
+            }
         }
         else if (installed is null)
         {
@@ -99,12 +135,26 @@ public sealed partial class ModelUpdateService
             // Formal releases remain the automatic-update target. Surface newer
             // unreleased maintenance code separately instead of silently installing it.
             var repo = new Uri(latest.Repository).AbsolutePath.Trim('/')[..^4];
-            using var document = JsonDocument.Parse(await metadataClient.GetStringAsync($"https://api.github.com/repos/{repo}/commits?per_page=1", token));
-            var head = document.RootElement[0];
-            var commit = head.GetProperty("sha").GetString() ?? "";
-            if (!Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$")) throw new InvalidDataException("Invalid upstream source revision.");
-            if (commit != latest.Commit)
-                message += " " + text.Format("modelUnreleasedSource", commit[..8]);
+            var parts = repo.Split('/', 2);
+            string commit = "";
+            var (headStatus, headBody) = await GetGitHubApiAsync($"https://api.github.com/repos/{repo}/commits?per_page=1", token);
+            if (IsGitHubRateLimit(headStatus))
+            {
+                if (parts.Length == 2)
+                    commit = await ResolveGitHeadViaLsRemoteAsync(parts[0], parts[1], token) ?? "";
+            }
+            else if (headStatus == HttpStatusCode.OK)
+            {
+                using var document = JsonDocument.Parse(headBody);
+                var head = document.RootElement[0];
+                commit = head.GetProperty("sha").GetString() ?? "";
+            }
+            if (!string.IsNullOrEmpty(commit))
+            {
+                if (!Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$")) throw new InvalidDataException("Invalid upstream source revision.");
+                if (commit != latest.Commit)
+                    message += " " + text.Format("modelUnreleasedSource", commit[..8]);
+            }
         }
         return new(true, message + " " + text.Get("modelWeightsSeparate"), current ? "current" : "available");
     }

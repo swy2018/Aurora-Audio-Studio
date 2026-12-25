@@ -32,7 +32,13 @@ public partial class App : Application
     public App()
     {
         UpdateRelaunch.HandleBeforeStartup();
-        singleInstance = new();
+        var defaultRoot = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aurora Audio Studio")));
+        var activeRoot = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(SettingsService.DefaultDataRoot));
+        var instanceKey = string.Equals(activeRoot, defaultRoot, StringComparison.OrdinalIgnoreCase)
+            ? SingleInstanceGuard.ApplicationKey
+            : SingleInstanceGuard.ApplicationKey + "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(activeRoot.ToUpperInvariant())))[..12];
+        singleInstance = new(instanceKey);
         Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = new SettingsService().EffectiveLanguage();
         InitializeComponent();
         UnhandledException += (_, args) =>
@@ -55,7 +61,8 @@ public partial class App : Application
     {
         if (!singleInstance.IsPrimary) { singleInstance.SignalPrimary(); Exit(); return; }
         MainWindow = new MainWindow();
-        MainWindow.Activate();
+        if (Environment.GetEnvironmentVariable("AURORA_NO_ACTIVATE") == "1") MainWindow.AppWindow.Show(false);
+        else MainWindow.Activate();
         singleInstance.Listen(() => MainWindow.DispatcherQueue.TryEnqueue(MainWindow.BringToFront));
     }
 }

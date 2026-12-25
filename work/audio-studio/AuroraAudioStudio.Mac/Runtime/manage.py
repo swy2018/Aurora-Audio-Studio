@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -181,24 +182,49 @@ def _install_acemusic_flash(base, update=False):
         _import_external_acemusic(base, ext_bin, ext_models)
         return
     emit("progress", model="ace-music-flash", stage="正在获取 ACE Music V1 Flash 官方发行版")
-    headers = {"User-Agent": "Aurora-Audio-Studio", "Accept": "application/vnd.github+json"}
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token.strip()}"
-    req = urllib.request.Request("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest", headers=headers)
-    with urllib.request.urlopen(req, timeout=45) as resp:
-        rel = json.load(resp)
-    tag = rel["tag_name"]
-    asset = next((a for a in rel.get("assets", []) if a["name"] == "acemusic-darwin-arm64.tar.gz"), None)
-    if not asset:
-        raise RuntimeError("官方发行版缺少 acemusic-darwin-arm64.tar.gz。")
-    expected = (asset.get("digest") or "").removeprefix("sha256:")
+    import urllib.error
+    try:
+        rel = source_updates.metadata("https://api.github.com/repos/ACE-Music/ACE-Music-V1-Flash/releases/latest")
+        tag = rel["tag_name"]
+        asset = next((a for a in rel.get("assets", []) if a["name"] == "acemusic-darwin-arm64.tar.gz"), None)
+        if not asset:
+            raise RuntimeError("官方发行版缺少 acemusic-darwin-arm64.tar.gz。")
+        download_url = asset["browser_download_url"]
+        expected = (asset.get("digest") or "").removeprefix("sha256:")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+            raise RuntimeError("官方发行版缺少有效的 SHA-256 校验摘要，已停止安装。")
+    except urllib.error.HTTPError as err:
+        if err.code not in (403, 429):
+            raise
+        latest_req = urllib.request.Request("https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest", headers={"User-Agent": "Aurora-Audio-Studio"})
+        with urllib.request.urlopen(latest_req, timeout=30) as latest_resp:
+            tag_match = re.search(r"/releases/tag/([^/?#]+)$", latest_resp.geturl())
+        if not tag_match:
+            raise RuntimeError("无法验证 ACE Music V1 Flash 官方正式版标签。")
+        tag = tag_match.group(1)
+        expanded_url = f"https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/expanded_assets/{tag}"
+        with urllib.request.urlopen(urllib.request.Request(expanded_url, headers={"User-Agent": "Aurora-Audio-Studio"}), timeout=45) as resp:
+            expanded_html = resp.read().decode("utf-8", errors="replace")
+        expected = ""
+        found_asset = False
+        for li in re.findall(r"<li\b[^>]*>.*?</li>", expanded_html, flags=re.IGNORECASE | re.DOTALL):
+            if re.search(r"/releases/download/[^\"'\s]+/acemusic-darwin-arm64\.tar\.gz[\"']", li):
+                found_asset = True
+                m = re.search(r"sha256:([0-9a-f]{64})", li, flags=re.IGNORECASE)
+                if m:
+                    expected = m.group(1).lower()
+                break
+        if not found_asset:
+            raise RuntimeError("官方发行版缺少 acemusic-darwin-arm64.tar.gz。")
+        if not expected:
+            raise RuntimeError("当前受 GitHub API 限流影响且无法获取官方 SHA-256 校验摘要，已停止安装。")
+        download_url = f"https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/download/{tag}/acemusic-darwin-arm64.tar.gz"
     downloads = base / "downloads"
     downloads.mkdir(parents=True, exist_ok=True)
     archive = downloads / f"acemusic-darwin-arm64-{tag}.tar.gz"
     pending = archive.with_suffix(".partial")
     emit("progress", model="ace-music-flash", stage=f"正在下载 ACE Music V1 Flash {tag}")
-    with urllib.request.urlopen(urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "Aurora-Audio-Studio"}), timeout=120) as r, pending.open("wb") as out:
+    with urllib.request.urlopen(urllib.request.Request(download_url, headers={"User-Agent": "Aurora-Audio-Studio"}), timeout=120) as r, pending.open("wb") as out:
         shutil.copyfileobj(r, out)
     if expected and digest(pending) != expected:
         pending.unlink(missing_ok=True)
