@@ -8,7 +8,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1614">
 <meta name="description" content="Aurora Audio Studio 2.3：Windows 与 macOS 的本地 AI 音频创作工作台。音乐、配音、歌声、分轨、MIDI 与字幕，Mineral Studio 统一界面，模型与成果完全归你掌控。">
 <title>Aurora Audio Studio 2.3 · Windows &amp; macOS</title>
-<link rel="icon" href="assets/aurora-icon.png">
+<link rel="icon" type="image/webp" href="assets/aurora-icon.webp">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -19,7 +19,10 @@
 <header class="site-header">
   <nav class="shell nav-bar" aria-label="Primary">
     <a class="brand" href="#top">
-      <img src="assets/aurora-icon.png" width="38" height="38" alt="">
+      <picture>
+        <source type="image/webp" srcset="assets/aurora-icon.webp">
+        <img src="assets/aurora-icon.png" width="38" height="38" alt="">
+      </picture>
       <span class="brand-name">Aurora <small>Audio Studio</small></span>
       <span class="version-tag" aria-label="Version 2.3.0">2.3.0</span>
     </a>
@@ -55,7 +58,10 @@
 
     <figure class="studio-frame hero-frame">
       <a href="assets/win-2.3.0-home.png" target="_blank" rel="noopener">
-        <img src="assets/win-2.3.0-home.png" width="1600" height="1028" fetchpriority="high" alt="Aurora Audio Studio Windows 2.3.0 实机首页" data-alt-zh="Aurora Audio Studio Windows 2.3.0 实机首页" data-alt-en="Real Aurora Audio Studio Windows 2.3.0 home interface">
+        <picture>
+          <source type="image/webp" srcset="assets/win-2.3.0-home-800w.webp 800w, assets/win-2.3.0-home.webp 1600w" sizes="(max-width: 640px) calc(100vw - 28px), (max-width: 960px) calc(100vw - 40px), min(1360px, calc(100vw - 64px))">
+          <img src="assets/win-2.3.0-home.png" width="1600" height="1030" fetchpriority="high" decoding="sync" alt="Aurora Audio Studio Windows 2.3.0 实机首页" data-alt-zh="Aurora Audio Studio Windows 2.3.0 实机首页" data-alt-en="Real Aurora Audio Studio Windows 2.3.0 home interface">
+        </picture>
       </a>
       <figcaption data-zh="Windows 2.3.0 实机首页 · 全新 Mineral Studio 浅色设计体系与四步创作管线，六个功能独立直达，无需先新建工程。" data-en="Real Windows 2.3.0 Home · Mineral Studio design system with a 4-stage production pipeline and six direct workflows — no project boilerplate required.">Windows 2.3.0 实机首页 · 全新 Mineral Studio 浅色设计体系与四步创作管线，六个功能独立直达，无需先新建工程。</figcaption>
     </figure>
@@ -105,7 +111,10 @@
 
       <figure class="studio-frame">
         <a id="workflow-image-link" href="assets/win-2.3.0-music.png" target="_blank" rel="noopener">
-          <img id="workflow-image" src="assets/win-2.3.0-music.png" width="1600" height="1028" loading="lazy" alt="Aurora Windows 2.3.0 音乐创作实机界面">
+          <picture>
+            <source id="workflow-source-webp" type="image/webp" srcset="assets/win-2.3.0-music-800w.webp 800w, assets/win-2.3.0-music.webp 1600w" sizes="(max-width: 640px) calc(100vw - 28px), (max-width: 960px) calc(100vw - 40px), min(820px, 60vw)">
+            <img id="workflow-image" src="assets/win-2.3.0-music.png" width="1600" height="1030" loading="lazy" decoding="async" alt="Aurora Windows 2.3.0 音乐创作实机界面">
+          </picture>
         </a>
         <figcaption id="workflow-caption" data-zh="Windows 2.3.0 实机界面 · 点击查看原图，安装包版本以页面下方下载区为准。" data-en="Real Windows 2.3.0 interface · Click for full resolution; see Downloads below for exact package versions.">Windows 2.3.0 实机界面 · 点击查看原图，安装包版本以页面下方下载区为准。</figcaption>
       </figure>
@@ -124,7 +133,10 @@
     </div>
     <figure class="studio-frame">
       <a href="assets/win-2.3.0-models.png" target="_blank" rel="noopener">
-        <img src="assets/win-2.3.0-models.png" width="1600" height="1028" loading="lazy" alt="Aurora Windows 2.3.0 模型中心实机界面" data-alt-zh="Aurora Windows 2.3.0 模型中心实机界面" data-alt-en="Real Aurora Windows 2.3.0 Model Center screen">
+        <picture>
+          <source type="image/webp" srcset="assets/win-2.3.0-models-800w.webp 800w, assets/win-2.3.0-models.webp 1600w" sizes="(max-width: 640px) calc(100vw - 28px), (max-width: 960px) calc(100vw - 40px), min(730px, 54vw)">
+          <img src="assets/win-2.3.0-models.png" width="1600" height="1030" loading="lazy" decoding="async" alt="Aurora Windows 2.3.0 模型中心实机界面" data-alt-zh="Aurora Windows 2.3.0 模型中心实机界面" data-alt-en="Real Aurora Windows 2.3.0 Model Center screen">
+        </picture>
       </a>
       <figcaption data-zh="Windows 2.3.0 模型中心 · 统一管理 28 个引擎的安装、校验、更新与回退。" data-en="Windows 2.3.0 Model Center · Install, verify, update, and roll back 28 components in one ledger.">Windows 2.3.0 模型中心 · 统一管理 28 个引擎的安装、校验、更新与回退。</figcaption>
     </figure>
@@ -241,7 +253,10 @@
     </div>
     <figure class="studio-frame">
       <a href="assets/win-2.3.0-settings.png" target="_blank" rel="noopener">
-        <img src="assets/win-2.3.0-settings.png" width="1600" height="1028" loading="lazy" alt="Aurora Windows 2.3.0 设置与更新通道实机界面" data-alt-zh="Aurora Windows 2.3.0 设置与更新通道实机界面" data-alt-en="Real Aurora Windows 2.3.0 Settings and update channel screen">
+        <picture>
+          <source type="image/webp" srcset="assets/win-2.3.0-settings-800w.webp 800w, assets/win-2.3.0-settings.webp 1600w" sizes="(max-width: 640px) calc(100vw - 28px), (max-width: 960px) calc(100vw - 40px), min(730px, 54vw)">
+          <img src="assets/win-2.3.0-settings.png" width="1600" height="1030" loading="lazy" decoding="async" alt="Aurora Windows 2.3.0 设置与更新通道实机界面" data-alt-zh="Aurora Windows 2.3.0 设置与更新通道实机界面" data-alt-en="Real Aurora Windows 2.3.0 Settings and update channel screen">
+        </picture>
       </a>
       <figcaption data-zh="Windows 2.3.0 设置界面 · 语言即时生效，默认启用正式版更新通道。" data-en="Windows 2.3.0 Settings · Instant language switching and Stable updates by default.">Windows 2.3.0 设置界面 · 语言即时生效，默认启用正式版更新通道。</figcaption>
     </figure>
@@ -252,7 +267,10 @@
   <div class="shell footer-inner">
     <div>
       <a class="brand" href="#top">
-        <img src="assets/aurora-icon.png" width="32" height="32" alt="">
+        <picture>
+          <source type="image/webp" srcset="assets/aurora-icon.webp">
+          <img src="assets/aurora-icon.png" width="32" height="32" loading="lazy" decoding="async" alt="">
+        </picture>
         <span class="brand-name">Aurora Audio Studio</span>
       </a>
       <p class="footer-tagline" data-zh="为 Windows 与 macOS 的本地声音创作者而做 · GNU GPL v3.0 开源。" data-en="Built for local sound creators on Windows and macOS · Open source under GNU GPL v3.0.">为 Windows 与 macOS 的本地声音创作者而做 · GNU GPL v3.0 开源。</p>

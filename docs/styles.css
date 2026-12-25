@@ -190,6 +190,10 @@ button:disabled { cursor: default; opacity: 0.55; }
   font-size: 19px;
   letter-spacing: -0.02em;
 }
+.brand picture {
+  display: block;
+  flex: none;
+}
 .brand img {
   border-radius: 9px;
   display: block;
@@ -363,6 +367,9 @@ p {
   transition: border-color 180ms var(--ease-out);
 }
 .studio-frame a:hover { border-color: var(--border-strong); }
+.studio-frame picture {
+  display: block;
+}
 .studio-frame img {
   display: block;
   width: 100%;

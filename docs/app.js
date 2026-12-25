@@ -78,7 +78,12 @@ function renderFeature(scrollTab = false) {
   $('#workflow-output').textContent = row.output[idx];
 
   const img = $('#workflow-image');
+  const webpSource = $('#workflow-source-webp');
   const nextSrc = `assets/win-2.3.0-${feature}.png`;
+  const nextSrcset = `assets/win-2.3.0-${feature}-800w.webp 800w, assets/win-2.3.0-${feature}.webp 1600w`;
+  if (webpSource && webpSource.getAttribute('srcset') !== nextSrcset) {
+    webpSource.srcset = nextSrcset;
+  }
   if (img.getAttribute('src') !== nextSrc) {
     img.src = nextSrc;
   }
