@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "verifiedAt": "2026-12-26T18:33:32.0024560+00:00",
+  "verifiedAt": "2026-12-26T18:49:07.7257215+00:00",
   "releases": [
     {
       "tag_name": "v2.3.2",
@@ -54,37 +54,6 @@
           "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.2/Aurora-Audio-Studio-2.3.2-Source.zip.sha256",
           "size": 104,
           "digest": "sha256:a9f2cfa66505a8a90e7a2a269a62540df41401a1d885fb33c085f44beb9d4bd3"
-        }
-      ]
-    },
-    {
-      "tag_name": "v2.3.1",
-      "draft": false,
-      "prerelease": false,
-      "assets": [
-        {
-          "name": "Aurora-Audio-Studio-2.3.1-Setup-x64.exe",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/Aurora-Audio-Studio-2.3.1-Setup-x64.exe",
-          "size": 439801159,
-          "digest": "sha256:77cc7ca56cbe5bca8f6c62cb5d327373d9024e2191324abe3248e81ae96dbe01"
-        },
-        {
-          "name": "Aurora-Audio-Studio-2.3.1-Setup-x64.exe.sha256",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/Aurora-Audio-Studio-2.3.1-Setup-x64.exe.sha256",
-          "size": 107,
-          "digest": "sha256:1354537705e23ee96a199b39f49a907bb7acef020669391ef8de5bc776e0ecd8"
-        },
-        {
-          "name": "Aurora-Audio-Studio-2.3.1-Source.zip",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/Aurora-Audio-Studio-2.3.1-Source.zip",
-          "size": 16386325,
-          "digest": "sha256:43117d1d23faa656b8753036c1287d240cb68bada232e25534b7130b75436c32"
-        },
-        {
-          "name": "Aurora-Audio-Studio-2.3.1-Source.zip.sha256",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/Aurora-Audio-Studio-2.3.1-Source.zip.sha256",
-          "size": 104,
-          "digest": "sha256:2c2a2968195c5cf65b2bebf61f2225bcf1884b46d50a370f0859b107d20f7b52"
         }
       ]
     },
