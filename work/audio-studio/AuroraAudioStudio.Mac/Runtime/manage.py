@@ -74,7 +74,7 @@ def _resolve_indextts_ref(url):
 
 
 def _restore_source_backup(source_backup_info):
-    if not source_backup_info:
+    if not isinstance(source_backup_info, tuple) or len(source_backup_info) != 2:
         return
     source, source_backup = source_backup_info
     if source_backup and source_backup.exists():
@@ -89,7 +89,7 @@ def _restore_source_backup(source_backup_info):
 
 
 def _finalize_source_backup(source_backup_info, retain_previous=False):
-    if not source_backup_info:
+    if not isinstance(source_backup_info, tuple) or len(source_backup_info) != 2:
         return
     source, source_backup = source_backup_info
     if not source_backup or not source_backup.exists():
