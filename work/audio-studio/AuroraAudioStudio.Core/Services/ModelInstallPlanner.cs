@@ -51,6 +51,17 @@ public static class ModelInstallPlanner
         }
         // Piano provisioning creates a new native environment on every install/repair.
         if (id == "piano") return (12 * gib, "≈ 4–7 GB");
+        if (id is "qwen3-asr-06b" or "qwen3-asr-17b")
+        {
+            var asrPython = Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(modelRoot, "AudioTools", "qwen3-asr-env")), "Scripts", "python.exe");
+            if (!HasContent(asrPython))
+                return id == "qwen3-asr-06b" ? (10 * gib, "≈ 4.5–7 GB") : (14 * gib, "≈ 7–10 GB");
+        }
+        if (id == "indextts-2-5")
+        {
+            var indexPython = Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(modelRoot, "AudioTools", "indextts-env")), "Scripts", "python.exe");
+            if (!HasContent(indexPython)) return (26 * gib, "≈ 12–14 GB");
+        }
         return null;
     }
 
@@ -70,7 +81,7 @@ public static class ModelInstallPlanner
         "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => "≈ 1.5 GB",
         "minimax-music3" => "≈ 27 GB",
         "heartmula-3b" => "≈ 15.8 GB",
-        "indextts-2-5" => "≈ 5.5 GB",
+        "indextts-2-5" => "≈ 9.5 GB",
         "soulx-singer-svc" => "≈ 2.8 GB",
         "qwen3-asr-06b" => "≈ 1.6 GB",
         "qwen3-asr-17b" => "≈ 4.1 GB",
@@ -98,7 +109,7 @@ public static class ModelInstallPlanner
         "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => "≈ 3 GB",
         "minimax-music3" => "≈ 55 GB",
         "heartmula-3b" => "≈ 32 GB",
-        "indextts-2-5" => "≈ 12 GB",
+        "indextts-2-5" => "≈ 20 GB",
         "soulx-singer-svc" => "≈ 6 GB",
         "qwen3-asr-06b" => "≈ 4 GB",
         "qwen3-asr-17b" => "≈ 9 GB",
@@ -126,7 +137,7 @@ public static class ModelInstallPlanner
         "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => 3L * 1024 * 1024 * 1024,
         "minimax-music3" => 55L * 1024 * 1024 * 1024,
         "heartmula-3b" => 32L * 1024 * 1024 * 1024,
-        "indextts-2-5" => 12L * 1024 * 1024 * 1024,
+        "indextts-2-5" => 20L * 1024 * 1024 * 1024,
         "soulx-singer-svc" => 6L * 1024 * 1024 * 1024,
         "qwen3-asr-06b" => 4L * 1024 * 1024 * 1024,
         "qwen3-asr-17b" => 9L * 1024 * 1024 * 1024,

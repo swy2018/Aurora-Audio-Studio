@@ -88,11 +88,36 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         catch { return null; }
     }
 
+    [GeneratedRegex(@"^\d+(?:\.\d+){1,3}$", RegexOptions.CultureInvariant)]
+    private static partial Regex StrictVersionRegex();
+    [GeneratedRegex(@"/releases/tag/([^/?#]+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ReleaseTagPathRegex();
+    [GeneratedRegex(@"/releases/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ReleasesIndexPathRegex();
+    [GeneratedRegex(@"^[0-9a-fA-F]{40}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Sha1HexRegex();
+    [GeneratedRegex(@"^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Sha256HexRegex();
+    [GeneratedRegex(@"<li\b[^>]*>[\s\S]*?</li>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HtmlListItemRegex();
+    [GeneratedRegex(@"sha256:([0-9a-f]{64})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Sha256DigestRegex();
+    [GeneratedRegex(@"^\s*(torch|torchvision|torchaudio|resemblyzer)(\s|[=<>!~\[]|$)", RegexOptions.CultureInvariant)]
+    private static partial Regex SeedVcSkipReqRegex();
+    [GeneratedRegex(@"/Purfview/whisper-standalone-win/releases/download/Faster-Whisper-XXL/(?<name>Faster-Whisper-XXL_r(?<version>\d+(?:\.\d+)+)_windows\.7z)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WhisperExpandedAssetRegex();
+    [GeneratedRegex(@"_r(?<version>\d+(?:\.\d+)+)_windows\.7z$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WhisperAssetVersionRegex();
+    [GeneratedRegex(@"\d+(?:\.\d+)+", RegexOptions.CultureInvariant)]
+    private static partial Regex NumericVersionRegex();
+    [GeneratedRegex(@"\b(\d+\.\d+\.\d+)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex SemVerTripletRegex();
+
     private static bool TryParseStrictVersion(string? raw, out Version version)
     {
         version = new Version(0, 0);
         var trimmed = (raw ?? "").Trim().TrimStart('v', 'V');
-        return Regex.IsMatch(trimmed, @"^\d+(?:\.\d+){1,3}$") && Version.TryParse(trimmed, out version!);
+        return StrictVersionRegex().IsMatch(trimmed) && Version.TryParse(trimmed, out version!);
     }
 
     private async Task<GitHubRepositoryRelease?> ResolveGitHubRepositoryViaGitAsync(string owner, string repository, CancellationToken cancellationToken)
@@ -110,10 +135,10 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             if (targetUri is not null)
             {
                 var path = targetUri.IsAbsoluteUri ? targetUri.AbsolutePath : targetUri.OriginalString;
-                var tagMatch = Regex.Match(path, @"/releases/tag/([^/?#]+)$", RegexOptions.IgnoreCase);
+                var tagMatch = ReleaseTagPathRegex().Match(path);
                 if (tagMatch.Success)
                     formalTag = Uri.UnescapeDataString(tagMatch.Groups[1].Value);
-                else if (Regex.IsMatch(path, @"/releases/?$", RegexOptions.IgnoreCase))
+                else if (ReleasesIndexPathRegex().IsMatch(path))
                     confirmedNoFormalRelease = true;
             }
         }
@@ -146,7 +171,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
                 else
                 {
                     var parts = line.Split('\t', 2);
-                    if (parts.Length == 2 && parts[1].Trim() == "HEAD" && Regex.IsMatch(parts[0].Trim(), "^[0-9a-fA-F]{40}$"))
+                    if (parts.Length == 2 && parts[1].Trim() == "HEAD" && Sha1HexRegex().IsMatch(parts[0].Trim()))
                         commit = parts[0].Trim().ToLowerInvariant();
                 }
             }
@@ -186,7 +211,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             var parts = rawLine.Trim().Split('\t', 2);
             if (parts.Length != 2) continue;
             var sha = parts[0].Trim();
-            if (!Regex.IsMatch(sha, "^[0-9a-fA-F]{40}$")) continue;
+            if (!Sha1HexRegex().IsMatch(sha)) continue;
             var refName = parts[1].Trim();
             if (refName.Equals(derefRef, StringComparison.Ordinal)) deref = sha.ToLowerInvariant();
             else if (refName.Equals(exactRef, StringComparison.Ordinal)) direct = sha.ToLowerInvariant();
@@ -201,11 +226,11 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             cancellationToken);
         var escapedName = Regex.Escape(Uri.EscapeDataString(exactAssetName));
         var rawName = Regex.Escape(exactAssetName);
-        foreach (Match li in Regex.Matches(html, @"<li\b[^>]*>[\s\S]*?</li>", RegexOptions.IgnoreCase))
+        foreach (Match li in HtmlListItemRegex().Matches(html))
         {
             if (!Regex.IsMatch(li.Value, $@"/releases/download/[^""'\s]+/(?:{escapedName}|{rawName})[""']", RegexOptions.IgnoreCase))
                 continue;
-            var digestMatch = Regex.Match(li.Value, @"sha256:([0-9a-f]{64})", RegexOptions.IgnoreCase);
+            var digestMatch = Sha256DigestRegex().Match(li.Value);
             return (true, digestMatch.Success ? digestMatch.Groups[1].Value.ToLowerInvariant() : null);
         }
         return (false, null);
@@ -218,7 +243,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         foreach (var rawLine in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = rawLine.Trim().Split('\t', 2);
-            if (parts.Length == 2 && Regex.IsMatch(parts[0].Trim(), "^[0-9a-fA-F]{40}$"))
+            if (parts.Length == 2 && Sha1HexRegex().IsMatch(parts[0].Trim()))
                 return parts[0].Trim().ToLowerInvariant();
         }
         return null;
@@ -231,8 +256,12 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             : model.Id == "roformer-vocals" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "roformer-env")
             : model.Id == "piano" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "piano-env")
             : model.Id == "minimax-music3" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env")
+            : model.Id == "indextts-2-5" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-env")
+            : model.Id is "qwen3-asr-06b" or "qwen3-asr-17b" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env")
             : model.Id is "ace-step" or "seed-vc" ? Path.Combine(root, ".venv") : root;
-        return RunningProcessGuard.FindInRoot(root) ?? RunningProcessGuard.FindInRoot(RuntimeEnvironment.Resolve(runtime));
+        return RunningProcessGuard.FindInRoot(root)
+            ?? RunningProcessGuard.FindInRoot(RuntimeEnvironment.Resolve(runtime))
+            ?? (model.Id == "indextts-2-5" ? RunningProcessGuard.FindInRoot(Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app")) : null);
     }
 
     public async Task<OperationResult> CheckAsync(ModelDefinition model, CancellationToken cancellationToken = default)
@@ -267,14 +296,33 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return await CheckGitHubReleaseAsync(model, root, cancellationToken);
         if (model.UpdateKind.Equals("github-release-git", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
             return await CheckGitHubRepositoryReleaseAsync(model, root, cancellationToken);
-        if ((model.UpdateKind.Equals("huggingface", StringComparison.OrdinalIgnoreCase) || model.UpdateKind.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase)) && !string.IsNullOrWhiteSpace(model.Repository))
+        if ((model.UpdateKind.Equals("huggingface", StringComparison.OrdinalIgnoreCase)
+                || model.UpdateKind.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase)
+                || model.UpdateKind.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase))
+            && !string.IsNullOrWhiteSpace(model.Repository))
         {
             var remoteVersion = await GetHuggingFaceVersionAsync(model.Repository, cancellationToken);
             if (remoteVersion is null) return new(false, "暂时无法连接 Hugging Face");
             var localRevision = ReadModelRevision(root);
-            var current = localRevision.Equals(remoteVersion.Revision, StringComparison.OrdinalIgnoreCase);
-            return new(true, current ? $"已是最新日期版 {remoteVersion.DateVersion}" : $"发现日期版 {remoteVersion.DateVersion}",
-                current ? "current" : "available");
+            var weightsCurrent = localRevision.Equals(remoteVersion.Revision, StringComparison.OrdinalIgnoreCase);
+            if (model.UpdateKind.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase))
+            {
+                var appRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app");
+                var appRelease = await GetGitHubRepositoryReleaseAsync("https://github.com/index-tts/index-tts.git", cancellationToken);
+                if (appRelease is null) return new(false, "暂时无法检查 IndexTTS-2.5 推理代码版本。", "failed");
+                var targetAppCommit = await ResolveGitHubReleaseCommitAsync(appRelease, cancellationToken);
+                if (string.IsNullOrWhiteSpace(targetAppCommit))
+                    return new(false, "暂时无法验证 IndexTTS-2.5 推理代码修订。", "failed");
+                var localAppRev = ReadModelRevision(appRoot);
+                var appCurrent = !string.IsNullOrWhiteSpace(localAppRev) && localAppRev.Equals(targetAppCommit, StringComparison.OrdinalIgnoreCase);
+                if (!appCurrent)
+                {
+                    var label = !string.IsNullOrWhiteSpace(appRelease.Tag) ? appRelease.Tag : appRelease.DateVersion;
+                    return new(true, $"发现新版本 {label}", "available");
+                }
+            }
+            return new(true, weightsCurrent ? $"已是最新日期版 {remoteVersion.DateVersion}" : $"发现日期版 {remoteVersion.DateVersion}",
+                weightsCurrent ? "current" : "available");
         }
         var entry = await FindManifestEntryAsync(model.Id, cancellationToken);
         if (entry is not null)
@@ -355,6 +403,8 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return await InstallAceMusicFlashAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
             return await InstallMiniMaxMusic3Async(model, root, progress, cancellationToken);
+        if (model.UpdateKind.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
+            return await InstallIndexTtsAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("huggingface", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
             return await UpdateHuggingFaceAsync(model, root, progress, cancellationToken);
         if (model.UpdateKind.Equals("uv-package", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(model.Repository))
@@ -518,7 +568,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             if (!IsSafeGitRefName(release.Tag))
                 return new(false, $"{model.Name} 上游正式版标签名无效，已停止安装。");
             var expectedCommit = release.Commit;
-            if (!Regex.IsMatch(expectedCommit, "^[0-9a-fA-F]{40}$"))
+            if (!Sha1HexRegex().IsMatch(expectedCommit))
             {
                 var commitUrl = $"https://api.github.com/repos/{release.Owner}/{release.Repository}/commits/{Uri.EscapeDataString(release.Tag)}";
                 var (commitStatus, commitBody) = await GetGitHubApiAsync(commitUrl, cancellationToken);
@@ -532,7 +582,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
                     expectedCommit = await ResolveGitTagCommitViaLsRemoteAsync(release.Owner, release.Repository, release.Tag, cancellationToken) ?? "";
                 }
             }
-            if (!Regex.IsMatch(expectedCommit, "^[0-9a-fA-F]{40}$"))
+            if (!Sha1HexRegex().IsMatch(expectedCommit))
                 return new(false, $"暂时无法验证 {model.Name} 正式版标签修订，已停止安装。");
             var tagRef = $"refs/tags/{release.Tag}";
             var fetch = await RunGitAsync(staging, ["fetch", "--quiet", "--force", "origin", "--", $"{tagRef}:{tagRef}"], cancellationToken, TimeSpan.FromMinutes(5));
@@ -548,7 +598,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         }
         else
         {
-            if (!IsSafeGitRefName(release.Branch) || !Regex.IsMatch(release.Commit, "^[0-9a-fA-F]{40}$"))
+            if (!IsSafeGitRefName(release.Branch) || !Sha1HexRegex().IsMatch(release.Commit))
                 return new(false, $"{model.Name} 上游分支或提交修订无效，已停止安装。");
             var fetch = await RunGitAsync(staging, ["fetch", "--quiet", "--force", "origin", "--", $"refs/heads/{release.Branch}"], cancellationToken, TimeSpan.FromMinutes(5));
             if (!fetch.Success) return fetch;
@@ -633,7 +683,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             // tested Windows CUDA trio. Resemblyzer is used only by upstream eval.py;
             // it pulls the obsolete pre-Python-3.5 typing backport, not needed by app_svc.
             var requirements = Path.Combine(root, ".aurora-seed-requirements.txt");
-            File.WriteAllLines(requirements, File.ReadLines(Path.Combine(root, "requirements.txt")).Where(line => !Regex.IsMatch(line, @"^\s*(torch|torchvision|torchaudio|resemblyzer)(\s|[=<>!~\[]|$)")));
+            File.WriteAllLines(requirements, File.ReadLines(Path.Combine(root, "requirements.txt")).Where(line => !SeedVcSkipReqRegex().IsMatch(line)));
             var install = new ProcessStartInfo(uv) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             // Resolve Gradio/Pillow/NumPy and CUDA together; a later --upgrade torch
             // silently upgraded Pillow beyond Gradio's supported range.
@@ -760,6 +810,26 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         catch { return null; }
     }
 
+    private async Task<string?> ResolveGitHubReleaseCommitAsync(GitHubRepositoryRelease release, CancellationToken cancellationToken)
+    {
+        if (Sha1HexRegex().IsMatch(release.Commit)) return release.Commit;
+        if (string.IsNullOrWhiteSpace(release.Tag) || !IsSafeGitRefName(release.Tag)) return null;
+        var commitUrl = $"https://api.github.com/repos/{release.Owner}/{release.Repository}/commits/{Uri.EscapeDataString(release.Tag)}";
+        var (commitStatus, commitBody) = await GetGitHubApiAsync(commitUrl, cancellationToken);
+        if (commitStatus == HttpStatusCode.OK)
+        {
+            using var commitDoc = JsonDocument.Parse(commitBody);
+            var sha = commitDoc.RootElement.GetProperty("sha").GetString();
+            return !string.IsNullOrWhiteSpace(sha) && Sha1HexRegex().IsMatch(sha) ? sha : null;
+        }
+        if (IsGitHubRateLimit(commitStatus))
+        {
+            var sha = await ResolveGitTagCommitViaLsRemoteAsync(release.Owner, release.Repository, release.Tag, cancellationToken);
+            return !string.IsNullOrWhiteSpace(sha) && Sha1HexRegex().IsMatch(sha) ? sha : null;
+        }
+        return null;
+    }
+
     private async Task<OperationResult> CheckGitHubReleaseAsync(ModelDefinition model, string root, CancellationToken cancellationToken)
     {
         var release = await GetGitHubReleaseAssetAsync(model, cancellationToken);
@@ -861,13 +931,11 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
                     "https://github.com/Purfview/whisper-standalone-win/releases/expanded_assets/Faster-Whisper-XXL",
                     cancellationToken);
                 var matches = new List<(string Name, Version Version, string? Digest)>();
-                foreach (Match li in Regex.Matches(expandedHtml, @"<li\b[^>]*>[\s\S]*?</li>", RegexOptions.IgnoreCase))
+                foreach (Match li in HtmlListItemRegex().Matches(expandedHtml))
                 {
-                    var hrefMatch = Regex.Match(li.Value,
-                        @"/Purfview/whisper-standalone-win/releases/download/Faster-Whisper-XXL/(?<name>Faster-Whisper-XXL_r(?<version>\d+(?:\.\d+)+)_windows\.7z)[""']",
-                        RegexOptions.IgnoreCase);
+                    var hrefMatch = WhisperExpandedAssetRegex().Match(li.Value);
                     if (!hrefMatch.Success) continue;
-                    var digestMatch = Regex.Match(li.Value, @"sha256:([0-9a-f]{64})", RegexOptions.IgnoreCase);
+                    var digestMatch = Sha256DigestRegex().Match(li.Value);
                     matches.Add((
                         hrefMatch.Groups["name"].Value,
                         Version.Parse(hrefMatch.Groups["version"].Value),
@@ -899,7 +967,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
                 {
                     Asset = x,
                     Name = x.GetProperty("name").GetString() ?? "",
-                    Match = Regex.Match(x.GetProperty("name").GetString() ?? "", @"_r(?<version>\d+(?:\.\d+)+)_windows\.7z$", RegexOptions.IgnoreCase)
+                    Match = WhisperAssetVersionRegex().Match(x.GetProperty("name").GetString() ?? "")
                 })
                     .Where(x => x.Match.Success)
                     .Select(x => new { x.Asset, x.Name, Version = Version.Parse(x.Match.Groups["version"].Value) })
@@ -951,7 +1019,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     {
         static string Normalize(string value)
         {
-            var match = Regex.Match(value ?? "", @"\d+(?:\.\d+)+");
+            var match = NumericVersionRegex().Match(value ?? "");
             if (!match.Success) return "";
             return Version.TryParse(match.Value, out var parsed) ? parsed.ToString() : match.Value;
         }
@@ -1198,7 +1266,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             {
                 var probe = await RunProcessAsync(new ProcessStartInfo(exe, "--version")
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }, cancellationToken);
-                var m = System.Text.RegularExpressions.Regex.Match(probe.Output ?? "", @"\b(\d+\.\d+\.\d+)\b");
+                var m = SemVerTripletRegex().Match(probe.Output ?? "");
                 if (m.Success) localVersion = "v" + m.Groups[1].Value;
             }
         }
@@ -1240,7 +1308,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             size = asset.TryGetProperty("size", out var sizeProp) ? sizeProp.GetInt64() : (long?)null;
             expectedDigest = asset.TryGetProperty("digest", out var digestProp) ? digestProp.GetString() ?? "" : "";
             if (expectedDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) expectedDigest = expectedDigest[7..];
-            if (!Regex.IsMatch(expectedDigest, "^[0-9a-fA-F]{64}$"))
+            if (!Sha256HexRegex().IsMatch(expectedDigest))
                 return new(false, "官方发行版缺少有效的 SHA-256 校验摘要，已停止安装 ACE Music V1 Flash。");
         }
         else
@@ -1357,14 +1425,15 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         File.WriteAllText(Path.Combine(staging, ".aurora-revision"), version.Revision);
         File.WriteAllText(Path.Combine(staging, ".aurora-version"), version.DateVersion);
         File.WriteAllText(Path.Combine(staging, ".aurora-paired-runtime"), Path.GetFullPath(environmentRoot));
-        ModelInstallTransaction.Commit(root);
+        var minimaxReceipt = ModelInstallTransaction.CommitWithReceipt(root);
         try
         {
             RuntimeEnvironment.Activate(logicalEnvironment, environmentRoot);
         }
-        catch
+        catch (Exception ex)
         {
-            try { ModelInstallTransaction.RestorePrevious(root); } catch { }
+            try { ModelInstallTransaction.RevertCommit(minimaxReceipt); }
+            catch (Exception revertEx) { throw new AggregateException("MiniMax-Music3 环境激活与回滚均失败。", ex, revertEx); }
             throw;
         }
         WriteInstalledVersion(model.Id, version.DateVersion);
@@ -1379,6 +1448,208 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             "git+https://github.com/huggingface/diffusers@dafe3733fcfdbf3c48915fe77be3aef65b5d6a2d", "transformers", "accelerate", "soundfile", "gradio", "huggingface_hub[hf_xet]" })
             info.ArgumentList.Add(value);
         return info;
+    }
+
+    private async Task<OperationResult> InstallIndexTtsAsync(ModelDefinition model, string root, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        const string repoUrl = "https://github.com/index-tts/index-tts.git";
+        var uv = ResolveUvExecutable();
+        if (uv is null) return MissingBundledTool("uv");
+        var appRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app");
+        var logicalEnvironment = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-env");
+        var release = await GetGitHubRepositoryReleaseAsync(repoUrl, cancellationToken);
+        if (release is null) return new(false, "暂时无法读取 IndexTTS-2.5 上游代码版本。");
+        progress?.Report(new(null, "正在获取 IndexTTS-2.5 官方推理代码"));
+        ModelInstallTransaction.Prepare(appRoot, "indextts-app:" + release.Tag + release.Commit);
+        var appStaging = ModelInstallTransaction.StagingPath(appRoot);
+        if (!Directory.Exists(Path.Combine(appStaging, ".git")))
+        {
+            var init = await RunGitAsync(appStaging, ["init", "--quiet"], cancellationToken);
+            if (!init.Success) return init;
+        }
+        var setOrigin = await RunGitAsync(appStaging, ["remote", "set-url", "origin", "--", repoUrl], cancellationToken);
+        if (!setOrigin.Success)
+        {
+            var addOrigin = await RunGitAsync(appStaging, ["remote", "add", "origin", "--", repoUrl], cancellationToken);
+            if (!addOrigin.Success) return addOrigin;
+        }
+        OperationResult checkout;
+        string verifiedCommit;
+        if (!string.IsNullOrWhiteSpace(release.Tag) && IsSafeGitRefName(release.Tag))
+        {
+            var expectedCommit = await ResolveGitHubReleaseCommitAsync(release, cancellationToken) ?? "";
+            if (!Sha1HexRegex().IsMatch(expectedCommit))
+                return new(false, "暂时无法验证 IndexTTS-2.5 正式版标签修订，已停止安装。");
+            var tagRef = $"refs/tags/{release.Tag}";
+            var fetch = await RunGitAsync(appStaging, ["fetch", "--quiet", "--force", "origin", "--", $"{tagRef}:{tagRef}"], cancellationToken, TimeSpan.FromMinutes(5));
+            if (!fetch.Success) return fetch;
+            checkout = await RunGitAsync(appStaging, ["checkout", "--force", "--detach", tagRef, "--"], cancellationToken, TimeSpan.FromMinutes(5));
+            if (checkout.Success)
+            {
+                var headCheck = await RunGitAsync(appStaging, ["rev-parse", "HEAD"], cancellationToken);
+                if (!headCheck.Success || !string.Equals(headCheck.Path, expectedCommit, StringComparison.OrdinalIgnoreCase))
+                    return new(false, "IndexTTS-2.5 上游标签修订与校验值不一致，已停止安装。");
+            }
+            verifiedCommit = expectedCommit;
+        }
+        else if (IsSafeGitRefName(release.Branch) && Sha1HexRegex().IsMatch(release.Commit))
+        {
+            var fetch = await RunGitAsync(appStaging, ["fetch", "--quiet", "--force", "origin", "--", $"refs/heads/{release.Branch}"], cancellationToken, TimeSpan.FromMinutes(5));
+            if (!fetch.Success) return fetch;
+            checkout = await RunGitAsync(appStaging, ["checkout", "--force", "--detach", release.Commit, "--"], cancellationToken, TimeSpan.FromMinutes(5));
+            verifiedCommit = release.Commit;
+        }
+        else
+        {
+            return new(false, "IndexTTS-2.5 上游分支或提交修订无效，已停止安装。");
+        }
+        if (!checkout.Success) return checkout;
+        // Guarantee a clean, untampered worktree even when resuming an existing staging checkout.
+        var reset = await RunGitAsync(appStaging, ["reset", "--hard", verifiedCommit], cancellationToken);
+        if (!reset.Success) return reset;
+        var clean = await RunGitAsync(appStaging, ["clean", "-fdx", "-e", ".aurora-download-identity"], cancellationToken);
+        if (!clean.Success) return clean;
+        if (!File.Exists(Path.Combine(appStaging, "webui.py")))
+            return new(false, "IndexTTS-2.5 代码缺少 webui.py，正式目录未被修改。");
+
+        var environmentRoot = RuntimeEnvironment.CreateCandidate(settings.Current.LocalAiRoot);
+        progress?.Report(new(null, "正在配置 IndexTTS-2.5 Python 3.11 运行环境"));
+        var sync = CreateInstaller(uv);
+        foreach (var value in new[] { "sync", "--project", appStaging, "--extra", "webui", "--no-editable" }) sync.ArgumentList.Add(value);
+        sync.Environment["UV_PROJECT_ENVIRONMENT"] = environmentRoot;
+        var syncResult = await RunProcessAsync(sync, cancellationToken, progress);
+        if (syncResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(syncResult.Error) ? "IndexTTS-2.5 运行环境配置失败。" : syncResult.Error);
+        var python = Path.Combine(environmentRoot, "Scripts", "python.exe");
+        var probe = await ProbePythonRuntimeAsync(python, "import sys, torch, gradio; sys.path.insert(0, " + JsonSerializer.Serialize(appStaging) + "); from indextts.infer_v2_5 import IndexTTS2", cancellationToken);
+        if (!probe.Success) return probe;
+        await FreezeRuntimeAsync(uv, python, environmentRoot, cancellationToken);
+
+        var version = await GetHuggingFaceVersionAsync(model.Repository!, cancellationToken);
+        if (version is null) return new(false, "暂时无法读取 IndexTTS-2.5 模型版本。");
+        var bootstrap = await EnsureHuggingFaceBootstrapAsync(progress, cancellationToken);
+        if (!bootstrap.Success || string.IsNullOrWhiteSpace(bootstrap.Path)) return bootstrap;
+        ModelInstallTransaction.Prepare(root, model.Id + ":" + version.Revision);
+        var staging = ModelInstallTransaction.StagingPath(root);
+        var download = HubDownloadCommand(bootstrap.Path, model.Repository!, staging, version.Revision);
+        download.Environment["HF_XET_HIGH_PERFORMANCE"] = "1";
+        download.Environment["HF_HUB_DOWNLOAD_TIMEOUT"] = "300";
+        progress?.Report(new(null, "正在从 Hugging Face 下载 IndexTTS-2.5 主模型权重（约 5.5 GB）"));
+        var dlResult = await RunProcessAsync(download, cancellationToken, progress);
+        if (dlResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(dlResult.Error) ? "IndexTTS-2.5 模型下载失败。" : dlResult.Error);
+
+        // Pre-download all 4 offline auxiliary models required by indextts/infer_v2_5.py into {staging}/hf_cache/.
+        var hfCache = Path.Combine(staging, "hf_cache");
+        Directory.CreateDirectory(hfCache);
+        (string Repo, string Dest, string[]? Files, string Stage)[] auxiliaryDownloads =
+        [
+            ("facebook/w2v-bert-2.0", Path.Combine(hfCache, "w2v-bert-2.0"), null, "正在下载 IndexTTS-2.5 辅助模型 w2v-bert-2.0"),
+            ("amphion/MaskGCT", Path.Combine(hfCache, ".maskgct-tmp"), ["semantic_codec/model.safetensors"], "正在下载 IndexTTS-2.5 辅助模型 MaskGCT"),
+            ("funasr/campplus", hfCache, ["campplus_cn_common.bin"], "正在下载 IndexTTS-2.5 辅助模型 CAMPPlus"),
+            ("nvidia/bigvgan_v2_22khz_80band_256x", Path.Combine(hfCache, "bigvgan"), ["config.json", "bigvgan_generator.pt"], "正在下载 IndexTTS-2.5 辅助模型 BigVGAN")
+        ];
+        foreach (var aux in auxiliaryDownloads)
+        {
+            Directory.CreateDirectory(aux.Dest);
+            var auxCmd = HubDownloadCommand(bootstrap.Path, aux.Repo, aux.Dest, files: aux.Files);
+            auxCmd.Environment["HF_XET_HIGH_PERFORMANCE"] = "1";
+            auxCmd.Environment["HF_HUB_DOWNLOAD_TIMEOUT"] = "300";
+            progress?.Report(new(null, aux.Stage));
+            var auxRes = await RunProcessAsync(auxCmd, cancellationToken, progress);
+            if (auxRes.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(auxRes.Error) ? $"IndexTTS-2.5 辅助模型 {aux.Repo} 下载失败。" : auxRes.Error);
+        }
+        var maskGctSrc = Path.Combine(hfCache, ".maskgct-tmp", "semantic_codec", "model.safetensors");
+        var maskGctDst = Path.Combine(hfCache, "semantic_codec_model.safetensors");
+        if (ModelHealthPolicy.HasNonemptyFile(maskGctSrc))
+        {
+            File.Copy(maskGctSrc, maskGctDst, overwrite: true);
+            try { Directory.Delete(Path.Combine(hfCache, ".maskgct-tmp"), recursive: true); } catch { }
+        }
+
+        foreach (var reqFile in new[]
+        {
+            "config.yaml", "gpt.pth", "s2mel.pth", "codec.pth",
+            "multilingual_zh_ja_yue_char_del.tiktoken", "wav2vec2bert_stats.pt",
+            "feat1.pt", "feat2.pt",
+            Path.Combine("qwen0.6bemo4-merge", "model.safetensors"),
+            Path.Combine("hf_cache", "w2v-bert-2.0", "config.json"),
+            Path.Combine("hf_cache", "w2v-bert-2.0", "model.safetensors"),
+            Path.Combine("hf_cache", "semantic_codec_model.safetensors"),
+            Path.Combine("hf_cache", "campplus_cn_common.bin"),
+            Path.Combine("hf_cache", "bigvgan", "config.json"),
+            Path.Combine("hf_cache", "bigvgan", "bigvgan_generator.pt")
+        })
+        {
+            if (!ModelHealthPolicy.HasNonemptyFile(Path.Combine(staging, reqFile)))
+                return new(false, $"IndexTTS-2.5 缺少必需文件 {reqFile}，正式模型目录未被修改。");
+        }
+        File.WriteAllText(Path.Combine(appStaging, ".aurora-revision"), verifiedCommit);
+        File.WriteAllText(Path.Combine(staging, ".aurora-revision"), version.Revision);
+        File.WriteAllText(Path.Combine(staging, ".aurora-version"), version.DateVersion);
+        File.WriteAllText(Path.Combine(staging, ".aurora-paired-runtime"), Path.GetFullPath(environmentRoot));
+        ModelInstallTransaction.CommitReceipt? appReceipt = null;
+        ModelInstallTransaction.CommitReceipt? weightsReceipt = null;
+        try
+        {
+            appReceipt = ModelInstallTransaction.CommitWithReceipt(appRoot);
+            weightsReceipt = ModelInstallTransaction.CommitWithReceipt(root);
+            RuntimeEnvironment.Activate(logicalEnvironment, environmentRoot);
+        }
+        catch (Exception ex)
+        {
+            var revertErrors = new List<Exception>();
+            if (weightsReceipt is not null)
+            {
+                try { ModelInstallTransaction.RevertCommit(weightsReceipt); }
+                catch (Exception revertEx) { revertErrors.Add(revertEx); }
+            }
+            if (appReceipt is not null)
+            {
+                try { ModelInstallTransaction.RevertCommit(appReceipt); }
+                catch (Exception revertEx) { revertErrors.Add(revertEx); }
+            }
+            if (revertErrors.Count > 0)
+                throw new AggregateException("IndexTTS-2.5 联合提交失败，且部分回滚未能自动恢复。", [ex, .. revertErrors]);
+            throw;
+        }
+        WriteInstalledVersion(model.Id, version.DateVersion);
+        return new(true, "IndexTTS-2.5 已安装、自动配置并可在配音工作台中启用", "current");
+    }
+
+    private async Task<OperationResult> EnsureQwen3AsrRuntimeAsync(IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken, bool forceRebuild = false, bool activateImmediately = true)
+    {
+        var root = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env");
+        var current = RuntimeEnvironment.Resolve(root);
+        var currentPython = RuntimeEnvironment.PythonPath(current);
+        const string probeExpr = "import torch, soundfile, soxr, nagisa, soynlp; from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForTokenClassification";
+        if (!forceRebuild && File.Exists(currentPython))
+        {
+            var ready = await ProbePythonRuntimeAsync(currentPython, probeExpr, cancellationToken);
+            if (ready.Success) return new(true, ready.Message, null);
+        }
+        var uv = await EnsureUvExecutableAsync(progress, cancellationToken);
+        if (uv is null) return new(false, "无法安装或找到模型部署组件 uv，无法创建 Qwen3-ASR 运行环境。");
+        var candidate = RuntimeEnvironment.CreateCandidate(settings.Current.LocalAiRoot);
+        var python = Path.Combine(candidate, "Scripts", "python.exe");
+        var create = CreateInstaller(uv);
+        foreach (var value in new[] { "venv", "--python", "3.11", candidate }) create.ArgumentList.Add(value);
+        progress?.Report(new(null, "正在创建 Qwen3-ASR Python 3.11 隔离环境"));
+        var createResult = await RunProcessAsync(create, cancellationToken, progress);
+        if (createResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(createResult.Error) ? "Qwen3-ASR 隔离环境创建失败。" : createResult.Error);
+        var install = CreateInstaller(uv);
+        foreach (var value in new[] { "pip", "install", "--python", python, "torch==2.8.0", "torchaudio==2.8.0", "--torch-backend=cu128", "transformers>=5.13.0", "accelerate", "soundfile", "soxr", "nagisa", "--only-binary=nagisa", "soynlp", "numpy", "huggingface_hub[hf_xet]" })
+            install.ArgumentList.Add(value);
+        progress?.Report(new(null, "正在安装 Qwen3-ASR 推理依赖（PyTorch + Transformers）"));
+        var installResult = await RunProcessAsync(install, cancellationToken, progress);
+        if (installResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(installResult.Error) ? "Qwen3-ASR 运行环境配置失败。" : installResult.Error);
+        var checkCmd = CreateInstaller(uv);
+        foreach (var value in new[] { "pip", "check", "--python", python }) checkCmd.ArgumentList.Add(value);
+        var checkResult = await RunProcessAsync(checkCmd, cancellationToken, progress);
+        if (checkResult.ExitCode != 0) return new(false, "Qwen3-ASR 依赖检查失败：" + checkResult.Error);
+        var candidateProbe = await ProbePythonRuntimeAsync(python, probeExpr, cancellationToken);
+        if (!candidateProbe.Success) return candidateProbe;
+        await FreezeRuntimeAsync(uv, python, candidate, cancellationToken);
+        if (activateImmediately) RuntimeEnvironment.Activate(root, candidate);
+        return new(true, "Qwen3-ASR 运行环境已就绪", candidate);
     }
 
     internal static ProcessStartInfo HubDownloadCommand(string executable, string repository, string? destination = null,
@@ -1523,9 +1794,11 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         var root = Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot);
         try
         {
-            if (model.Id.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase))
+            if (model.Id.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase)
+                || model.Id.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase))
             {
-                var envRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env");
+                var envFolder = model.Id.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase) ? "minimax-music3-env" : "indextts-env";
+                var envRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", envFolder);
                 var prevWeights = ModelInstallTransaction.PreviousPath(root);
                 var hasPrevWeights = Directory.Exists(prevWeights);
                 if (hasPrevWeights)
@@ -1551,16 +1824,29 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
                     }
                     var currentEnv = RuntimeEnvironment.Resolve(envRoot);
                     var needEnvSwitch = targetEnv is not null && !string.Equals(targetEnv, currentEnv, StringComparison.OrdinalIgnoreCase);
+                    var appRoot = model.Id.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase)
+                        ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app")
+                        : null;
+                    if (appRoot is not null)
+                    {
+                        var prevApp = ModelInstallTransaction.PreviousPath(appRoot);
+                        if (!Directory.Exists(prevApp) || !File.Exists(Path.Combine(prevApp, "webui.py")))
+                            return Task.FromResult(new OperationResult(false, "上一个版本配对的 IndexTTS-2.5 推理代码已缺失，已保留当前可用版本与运行环境。"));
+                    }
                     if (ModelInstallTransaction.RestorePrevious(root))
                     {
-                        if (needEnvSwitch)
+                        var restoredApp = false;
+                        try
                         {
-                            try { RuntimeEnvironment.Activate(envRoot, targetEnv!); }
-                            catch
-                            {
-                                try { ModelInstallTransaction.RestorePrevious(root); } catch { }
-                                throw;
-                            }
+                            if (appRoot is not null)
+                                restoredApp = ModelInstallTransaction.RestorePrevious(appRoot);
+                            if (needEnvSwitch) RuntimeEnvironment.Activate(envRoot, targetEnv!);
+                        }
+                        catch
+                        {
+                            if (restoredApp && appRoot is not null) try { ModelInstallTransaction.RevertRestore(appRoot); } catch { }
+                            try { ModelInstallTransaction.RevertRestore(root); } catch { }
+                            throw;
                         }
                         var restoredRevision = ReadModelRevision(root);
                         if (!string.IsNullOrWhiteSpace(restoredRevision)) WriteInstalledVersion(model.Id, restoredRevision);
@@ -1586,6 +1872,58 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
                     }
                     return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个运行环境。", "current"));
                 }
+                if (model.Id.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase))
+                {
+                    var appRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app");
+                    if (ModelInstallTransaction.RestorePrevious(appRoot))
+                        return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个可用版本。", "current"));
+                }
+            }
+            if (model.Id is "qwen3-asr-06b" or "qwen3-asr-17b")
+            {
+                var asrEnv = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env");
+                var prevWeights = ModelInstallTransaction.PreviousPath(root);
+                if (Directory.Exists(prevWeights))
+                {
+                    string? targetEnv = null;
+                    var pairedFile = Path.Combine(prevWeights, ".aurora-paired-runtime");
+                    if (File.Exists(pairedFile))
+                    {
+                        var pairedPath = File.ReadAllText(pairedFile).Trim();
+                        if (string.IsNullOrWhiteSpace(pairedPath) || !Path.IsPathFullyQualified(pairedPath) || !File.Exists(RuntimeEnvironment.PythonPath(pairedPath)))
+                            return Task.FromResult(new OperationResult(false, "上一个版本配对的运行环境已缺失，已保留当前可用版本与运行环境。"));
+                        targetEnv = Path.GetFullPath(pairedPath);
+                    }
+                    var currentEnv = RuntimeEnvironment.Resolve(asrEnv);
+                    var needEnvSwitch = targetEnv is not null && !string.Equals(targetEnv, currentEnv, StringComparison.OrdinalIgnoreCase);
+                    if (ModelInstallTransaction.RestorePrevious(root))
+                    {
+                        if (needEnvSwitch)
+                        {
+                            try
+                            {
+                                RuntimeEnvironment.Activate(asrEnv, targetEnv!);
+                                SyncQwenAsrPairedRuntimeFiles(asrEnv, targetEnv!);
+                            }
+                            catch
+                            {
+                                try { ModelInstallTransaction.RevertRestore(root); } catch { }
+                                throw;
+                            }
+                        }
+                        var restoredRevision = ReadModelRevision(root);
+                        if (!string.IsNullOrWhiteSpace(restoredRevision)) WriteInstalledVersion(model.Id, restoredRevision);
+                        var msg = needEnvSwitch
+                            ? $"{model.Name} 已联合恢复至上一个可用版本与运行环境。"
+                            : $"{model.Name} 已恢复到上一个可用版本。";
+                        return Task.FromResult(new OperationResult(true, msg, "current"));
+                    }
+                }
+                if (RuntimeEnvironment.CanRollback(asrEnv) && RuntimeEnvironment.Rollback(asrEnv))
+                {
+                    SyncQwenAsrPairedRuntimeFiles(asrEnv, RuntimeEnvironment.Resolve(asrEnv));
+                    return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个运行环境。", "current"));
+                }
             }
             if (RuntimeEnvironment.Rollback(root)) return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个运行环境。", "current"));
             if (ModelInstallTransaction.RestorePrevious(root))
@@ -1597,6 +1935,43 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         }
         catch (Exception ex) { return Task.FromResult(new OperationResult(false, $"恢复失败：{ex.Message}")); }
         return Task.FromResult(new OperationResult(false, "此模型还没有可恢复的版本快照。"));
+    }
+
+    private void SyncQwenAsrPairedRuntimeFiles(string logicalEnvironment, string targetRuntimePath)
+    {
+        var fullTarget = Path.GetFullPath(targetRuntimePath);
+        var pairedBackups = new List<(string FilePath, bool Existed, string? PreviousContent)>();
+        try
+        {
+            foreach (var siblingId in new[] { "qwen3-asr-06b", "qwen3-asr-17b" })
+            {
+                var sibling = catalog.Find(siblingId);
+                if (sibling is null) continue;
+                var siblingRoot = Path.Combine(settings.Current.LocalAiRoot, sibling.RelativeRoot);
+                if (!Directory.Exists(siblingRoot)) continue;
+                var pairedFile = Path.Combine(siblingRoot, ".aurora-paired-runtime");
+                var existed = File.Exists(pairedFile);
+                var prevContent = existed ? File.ReadAllText(pairedFile) : null;
+                pairedBackups.Add((pairedFile, existed, prevContent));
+                var pairedTmp = pairedFile + ".tmp";
+                File.WriteAllText(pairedTmp, fullTarget);
+                File.Move(pairedTmp, pairedFile, true);
+            }
+        }
+        catch
+        {
+            foreach (var (filePath, existed, prevContent) in pairedBackups)
+            {
+                try
+                {
+                    if (existed && prevContent is not null) File.WriteAllText(filePath, prevContent);
+                    else if (!existed && File.Exists(filePath)) File.Delete(filePath);
+                }
+                catch { }
+            }
+            try { RuntimeEnvironment.Rollback(logicalEnvironment); } catch { }
+            throw;
+        }
     }
 
     private async Task<OperationResult> DownloadHuggingFaceRevisionAsync(ModelDefinition model, string root, string revision, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken, string? dateVersion = null)
@@ -1611,6 +1986,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             var runtime = await EnsureQwenTtsRuntimeAsync(progress, cancellationToken);
             if (!runtime.Success) return runtime;
         }
+        var isQwenAsr = model.Id is "qwen3-asr-06b" or "qwen3-asr-17b";
         var bootstrap = await EnsureHuggingFaceBootstrapAsync(progress, cancellationToken);
         if (!bootstrap.Success || string.IsNullOrWhiteSpace(bootstrap.Path)) return bootstrap;
         ModelInstallTransaction.Prepare(root, model.Id + ":" + revision);
@@ -1623,12 +1999,44 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         progress?.Report(new(null, $"正在从 Hugging Face 下载 {model.Name}"));
         var result = await RunProcessAsync(info, cancellationToken, progress);
         if (result.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(result.Error) ? "模型更新失败" : result.Error);
-        var missing = ModelHealthPolicy.MissingRequirements(model, settings.Current.LocalAiRoot, staging);
+
+        string? pendingAsrCandidate = null;
+        if (isQwenAsr)
+        {
+            // Prepare candidate runtime only after weights download succeeds, and activate atomically with commit.
+            var runtime = await EnsureQwen3AsrRuntimeAsync(progress, cancellationToken, forceRebuild: false, activateImmediately: false);
+            if (!runtime.Success) return runtime;
+            pendingAsrCandidate = runtime.Path;
+        }
+        var missing = ModelHealthPolicy.MissingRequirements(model, settings.Current.LocalAiRoot, staging)
+            .Where(item => !(pendingAsrCandidate is not null && item == "Qwen3-ASR Python 运行环境"))
+            .ToList();
         if (missing.Count > 0) return new(false, "模型完整性检查未通过：" + string.Join("、", missing) + "。正式模型目录未被修改。");
         File.WriteAllText(Path.Combine(staging, ".aurora-revision"), revision);
         if (!string.IsNullOrWhiteSpace(dateVersion)) File.WriteAllText(Path.Combine(staging, ".aurora-version"), dateVersion);
+        if (isQwenAsr)
+        {
+            var asrEnvRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env");
+            var pairedAsrEnv = pendingAsrCandidate ?? RuntimeEnvironment.Resolve(asrEnvRoot);
+            File.WriteAllText(Path.Combine(staging, ".aurora-paired-runtime"), Path.GetFullPath(pairedAsrEnv));
+        }
         File.Delete(Path.Combine(staging, ".aurora-installing"));
-        ModelInstallTransaction.Commit(root);
+        var hfReceipt = ModelInstallTransaction.CommitWithReceipt(root);
+        if (pendingAsrCandidate is not null)
+        {
+            var asrEnvRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env");
+            try
+            {
+                RuntimeEnvironment.Activate(asrEnvRoot, pendingAsrCandidate);
+                SyncQwenAsrPairedRuntimeFiles(asrEnvRoot, pendingAsrCandidate);
+            }
+            catch (Exception ex)
+            {
+                try { ModelInstallTransaction.RevertCommit(hfReceipt); }
+                catch (Exception revertEx) { throw new AggregateException("Qwen3-ASR 环境激活与回滚均失败。", ex, revertEx); }
+                throw;
+            }
+        }
         return new(true, $"{model.Name} 已安装并校验", "current");
     }
 

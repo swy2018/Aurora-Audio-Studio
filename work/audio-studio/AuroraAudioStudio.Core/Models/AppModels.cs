@@ -209,7 +209,10 @@ public sealed class MediaSourceItem
 public sealed class ArtifactDisplay
 {
     public string Summary { get; set; } = "";
+    public bool IsAudioArtifact => Services.ArtifactValidator.IsSupportedAudioExtension(Path);
+    public bool CanSeparate => Services.MediaInputPolicy.IsSupported("separation", Path);
     public bool CanTranscribe => Services.MediaInputPolicy.IsSupported("transcription", Path);
+    public bool CanSubtitle => Services.MediaInputPolicy.IsSupported("subtitles", Path);
     public bool IsStem => Kind == "separation" && CanTranscribe;
     public string ProjectId { get; init; } = "";
     public ArtifactInfo? Info { get; init; }

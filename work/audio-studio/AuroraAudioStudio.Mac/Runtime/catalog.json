@@ -14,9 +14,31 @@
     "assets": [{"repo": "HeartMuLa/HeartMuLa-oss-3B-happy-new-year", "target": "weights"}]
   },
   "indextts-2-5": {
-    "family": "download", "download_only": true, "gb": 5.5,
-    "required": ["weights/config.yaml"],
-    "assets": [{"repo": "IndexTeam/IndexTTS-2.5", "target": "weights"}]
+    "family": "indextts", "gb": 9.5,
+    "required": [
+      "weights/config.yaml",
+      "weights/gpt.pth",
+      "weights/s2mel.pth",
+      "weights/codec.pth",
+      "weights/multilingual_zh_ja_yue_char_del.tiktoken",
+      "weights/wav2vec2bert_stats.pt",
+      "weights/feat1.pt",
+      "weights/feat2.pt",
+      "weights/qwen0.6bemo4-merge/model.safetensors",
+      "weights/hf_cache/w2v-bert-2.0/config.json",
+      "weights/hf_cache/w2v-bert-2.0/model.safetensors",
+      "weights/hf_cache/semantic_codec_model.safetensors",
+      "weights/hf_cache/campplus_cn_common.bin",
+      "weights/hf_cache/bigvgan/config.json",
+      "weights/hf_cache/bigvgan/bigvgan_generator.pt"
+    ],
+    "assets": [
+      {"repo": "IndexTeam/IndexTTS-2.5", "target": "weights"},
+      {"repo": "facebook/w2v-bert-2.0", "target": "weights/hf_cache/w2v-bert-2.0"},
+      {"repo": "amphion/MaskGCT", "target": "weights/hf_cache", "patterns": ["semantic_codec/model.safetensors"], "rename": {"semantic_codec/model.safetensors": "semantic_codec_model.safetensors"}},
+      {"repo": "funasr/campplus", "target": "weights/hf_cache", "patterns": ["campplus_cn_common.bin"]},
+      {"repo": "nvidia/bigvgan_v2_22khz_80band_256x", "target": "weights/hf_cache/bigvgan", "patterns": ["config.json", "bigvgan_generator.pt"]}
+    ]
   },
   "soulx-singer-svc": {
     "family": "download", "download_only": true, "gb": 2.8,
@@ -24,18 +46,18 @@
     "assets": [{"repo": "Soul-AILab/SoulX-Singer", "target": "weights", "patterns": ["model-svc.pt", "config.yaml", "README.md"]}]
   },
   "qwen3-asr-06b": {
-    "family": "download", "download_only": true, "gb": 1.6,
-    "required": ["weights/model.safetensors"],
+    "family": "qwen_asr", "gb": 1.6,
+    "required": ["weights/model.safetensors", "weights/config.json", "weights/processor_config.json", "weights/tokenizer.json", "weights/tokenizer_config.json"],
     "assets": [{"repo": "Qwen/Qwen3-ASR-0.6B-hf", "target": "weights"}]
   },
   "qwen3-asr-17b": {
-    "family": "download", "download_only": true, "gb": 4.1,
-    "required": ["weights/model.safetensors"],
+    "family": "qwen_asr", "gb": 4.1,
+    "required": ["weights/model.safetensors", "weights/config.json", "weights/processor_config.json", "weights/tokenizer.json", "weights/tokenizer_config.json"],
     "assets": [{"repo": "Qwen/Qwen3-ASR-1.7B-hf", "target": "weights"}]
   },
   "qwen3-forced-aligner": {
     "family": "download", "download_only": true, "gb": 1.9,
-    "required": ["weights/model.safetensors"],
+    "required": ["weights/model.safetensors", "weights/config.json", "weights/processor_config.json", "weights/tokenizer.json", "weights/tokenizer_config.json"],
     "assets": [{"repo": "Qwen/Qwen3-ForcedAligner-0.6B-hf", "target": "weights"}]
   },
   "ace-step": {

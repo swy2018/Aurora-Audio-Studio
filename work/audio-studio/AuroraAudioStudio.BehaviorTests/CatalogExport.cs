@@ -14,7 +14,7 @@ internal static class CatalogExport
         var capabilities = catalog.Definitions.Select(model => new
         {
             id = model.Id, name = model.Name, nameEn = catalog.DisplayName(model), feature = model.Feature, recommended = model.IsDefault,
-            mode = model.Id == "subtitle-edit" ? "external-editor" : model.Id == "faster-whisper" ? "shared-runtime" : !model.IsRunnable ? "download-only" : model.Feature is "music" or "voice" or "singing" ? "embedded-workbench" : "native-task",
+            mode = model.Id == "subtitle-edit" ? "external-editor" : model.Id is "faster-whisper" or "qwen3-forced-aligner" ? "shared-runtime" : !model.IsRunnable ? "download-only" : model.Feature is "music" or "voice" or "singing" ? "embedded-workbench" : "native-task",
             source = model.Repository, license = states[model.Id].License,
             download = ModelInstallPlanner.EstimatedDownload(model.Id)
         }).ToArray();

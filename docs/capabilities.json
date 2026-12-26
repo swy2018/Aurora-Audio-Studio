@@ -1,5 +1,5 @@
 {
-  "version": "2.3.2",
+  "version": "2.4.0-beta.1",
   "models": [
     {
       "id": "ace-music-flash",
@@ -117,10 +117,10 @@
       "nameEn": "IndexTTS-2.5 · Controllable voice",
       "feature": "voice",
       "recommended": false,
-      "mode": "download-only",
+      "mode": "embedded-workbench",
       "source": "IndexTeam/IndexTTS-2.5",
       "license": "Bilibili Model License",
-      "download": "≈ 5.5 GB"
+      "download": "≈ 9.5 GB"
     },
     {
       "id": "seed-vc",
@@ -271,7 +271,7 @@
       "nameEn": "Qwen3-ASR 0.6B · Fast recognition",
       "feature": "subtitles",
       "recommended": false,
-      "mode": "download-only",
+      "mode": "native-task",
       "source": "Qwen/Qwen3-ASR-0.6B-hf",
       "license": "Apache-2.0",
       "download": "≈ 1.6 GB"
@@ -282,7 +282,7 @@
       "nameEn": "Qwen3-ASR 1.7B · High-quality recognition",
       "feature": "subtitles",
       "recommended": false,
-      "mode": "download-only",
+      "mode": "native-task",
       "source": "Qwen/Qwen3-ASR-1.7B-hf",
       "license": "Apache-2.0",
       "download": "≈ 4.1 GB"
@@ -293,7 +293,7 @@
       "nameEn": "Qwen3 ForcedAligner 0.6B · Word-level alignment",
       "feature": "subtitles",
       "recommended": false,
-      "mode": "download-only",
+      "mode": "shared-runtime",
       "source": "Qwen/Qwen3-ForcedAligner-0.6B-hf",
       "license": "Apache-2.0",
       "download": "≈ 1.9 GB"

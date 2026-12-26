@@ -17,7 +17,7 @@ public sealed class ModelCatalogService(SettingsService settings)
         new("qwen3-tts-06b-base", "Qwen3-TTS 0.6B · 轻量声音克隆", "voice", @"Qwen3-TTS\models\Qwen3-TTS-12Hz-0.6B-Base", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-TTS-12Hz-0.6B-Base"),
         new("qwen3-tts-06b-custom", "Qwen3-TTS 0.6B · 轻量专业音色", "voice", @"Qwen3-TTS\models\Qwen3-TTS-12Hz-0.6B-CustomVoice", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"),
         new("f5-tts", "F5-TTS · 多语言声音克隆", "voice", @"AudioTools\f5-tts-env", @"Scripts\f5-tts_infer-gradio.exe", "SWivid · PyPI", "uv-package", "f5-tts"),
-        new("indextts-2-5", "IndexTTS-2.5 · 可控配音", "voice", @"AudioTools\indextts-models\IndexTTS-2.5", "config.yaml", "Index Team · Hugging Face", "huggingface", "IndexTeam/IndexTTS-2.5", false, false),
+        new("indextts-2-5", "IndexTTS-2.5 · 可控配音", "voice", @"AudioTools\indextts-models\IndexTTS-2.5", "config.yaml", "Index Team · Hugging Face", "indextts-2-5", "IndexTeam/IndexTTS-2.5"),
         new("seed-vc", "Seed-VC 44.1k", "singing", "Seed-VC", "app_svc_local.py", "GitHub Release + Hugging Face", "github-release-git", "https://github.com/Plachtaa/seed-vc.git", true),
         new("soulx-singer-svc", "SoulX-Singer-SVC · 零样本歌声转换", "singing", @"AudioTools\soulx-singer-models\SoulX-Singer-SVC", "model-svc.pt", "Soul AI Lab · Hugging Face", "huggingface", "Soul-AILab/SoulX-Singer", false, false),
         new("roformer", "BS-RoFormer-SW · 多轨高质量", "separation", @"AudioTools\roformer-env", @"Scripts\bs-roformer-infer.exe", "OpenMIRLab · GitHub", "uv-package", "bs-roformer-infer", true),
@@ -31,8 +31,8 @@ public sealed class ModelCatalogService(SettingsService settings)
         new("whisper-small", "Faster-Whisper Small", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-small", "model.bin", "SYSTRAN · Hugging Face", "huggingface", "Systran/faster-whisper-small"),
         new("whisper-large-v3-turbo", "Faster-Whisper Large v3 Turbo", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-large-v3-turbo", "model.bin", "Mobius Labs · Hugging Face", "huggingface", "mobiuslabsgmbh/faster-whisper-large-v3-turbo", true),
         new("whisper-large-v3", "Faster-Whisper Large v3", "subtitles", @"Faster-Whisper-XXL\Models\faster-whisper-large-v3", "model.bin", "SYSTRAN · Hugging Face", "huggingface", "Systran/faster-whisper-large-v3"),
-        new("qwen3-asr-06b", "Qwen3-ASR 0.6B · 快速识别", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ASR-0.6B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ASR-0.6B-hf", false, false),
-        new("qwen3-asr-17b", "Qwen3-ASR 1.7B · 高质量识别", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ASR-1.7B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ASR-1.7B-hf", false, false),
+        new("qwen3-asr-06b", "Qwen3-ASR 0.6B · 快速识别", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ASR-0.6B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ASR-0.6B-hf"),
+        new("qwen3-asr-17b", "Qwen3-ASR 1.7B · 高质量识别", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ASR-1.7B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ASR-1.7B-hf"),
         new("qwen3-forced-aligner", "Qwen3 ForcedAligner 0.6B · 精确时间轴", "subtitles", @"AudioTools\qwen3-asr-models\Qwen3-ForcedAligner-0.6B-hf", "model.safetensors", "Qwen · Hugging Face", "huggingface", "Qwen/Qwen3-ForcedAligner-0.6B-hf", false, false),
         new("subtitle-edit", "Subtitle Edit", "subtitles", "SubtitleEdit", "SubtitleEdit.exe", "GitHub Release", "github-release", "https://github.com/SubtitleEdit/subtitleedit.git", false, false)
     ];
@@ -83,6 +83,8 @@ public sealed class ModelCatalogService(SettingsService settings)
         var runtime = model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal) ? Path.Combine(settings.Current.LocalAiRoot, "Qwen3-TTS", "Python312")
             : model.Id is "ace-step" or "seed-vc" ? Path.Combine(root, ".venv")
             : model.Id == "minimax-music3" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env")
+            : model.Id == "indextts-2-5" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-env")
+            : model.Id is "qwen3-asr-06b" or "qwen3-asr-17b" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env")
             : model.Id == "roformer-vocals" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "roformer-env")
             : model.Id == "piano" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "piano-env") : root;
         if (model.Id == "ace-step" && File.Exists(Path.Combine(root, "python_embeded", "python.exe"))) runtime = Path.Combine(root, "python_embeded");
@@ -101,6 +103,7 @@ public sealed class ModelCatalogService(SettingsService settings)
         var verification = ReadVerification(model.Id, version);
         var stateText = model.Id == "subtitle-edit" ? Pick("外部字幕编辑器", "外部字幕編輯器", "External subtitle editor", "外部字幕エディター")
             : model.Id == "faster-whisper" ? Pick("字幕共享运行组件", "字幕共用執行元件", "Shared subtitle runtime", "字幕用共通ランタイム")
+            : model.Id == "qwen3-forced-aligner" ? Pick("字幕词级时间轴对齐组件", "字幕詞級時間軸對齊元件", "Word-level subtitle alignment component", "字幕用単語タイムスタンプ整列コンポーネント")
             : !model.IsRunnable ? Pick("仅下载与管理 · 不支持生成", "僅下載與管理 · 不支援生成", "Download and manage only · no generation", "ダウンロード・管理のみ・生成非対応")
             : installed ? verification is not null ? Pick("短样本运行成功", "短樣本執行成功", "Short sample completed", "短いサンプルで実行済み") : Pick("文件齐全 · 尚未验证运行", "檔案齊全 · 尚未驗證執行", "Files present · execution not yet verified", "ファイルあり・実行は未確認")
             : Directory.Exists(path) ? Pick("需要修复", "需要修復", "Repair needed", "修復が必要") : Pick("未安装", "未安裝", "Not installed", "未インストール");
@@ -114,7 +117,24 @@ public sealed class ModelCatalogService(SettingsService settings)
             DetailLine(version, RecommendedVram(model), ModelInstallPlanner.EstimatedDownload(model.Id), License(model.Id), model.Source),
             model.IsDefault ? DefaultEditionDisplay : Pick("可选模型", "選用模型", "Optional", "オプション"),
             installed ? Pick("检查 / 修复", "檢查 / 修復", "Check / Repair", "確認 / 修復") : Pick("安装", "安裝", "Install", "インストール"),
-            Pick("回退", "回復", "Roll back", "ロールバック"), Pick("卸载", "解除安裝", "Uninstall", "アンインストール"), RuntimeEnvironment.CanRollback(path));
+            Pick("回退", "回復", "Roll back", "ロールバック"), Pick("卸载", "解除安裝", "Uninstall", "アンインストール"), CanRollbackModel(model, path));
+    }
+
+    private bool CanRollbackModel(ModelDefinition model, string modelPath)
+    {
+        if (RuntimeEnvironment.CanRollback(modelPath)) return true;
+        var pairedRuntime = model.Id switch
+        {
+            "minimax-music3" => Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env"),
+            "indextts-2-5" => Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-env"),
+            "qwen3-asr-06b" or "qwen3-asr-17b" => Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env"),
+            "roformer-vocals" => Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "roformer-env"),
+            "piano" => Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "piano-env"),
+            _ => null
+        };
+        if (pairedRuntime is not null && RuntimeEnvironment.CanRollback(pairedRuntime)) return true;
+        if (model.Id == "indextts-2-5" && RuntimeEnvironment.CanRollback(Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app"))) return true;
+        return false;
     }
 
     public string FormatSummary(IReadOnlyList<ModelState> states)

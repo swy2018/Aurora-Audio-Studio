@@ -75,7 +75,7 @@ jobs:
       - name: Run macOS unit, Python runtime, and Swift updater tests
         run: |
           dotnet run --project work/audio-studio/AuroraAudioStudio.MacTests/AuroraAudioStudio.MacTests.csproj -c Release
-          (cd work/audio-studio/AuroraAudioStudio.Mac/Runtime && python3 -B -m unittest test_source_updates test_result_bridge test_utility)
+          (cd work/audio-studio/AuroraAudioStudio.Mac/Runtime && python3 -B -m unittest test_source_updates test_result_bridge test_utility && uv run --with numpy python -B -m unittest test_qwen3_asr_runner)
           swiftc -DUPDATE_REPLACEMENT_TESTS work/audio-studio/AuroraAudioStudio.Mac/Runtime/install-update.swift -o "$RUNNER_TEMP/test-install-update"
           "$RUNNER_TEMP/test-install-update" "$RUNNER_TEMP/update-replacement-tests"
 

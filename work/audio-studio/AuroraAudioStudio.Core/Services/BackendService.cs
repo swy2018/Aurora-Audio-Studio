@@ -69,6 +69,7 @@ public sealed partial class BackendService(SettingsService settings)
                 "music" => await StartMusicAsync(language),
                 "voice" when model.StartsWith("qwen3-tts-", StringComparison.OrdinalIgnoreCase) => await StartTtsAsync(model),
                 "voice" when model.Equals("f5-tts", StringComparison.OrdinalIgnoreCase) => await StartF5TtsAsync(),
+                "voice" when model.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase) => await StartIndexTtsAsync(),
                 "singing" => await StartSeedVcAsync(),
                 _ => new OperationResult(false, localization.Get("workbenchNotSupported"))
             };
@@ -271,6 +272,40 @@ public sealed partial class BackendService(SettingsService settings)
             activeModels["voice"] = "f5-tts";
         }
         return await WaitForUrlAsync("voice", "http://127.0.0.1:7861", localization.Format("logEngineStarting", "F5-TTS"));
+    }
+
+    private async Task<OperationResult> StartIndexTtsAsync()
+    {
+        var appRoot = Path.Combine(Root, "AudioTools", "indextts-app");
+        var modelRoot = Path.Combine(Root, "AudioTools", "indextts-models", "IndexTTS-2.5");
+        var envRoot = RuntimeEnvironment.Resolve(Path.Combine(Root, "AudioTools", "indextts-env"));
+        var python = Path.Combine(envRoot, "Scripts", "python.exe");
+        var script = Path.Combine(appRoot, "webui.py");
+        var healthModel = new ModelCatalogService(settings).Find("indextts-2-5")!;
+        var missing = ModelHealthPolicy.MissingRequirements(healthModel, Root);
+        if (missing.Count > 0) return new OperationResult(false, "IndexTTS-2.5 安装不完整：" + string.Join("、", missing) + "。请在模型管理中执行检查 / 修复。");
+        if (!File.Exists(python) || !File.Exists(script)) return Missing("IndexTTS-2.5");
+        if (!IsRunning("voice") || !activeModels.TryGetValue("voice", out var current) || !current.Equals("indextts-2-5", StringComparison.OrdinalIgnoreCase))
+        {
+            Stop("voice");
+            var output = OutputFolder("AI配音");
+            var device = await DetectTorchDeviceAsync(python, navigationCancellation?.Token ?? CancellationToken.None);
+            var args = new List<string> { script, "--host", "127.0.0.1", "--port", "7861", "--model_dir", modelRoot, "--version", "2.5" };
+            if (device == "cuda") args.Add("--fp16");
+            var ffmpegDir = Path.GetDirectoryName(AudioRuntime.FindFfmpeg(Root));
+            var basePath = Environment.GetEnvironmentVariable("PATH") ?? "";
+            processes["voice"] = StartHidden("voice", python, args, appRoot,
+                new Dictionary<string, string>
+                {
+                    ["PATH"] = string.IsNullOrWhiteSpace(ffmpegDir) ? basePath : ffmpegDir + ";" + basePath,
+                    ["GRADIO_TEMP_DIR"] = output,
+                    ["HF_HUB_OFFLINE"] = "1",
+                    ["TRANSFORMERS_OFFLINE"] = "1",
+                    ["PYTHONUTF8"] = "1"
+                });
+            activeModels["voice"] = "indextts-2-5";
+        }
+        return await WaitForUrlAsync("voice", "http://127.0.0.1:7861", localization.Format("logEngineStarting", "IndexTTS-2.5"));
     }
 
     private async Task<OperationResult> StartSeedVcAsync()

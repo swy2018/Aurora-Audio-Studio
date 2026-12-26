@@ -17,6 +17,8 @@ namespace AuroraAudioStudio.Mac;
 public sealed partial class MainWindow
 {
     private readonly Dictionary<string, (TextBlock Stage, ProgressBar? Bar)> taskProgressRows = new();
+    private string resultsSearchQuery = "";
+    private string resultsKindFilter = "all";
 
     private void UpdateTaskProgress(AuroraTaskRecord task)
     {
@@ -85,38 +87,116 @@ public sealed partial class MainWindow
 
     private Control ResultsPage()
     {
+        var allArtifacts = workspace.Projects.Artifacts();
+        var countLabel = Txt("", 12);
+        countLabel.VerticalAlignment = VerticalAlignment.Center;
+        var cardsHost = VStack();
+
+        void RenderResultsList()
+        {
+            var filtered = allArtifacts.Where(item =>
+            {
+                if (resultsKindFilter != "all" && !string.Equals(item.Kind, resultsKindFilter, StringComparison.OrdinalIgnoreCase)) return false;
+                if (string.IsNullOrWhiteSpace(resultsSearchQuery)) return true;
+                var q = resultsSearchQuery.Trim();
+                return item.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || item.ProjectName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || item.KindDisplay.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || L(item.KindDisplay).Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || text[item.Kind].Contains(q, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+            countLabel.Text = allArtifacts.Count == 0 ? "" : workspace.Localization.Format("resultsCountSummary", filtered.Count, allArtifacts.Count);
+            cardsHost.Children.Clear();
+            if (filtered.Count == 0)
+            {
+                cardsHost.Children.Add(Panel(VStack(
+                    Txt(allArtifacts.Count == 0 ? text["noResults"] : L("noMatchingResults"), 22, true),
+                    Txt(allArtifacts.Count == 0 ? text["noResultsHint"] : ""))));
+                return;
+            }
+            foreach (var artifact in filtered)
+            {
+                var actions = Row(ActionButton(text["previewFile"], () => PreviewAsync(artifact.Path)), ActionButton(text["export"], () => ExportAsync(artifact.Path)),
+                    ActionButton(L("复制路径"), () => CopyArtifactPathAsync(artifact.Path)),
+                    ActionButton(L("打开位置"), () => OpenPathAsync(Path.GetDirectoryName(artifact.Path)!)));
+                if (Path.GetExtension(artifact.Path).Equals(".srt", StringComparison.OrdinalIgnoreCase)) actions.Children.Add(ActionButton(L("编辑字幕"), () => EditSubtitlesAsync(artifact.Path)));
+                if (artifact.CanSeparate) actions.Children.Add(ActionButton(L("sendToSeparation"), () => StageWorkflowAsync("separation", [artifact.Path], "separationHandoffHint")));
+                if (artifact.CanTranscribe) actions.Children.Add(ActionButton(L("sendToMidi"), () => StageWorkflowAsync("transcription", [artifact.Path], "midiHandoffHint")));
+                if (artifact.CanSubtitle) actions.Children.Add(ActionButton(L("sendToSubtitles"), () => StageWorkflowAsync("subtitles", [artifact.Path], "subtitlesHandoffHint")));
+                if (Path.GetExtension(artifact.Path).ToLowerInvariant() is ".mid" or ".midi") actions.Children.Add(ActionButton(L("scorePrepare"), () => PrepareScoreAsync([artifact.Path])));
+                if (artifact.IsStem) actions.Children.Add(ActionButton(L("多轨混音试听"), () => OpenStemMixerAsync(artifact.Path, artifact.ProjectId)));
+                if (artifact.IsStem) actions.Children.Add(ActionButton(L("sendStemsToMidi"), () => StageWorkflowAsync("transcription",
+                    workspace.Projects.TranscriptionSources(artifact.ProjectId), "midiHandoffHint")));
+                cardsHost.Children.Add(Panel(VStack(Txt(artifact.Name, 16, true), Txt(text[artifact.Kind] + "  ·  " + artifact.ProjectName + "  ·  " + artifact.CreatedDisplay, 12),
+                    Txt(ArtifactPresentation.Summary(artifact.Info, workspace.Localization), 12), actions)));
+            }
+        }
+
+        var searchBox = new TextBox
+        {
+            Text = resultsSearchQuery,
+            PlaceholderText = L("resultsSearchPlaceholder"),
+            MinWidth = 220,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        searchBox.TextChanged += (_, _) =>
+        {
+            var next = searchBox.Text ?? "";
+            if (next == resultsSearchQuery) return;
+            resultsSearchQuery = next;
+            RenderResultsList();
+        };
+        var kindKeys = new[] { "all", "music", "voice", "singing", "separation", "transcription", "subtitles" };
+        var kindLabels = new[] { L("allResults"), L("music"), L("voice"), L("singing"), L("separation"), L("transcription"), L("subtitles") };
+        var kindPicker = new ComboBox
+        {
+            ItemsSource = kindLabels,
+            SelectedIndex = Math.Max(0, Array.IndexOf(kindKeys, resultsKindFilter)),
+            MinWidth = 150
+        };
+        kindPicker.SelectionChanged += (_, _) =>
+        {
+            if (kindPicker.SelectedIndex < 0) return;
+            var next = kindKeys[kindPicker.SelectedIndex];
+            if (next == resultsKindFilter) return;
+            resultsKindFilter = next;
+            RenderResultsList();
+        };
+        var filterBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 10 };
+        filterBar.Children.Add(searchBox);
+        Grid.SetColumn(kindPicker, 1); filterBar.Children.Add(kindPicker);
+        Grid.SetColumn(countLabel, 2); filterBar.Children.Add(countLabel);
+
+        RenderResultsList();
         var content = VStack(Row(ActionButton(text["importResult"], async () =>
         {
-            var path = await PickAsync([new FilePickerFileType("WAV / MIDI / SRT") { Patterns = ["*.wav", "*.mid", "*.midi", "*.srt"], AppleUniformTypeIdentifiers = ["com.microsoft.waveform-audio", "public.midi-audio", "public.plain-text"] }, FilePickerFileTypes.All]);
+            var path = await PickAsync([new FilePickerFileType("Audio / MIDI / SRT") { Patterns = ["*.wav", "*.flac", "*.mp3", "*.m4a", "*.ogg", "*.mid", "*.midi", "*.srt"], AppleUniformTypeIdentifiers = ["public.audio", "public.midi-audio", "public.plain-text"] }, FilePickerFileTypes.All]);
             if (path is null) return;
             await workspace.ImportArtifactAsync(path); RenderPage(); status.Text = text["imported"];
-        }, "import-result"), ActionButton(text["openFolder"], () => OpenPathAsync(workspace.Settings.Current.OutputRoot))));
-        var artifacts = workspace.Projects.Artifacts();
-        if (artifacts.Count == 0) content.Children.Add(Panel(VStack(Txt(text["noResults"], 22, true), Txt(text["noResultsHint"]))));
-        foreach (var artifact in artifacts)
-        {
-            var actions = Row(ActionButton(text["previewFile"], () => PreviewAsync(artifact.Path)), ActionButton(text["export"], () => ExportAsync(artifact.Path)),
-                ActionButton(L("复制路径"), () => CopyArtifactPathAsync(artifact.Path)),
-                ActionButton(L("打开位置"), () => OpenPathAsync(Path.GetDirectoryName(artifact.Path)!)));
-            if (Path.GetExtension(artifact.Path).Equals(".srt", StringComparison.OrdinalIgnoreCase)) actions.Children.Add(ActionButton(L("编辑字幕"), () => EditSubtitlesAsync(artifact.Path)));
-            if (artifact.CanTranscribe) actions.Children.Add(ActionButton(L("sendToMidi"), () => StageMidiAsync([artifact.Path])));
-            if (Path.GetExtension(artifact.Path).ToLowerInvariant() is ".mid" or ".midi") actions.Children.Add(ActionButton(L("scorePrepare"), () => PrepareScoreAsync([artifact.Path])));
-            if (artifact.IsStem) actions.Children.Add(ActionButton(L("多轨混音试听"), () => OpenStemMixerAsync(artifact.Path)));
-            if (artifact.IsStem) actions.Children.Add(ActionButton(L("sendStemsToMidi"), () => StageMidiAsync(
-                workspace.Projects.TranscriptionSources(artifact.ProjectId))));
-            content.Children.Add(Panel(VStack(Txt(artifact.Name, 16, true), Txt(text[artifact.Kind] + "  ·  " + artifact.ProjectName + "  ·  " + artifact.CreatedDisplay, 12),
-                Txt(ArtifactPresentation.Summary(artifact.Info, workspace.Localization), 12), actions)));
-        }
+        }, "import-result"), ActionButton(text["openFolder"], () => OpenPathAsync(workspace.Settings.Current.OutputRoot))), filterBar, cardsHost);
         return Scroll(content);
     }
 
-    private Task StageMidiAsync(IEnumerable<string> paths)
+    private Task StageMidiAsync(IEnumerable<string> paths) => StageWorkflowAsync("transcription", paths, "midiHandoffHint");
+
+    private Task StageWorkflowAsync(string targetFeature, IEnumerable<string> paths, string hintKey)
     {
-        var draft = workspace.Drafts["transcription"];
-        foreach (var path in paths.Where(File.Exists).Distinct(StringComparer.Ordinal))
+        var existing = paths.Where(File.Exists).Distinct(StringComparer.Ordinal).ToArray();
+        if (existing.Length == 0)
+        {
+            status.Text = text["missingSource"];
+            return Task.CompletedTask;
+        }
+        var draft = workspace.Drafts[targetFeature];
+        string? firstStaged = null;
+        foreach (var path in existing)
+        {
+            firstStaged ??= path;
             if (!draft.Sources.Contains(path, StringComparer.Ordinal)) draft.Sources.Add(path);
-        if (draft.Sources.Count > 0) draft.Source = draft.Sources[0];
-        workspace.SaveDrafts(); Navigate("transcription"); status.Text = L("midiHandoffHint");
+        }
+        if (firstStaged is not null) draft.Source = firstStaged;
+        else if (draft.Sources.Count > 0) draft.Source = draft.Sources[0];
+        workspace.SaveDrafts(); Navigate(targetFeature); status.Text = L(hintKey);
         return Task.CompletedTask;
     }
 
@@ -226,11 +306,15 @@ public sealed partial class MainWindow
         status.Text = workspace.Localization.Format("artifactExported", destination);
     }
 
-    private async Task OpenStemMixerAsync(string path)
+    private async Task OpenStemMixerAsync(string path, string? projectId = null)
     {
-        var stems = StemMixerHtml.DiscoverSiblingStems(path);
+        IReadOnlyList<string>? knownStems = null;
+        if (!string.IsNullOrWhiteSpace(projectId) && workspace.Projects.Find(projectId) is { } proj)
+            knownStems = proj.Artifacts.Select(a => a.Path).ToArray();
+        var stems = StemMixerHtml.DiscoverSiblingStems(path, knownStems);
         if (stems.Count == 0) { await PreviewAsync(path); return; }
         using var server = new LocalWorkbenchServer();
+        using var exportSession = new StemMixExportSession();
         var tracks = stems.Select(p => new StemTrack(Path.GetFileNameWithoutExtension(p), server.AddFile(p, StemMixerHtml.MimeType(p)))).ToArray();
         var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
         var title = Path.GetFileName(Path.GetDirectoryName(path) ?? path);
@@ -240,6 +324,63 @@ public sealed partial class MainWindow
         view.NewWindowRequested += (_, e) => e.Handled = true;
         var dialog = new Window { Title = L("多轨混音试听") + " · " + title, Width = 880, Height = 580, MinWidth = 640, MinHeight = 420,
             Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = view };
+        view.WebMessageReceived += async (_, e) =>
+        {
+            if (view.Source is not { } src || !server.Owns(src) || string.IsNullOrEmpty(e.Body) || e.Body.Length > StemMixExportSession.MaxChunkChars + 4096) return;
+            string? msgId = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(e.Body);
+                var root = doc.RootElement;
+                var kind = root.TryGetProperty("kind", out var k) ? k.GetString() : null;
+                msgId = root.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(msgId)) return;
+                if (kind == "export-mix-begin")
+                {
+                    if (!StemMixExportSession.TryParseBegin(e.Body, out var id, out var fileName, out var totalBytes, out var totalChunks))
+                    {
+                        await view.InvokeScript($"window.__auroraExportResult({JsonSerializer.Serialize(msgId)},'error',{JsonSerializer.Serialize("混音导出请求无效或超出 256 MB 限制。")})");
+                        return;
+                    }
+                    var picked = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                    {
+                        Title = text["export"],
+                        SuggestedFileName = fileName,
+                        DefaultExtension = "wav",
+                        FileTypeChoices = [new FilePickerFileType("WAV") { Patterns = ["*.wav"], AppleUniformTypeIdentifiers = ["com.microsoft.waveform-audio"] }]
+                    });
+                    var dest = picked?.TryGetLocalPath();
+                    if (string.IsNullOrWhiteSpace(dest))
+                    {
+                        await view.InvokeScript($"window.__auroraExportResult({JsonSerializer.Serialize(id)},'canceled','')");
+                        return;
+                    }
+                    exportSession.Begin(id, dest, totalBytes, totalChunks);
+                    await view.InvokeScript($"window.__auroraExportAck({JsonSerializer.Serialize(id)},0)");
+                }
+                else if (kind == "export-mix-chunk")
+                {
+                    var index = root.GetProperty("index").GetInt32();
+                    var data = root.GetProperty("data").GetString() ?? "";
+                    var next = exportSession.WriteChunk(msgId, index, data);
+                    await view.InvokeScript($"window.__auroraExportAck({JsonSerializer.Serialize(msgId)},{next})");
+                }
+                else if (kind == "export-mix-commit")
+                {
+                    var saved = exportSession.Commit(msgId);
+                    status.Text = workspace.Localization.Format("artifactExported", saved);
+                    await view.InvokeScript($"window.__auroraExportResult({JsonSerializer.Serialize(msgId)},'saved',{JsonSerializer.Serialize(Path.GetFileName(saved))})");
+                }
+            }
+            catch (Exception ex)
+            {
+                exportSession.Abort();
+                if (!string.IsNullOrWhiteSpace(msgId))
+                {
+                    try { await view.InvokeScript($"window.__auroraExportResult({JsonSerializer.Serialize(msgId)},'error',{JsonSerializer.Serialize(ex.Message)})"); } catch { }
+                }
+            }
+        };
         view.Source = pageUri;
         await dialog.ShowDialog(this);
     }

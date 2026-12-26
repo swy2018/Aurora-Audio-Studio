@@ -398,12 +398,14 @@ public sealed partial class MainPage
         }
         localizedViews.Clear();
         LocalizeTree(this);
+        if (ResultsSearchBox is not null) ResultsSearchBox.PlaceholderText = localization.Get("resultsSearchPlaceholder");
         refreshingPickerText = true;
         try { ApplyPickerTypography(); }
         finally { refreshingPickerText = false; }
         RenderActivityHistory();
         RefreshPresetHint();
         RefreshStorageWarning();
+        ApplyResultsFilter();
         _ = LocalizeWorkbenchAsync();
     }
 
@@ -423,7 +425,7 @@ public sealed partial class MainPage
             itemStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
         }
         foreach (var picker in new[] { ModelPicker, UtilityModelPicker, UtilityTrackModePicker, UtilityPresetPicker,
-            SourceLanguagePicker, ModelFilterPicker, LanguagePicker, ThemePicker, AppUpdateChannelPicker })
+            SourceLanguagePicker, ModelFilterPicker, ResultsKindPicker, LanguagePicker, ThemePicker, AppUpdateChannelPicker })
         {
             if (itemStyle is not null)
             {

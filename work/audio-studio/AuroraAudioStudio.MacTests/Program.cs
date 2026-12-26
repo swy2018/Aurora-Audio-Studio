@@ -47,16 +47,19 @@ try
     var workspace = new MacWorkspace(Path.Combine(root, "工作区 日本語"));
     await ReviewTests.RunAsync(root, Check, Reject);
     Check(workspace.Catalog.Definitions.Count == 28, "updated 28-component catalog preserved");
-    var managedIds = new[] { "heartmula-3b", "indextts-2-5", "soulx-singer-svc", "qwen3-asr-06b", "qwen3-asr-17b", "qwen3-forced-aligner" };
+    var managedIds = new[] { "heartmula-3b", "soulx-singer-svc", "qwen3-forced-aligner" };
     Check(managedIds.All(id => workspace.Runtime.Models[id].DownloadOnly && !workspace.Catalog.Find(id)!.IsRunnable),
-        "all six Windows download-only models retain management without invented inference support");
+        "remaining download-only and companion models retain management without invented inference support");
+    var runnable240 = new[] { "indextts-2-5", "qwen3-asr-06b", "qwen3-asr-17b" };
+    Check(runnable240.All(id => !workspace.Runtime.Models[id].DownloadOnly && workspace.Catalog.Find(id)!.IsRunnable),
+        "2.4.0 native adapters (IndexTTS-2.5, Qwen3-ASR 0.6B/1.7B) are registered as runnable on macOS");
     var utilityPath = MacUtilityAdapter.OutputPath(root, "transcription", "/素材/中文.wav");
     Check(Path.GetFileName(Path.GetDirectoryName(utilityPath)) == "AI扒谱" && Path.GetFileName(utilityPath).Contains("-中文-")
         && !Directory.Exists(utilityPath), "utility output naming matches Windows while Python retains directory creation ownership");
     Check(MacWorkspace.Features.All(f => workspace.Catalog.Definitions.Any(m => m.Feature == f)), "six feature groups preserved");
     Check(!Directory.Exists(workspace.Settings.Current.LocalAiRoot), "startup does not create or download model environments");
     workspace.Drafts["music"].ModelId = "minimax-music3";
-    workspace.Drafts["voice"].ModelId = "indextts-2-5";
+    workspace.Drafts["voice"].ModelId = "qwen3-forced-aligner";
     workspace.SaveDrafts();
     var migrated = new MacWorkspace(workspace.Settings.AppDataRoot);
     Check(migrated.Drafts["music"].ModelId == "ace-music-flash" && migrated.Drafts["voice"].ModelId == "qwen3-tts-custom",

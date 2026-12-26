@@ -175,6 +175,8 @@ public sealed partial class BackendService
 
     private async Task<OperationResult> SubtitleAsync(string source, string modelId, string language, IProgress<TaskExecutionProgress>? progress, CancellationToken cancellationToken)
     {
+        if (modelId is "qwen3-asr-06b" or "qwen3-asr-17b")
+            return await RunQwen3AsrSubtitleAsync(source, modelId, language, progress, cancellationToken);
         var exe = Path.Combine(FfmpegRoot, "faster-whisper-xxl.exe");
         if (!File.Exists(exe)) return Missing("Faster-Whisper XXL");
         var output = ArtifactValidator.CreateRunDirectory(settings.Current.OutputRoot, "AI字幕", source);
@@ -185,7 +187,7 @@ public sealed partial class BackendService
             "whisper-large-v3" => "large-v3",
             _ => null
         };
-        if (modelName is null) return new OperationResult(false, $"不支持的字幕模型：{modelId}。请在视频 AI 字幕中选择可运行的 Whisper 模型。");
+        if (modelName is null) return new OperationResult(false, $"不支持的字幕模型：{modelId}。请在视频 AI 字幕中选择可运行的字幕模型。");
         var modelsRoot = Path.Combine(Root, "Faster-Whisper-XXL", "Models");
         var layout = EnsureWhisperModelLayout(modelsRoot, modelName);
         if (!layout.Success) return layout with { Message = localization.Translate(layout.Message) };
@@ -220,6 +222,46 @@ public sealed partial class BackendService
         if (cpu.Success && WhisperOutputIsFresh(output, source, started)) return cpu with { Message = "字幕已通过 CPU 回退完成。", Device = "cpu" };
         if (!cpu.Success) return cpu;
         return new OperationResult(false, "字幕引擎已退出，但没有生成新的 SRT 与 JSON。请查看 Aurora 日志。", output);
+    }
+
+    private async Task<OperationResult> RunQwen3AsrSubtitleAsync(string source, string modelId, string language, IProgress<TaskExecutionProgress>? progress, CancellationToken cancellationToken)
+    {
+        var envRoot = RuntimeEnvironment.Resolve(Path.Combine(Root, "AudioTools", "qwen3-asr-env"));
+        var python = Path.Combine(envRoot, "Scripts", "python.exe");
+        var runner = Path.Combine(AppContext.BaseDirectory, "Tools", "qwen3_asr_runner.py");
+        var folder = modelId == "qwen3-asr-06b" ? "Qwen3-ASR-0.6B-hf" : "Qwen3-ASR-1.7B-hf";
+        var modelDir = Path.Combine(Root, "AudioTools", "qwen3-asr-models", folder);
+        if (!File.Exists(python) || !File.Exists(runner) || (!File.Exists(Path.Combine(modelDir, "model.safetensors")) && !File.Exists(Path.Combine(modelDir, "model.safetensors.index.json"))))
+            return Missing(modelId == "qwen3-asr-06b" ? "Qwen3-ASR 0.6B" : "Qwen3-ASR 1.7B");
+        var output = ArtifactValidator.CreateRunDirectory(settings.Current.OutputRoot, "AI字幕", source);
+        var device = await DetectTorchDeviceAsync(python, cancellationToken);
+        progress?.Report(new(.04, localization.Format("executionDevice", device.ToUpperInvariant())));
+        var info = Hidden(python, output);
+        info.ArgumentList.Add("-B");
+        info.ArgumentList.Add(runner);
+        info.ArgumentList.Add("--model-dir"); info.ArgumentList.Add(modelDir);
+        info.ArgumentList.Add("--source"); info.ArgumentList.Add(source);
+        info.ArgumentList.Add("--output"); info.ArgumentList.Add(output);
+        info.ArgumentList.Add("--language"); info.ArgumentList.Add(string.IsNullOrWhiteSpace(language) ? "auto" : language);
+        info.ArgumentList.Add("--events"); info.ArgumentList.Add("text");
+        var alignerDir = Path.Combine(Root, "AudioTools", "qwen3-asr-models", "Qwen3-ForcedAligner-0.6B-hf");
+        if (File.Exists(Path.Combine(alignerDir, "model.safetensors")) || File.Exists(Path.Combine(alignerDir, "model.safetensors.index.json")))
+        {
+            info.ArgumentList.Add("--aligner-dir");
+            info.ArgumentList.Add(alignerDir);
+        }
+        var ffmpegDir = Path.GetDirectoryName(AudioRuntime.FindFfmpeg(Root));
+        var basePath = Environment.GetEnvironmentVariable("PATH") ?? "";
+        info.Environment["PATH"] = string.IsNullOrWhiteSpace(ffmpegDir) ? basePath : ffmpegDir + ";" + basePath;
+        info.Environment["HF_HUB_OFFLINE"] = "1";
+        info.Environment["TRANSFORMERS_OFFLINE"] = "1";
+        info.Environment["PYTHONUTF8"] = "1";
+        var started = DateTime.UtcNow;
+        var result = await RunCapturedAsync("utility", info, "subtitles-qwen3", output, progress, cancellationToken);
+        if (result.Success && WhisperOutputIsFresh(output, source, started))
+            return result with { Device = device };
+        if (!result.Success) return result;
+        return new OperationResult(false, "Qwen3-ASR 已退出，但没有生成新的 SRT 与 JSON。请查看 Aurora 日志。", output);
     }
 
     private static OperationResult EnsureWhisperModelLayout(string modelsRoot, string modelName)
@@ -349,11 +391,17 @@ public sealed partial class BackendService
         }
     }
 
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceCollapseRegex();
+
+    [GeneratedRegex(@"(?<!\d)(?<value>\d{1,3}(?:\.\d+)?)\s*%")]
+    private static partial Regex ProgressPercentRegex();
+
     private static TaskExecutionProgress ParseProgress(string line)
     {
-        var compact = Regex.Replace(line.Trim(), @"\s+", " ");
+        var compact = WhitespaceCollapseRegex().Replace(line.Trim(), " ");
         if (compact.Length > 220) compact = compact[..220];
-        var match = Regex.Match(compact, @"(?<!\d)(?<value>\d{1,3}(?:\.\d+)?)\s*%");
+        var match = ProgressPercentRegex().Match(compact);
         if (match.Success && double.TryParse(match.Groups["value"].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percentage))
             return new(Math.Clamp(percentage / 100d, .04, .99), "正在本机处理", compact);
         return new(null, "正在本机处理", compact);

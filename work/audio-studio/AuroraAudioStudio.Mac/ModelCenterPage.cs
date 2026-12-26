@@ -142,7 +142,7 @@ public sealed partial class MainWindow
                         return new() { Background = accent ? AccentSoft : Pane, BorderBrush = accent ? AccentSoft : Line, BorderThickness = new Thickness(1), Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(6), Child = label };
                     }
                     var badges = Row(Tag(info.EditionDisplay), Tag(stateLabel, state.Installed || state.HasUpdate));
-                    if (supported && spec!.DownloadOnly) badges.Children.Add(Tag(model.Id == "subtitle-edit" ? L("外部字幕编辑器") : L("仅模型管理")));
+                    if (supported && spec!.DownloadOnly) badges.Children.Add(Tag(model.Id == "subtitle-edit" ? L("外部字幕编辑器") : model.Id == "qwen3-forced-aligner" ? L("字幕词级时间轴对齐组件") : L("仅模型管理")));
                     var size = supported ? spec!.Gb < .01 ? $"{spec.Gb * 1000:0.##} MB" : $"{spec.Gb:0.##} GB" : "—";
                     var detail = Txt($"{L("版本")} {state.Version} · {L("原版显存参考")} {info.RecommendedVram} · {L("下载约")} {size} · {info.License} · {info.Source}", 12);
                     var excludedReason = model.Id == "minimax-music3" ? "当前上游推理实现要求 CUDA，无法在 Apple Silicon 运行。"

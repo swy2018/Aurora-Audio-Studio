@@ -111,6 +111,7 @@ public sealed partial class MainPage
             "transkun" or "piano" => "pianoSuitability",
             "yourmt3" => "multiInstrumentSuitability",
             "basic-pitch" => "basicPitchSuitability",
+            "qwen3-asr-06b" or "qwen3-asr-17b" => "qwen3AsrSuitability",
             _ => "presetModelOnly"
         };
         UtilityPresetHint.Text = localization.Format("presetModel", item.Content ?? id) + "\n" + localization.Get(purpose);
@@ -158,26 +159,45 @@ public sealed partial class MainPage
 
     private async void SendArtifactToMidi_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.Tag is ArtifactDisplay { CanTranscribe: true } artifact) await SendToMidiAsync(new[] { artifact.Path });
+        if ((sender as Button)?.Tag is ArtifactDisplay { CanTranscribe: true } artifact)
+            await StageUtilityHandoffAsync("transcription", new[] { artifact.Path }, "midiHandoffHint");
     }
     private async void SendStemsToMidi_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not ArtifactDisplay { IsStem: true } artifact) return;
-        await SendToMidiAsync(projects.TranscriptionSources(artifact.ProjectId));
+        await StageUtilityHandoffAsync("transcription", projects.TranscriptionSources(artifact.ProjectId), "midiHandoffHint");
     }
-    private async Task SendToMidiAsync(IEnumerable<string> paths)
+    private async void SendArtifactToSeparation_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is ArtifactDisplay { CanSeparate: true } artifact)
+            await StageUtilityHandoffAsync("separation", new[] { artifact.Path }, "separationHandoffHint");
+    }
+    private async void SendArtifactToSubtitles_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is ArtifactDisplay { CanSubtitle: true } artifact)
+            await StageUtilityHandoffAsync("subtitles", new[] { artifact.Path }, "subtitlesHandoffHint");
+    }
+    private Task SendToMidiAsync(IEnumerable<string> paths)
+        => StageUtilityHandoffAsync("transcription", paths, "midiHandoffHint");
+
+    private async Task StageUtilityHandoffAsync(string targetFeature, IEnumerable<string> paths, string hintKey)
     {
         try
         {
             var files = new List<StorageFile>();
             foreach (var path in paths.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase)) files.Add(await StorageFile.GetFileFromPathAsync(path));
             if (files.Count == 0) { SetStatus("成品文件已移动或删除，请检查原保存位置。"); return; }
-            Shell.SelectedItem = TranscriptionItem;
+            Shell.SelectedItem = targetFeature switch
+            {
+                "separation" => SeparationItem,
+                "subtitles" => SubtitlesItem,
+                _ => TranscriptionItem
+            };
             await AddSourcesAsync(files);
             // Stage only: never submit a batch or change the user's selected engine implicitly.
             UtilityInfo.IsOpen = true;
             UtilityInfo.Severity = InfoBarSeverity.Informational;
-            UtilityInfo.Message = localization.Get("midiHandoffHint");
+            UtilityInfo.Message = localization.Get(hintKey);
         }
         catch (Exception ex) { SetStatus(ex.Message); }
     }

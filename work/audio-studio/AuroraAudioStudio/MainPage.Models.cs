@@ -135,6 +135,59 @@ public sealed partial class MainPage
     private string? lastResultsSignature;
     private bool refreshingWorkspace;
     private bool workspaceRefreshPending;
+    private readonly ObservableCollection<AuroraTaskRecord> visibleTasks = [];
+    private readonly ObservableCollection<ArtifactDisplay> visibleResults = [];
+    private IReadOnlyList<ArtifactDisplay> allArtifacts = [];
+
+    private static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> desired)
+    {
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (i < target.Count)
+            {
+                if (!ReferenceEquals(target[i], desired[i])) target[i] = desired[i];
+            }
+            else target.Add(desired[i]);
+        }
+        while (target.Count > desired.Count) target.RemoveAt(target.Count - 1);
+    }
+
+    private void ResultsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded || refreshingPickerText) return;
+        ApplyResultsFilter();
+    }
+
+    private void ResultsKindPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || refreshingPickerText) return;
+        ApplyResultsFilter();
+    }
+
+    private void ApplyResultsFilter()
+    {
+        if (ResultsList is null || ResultsEmpty is null) return;
+        var query = (ResultsSearchBox?.Text ?? "").Trim();
+        var kind = (ResultsKindPicker?.SelectedItem as ComboBoxItem)?.Tag as string ?? "all";
+        var filtered = allArtifacts.Where(item =>
+        {
+            if (kind != "all" && !string.Equals(item.Kind, kind, StringComparison.OrdinalIgnoreCase)) return false;
+            if (query.Length == 0) return true;
+            return item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.ProjectName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.KindDisplay.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || localization.Translate(item.KindDisplay).Contains(query, StringComparison.OrdinalIgnoreCase);
+        }).ToList();
+        if (!ReferenceEquals(ResultsList.ItemsSource, visibleResults)) ResultsList.ItemsSource = visibleResults;
+        SyncCollection(visibleResults, filtered);
+        if (ResultsCountText is not null)
+            ResultsCountText.Text = allArtifacts.Count == 0 ? "" : localization.Format("resultsCountSummary", filtered.Count, allArtifacts.Count);
+        ResultsEmpty.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (ResultsEmptyTitle is not null)
+            ResultsEmptyTitle.Text = allArtifacts.Count == 0 ? localization.Translate("还没有成品") : localization.Get("noMatchingResults");
+        if (ResultsEmptyHint is not null)
+            ResultsEmptyHint.Visibility = allArtifacts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
     private async void RefreshWorkspace()
     {
         workspaceRefreshPending = true;
@@ -184,10 +237,11 @@ public sealed partial class MainPage
             HomeTasksList.ItemsSource = homeActive;
         }
         var tasksSig = lang + "|" + string.Join(";", taskQueue.Items.Select(x => $"{x.Id}:{x.Status}:{x.DisplayStage}:{x.DisplayProgress}:{x.DisplayMessage}:{x.DurationDisplay}:{x.IsIndeterminate}:{x.ProgressPercent:F1}:{x.CanRetry}:{x.CanCancel}"));
-        if (tasksSig != lastTasksSignature || TasksList.ItemsSource is null)
+        if (tasksSig != lastTasksSignature || !ReferenceEquals(TasksList.ItemsSource, visibleTasks))
         {
             lastTasksSignature = tasksSig;
-            TasksList.ItemsSource = taskQueue.Items.ToList();
+            if (!ReferenceEquals(TasksList.ItemsSource, visibleTasks)) TasksList.ItemsSource = visibleTasks;
+            SyncCollection(visibleTasks, taskQueue.Items);
         }
         TasksEmpty.Visibility = taskQueue.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         QueueSummaryText.Text = active.Count == 0 ? localization.Translate("当前没有排队任务") : localization.Format("activeTaskCount", active.Count);
@@ -219,12 +273,12 @@ public sealed partial class MainPage
         var artifacts = snapshot.Artifacts;
         foreach (var artifact in artifacts) artifact.Summary = FormatArtifactInfo(artifact.Info);
         var resultsSig = lang + "|" + string.Join(";", artifacts.Select(x => $"{x.Path}:{x.CreatedAt.Ticks}:{x.Summary}"));
-        if (resultsSig != lastResultsSignature || ResultsList.ItemsSource is null)
+        if (resultsSig != lastResultsSignature || !ReferenceEquals(ResultsList.ItemsSource, visibleResults))
         {
             lastResultsSignature = resultsSig;
-            ResultsList.ItemsSource = artifacts;
+            allArtifacts = artifacts;
+            ApplyResultsFilter();
         }
-        ResultsEmpty.Visibility = artifacts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         PauseQueueButton.Content = localization.Translate(taskQueue.IsPaused ? "继续队列" : "暂停队列");
         var current = active.FirstOrDefault(x => x.Status == AuroraTaskStates.Running && x.Feature == feature && x.WorkbenchInstance.Length == 0);
         UtilityProgress.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
@@ -375,7 +429,9 @@ public sealed partial class MainPage
                 : installed ? "发现新版本。Aurora 会保留可恢复的版本信息，是否现在更新？"
                 : "此模型尚未安装。Aurora 将从官方来源下载并校验文件，是否继续？",
             PrimaryButtonText = repairPlan?.Kind == ModelRepairKind.Healthy ? "" : localization.Translate(repairPlan is not null && Directory.Exists(repairPlan.Root) ? "修复" : installed ? "更新" : "安装"),
-            SecondaryButtonText = repairPlan?.Kind == ModelRepairKind.Healthy && (model.UpdateKind == "uv-package" || model.Id.StartsWith("qwen3-tts-")) ? localization.Get("repairRuntime") : "",
+            SecondaryButtonText = repairPlan?.Kind == ModelRepairKind.Healthy
+                && (model.UpdateKind == "uv-package" || model.Id.StartsWith("qwen3-tts-") || model.Id is "qwen3-asr-06b" or "qwen3-asr-17b" or "indextts-2-5" or "minimax-music3")
+                ? localization.Get("repairRuntime") : "",
             CloseButtonText = localization.Translate("稍后")
         };
         var choice = await ShowDialogAsync(dialog);

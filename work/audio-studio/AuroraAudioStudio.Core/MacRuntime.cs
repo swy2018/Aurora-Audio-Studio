@@ -71,6 +71,7 @@ public sealed class MacRuntime : IDisposable
             var receipt = Path.Combine(Current(id), "receipt.json");
             if (!File.Exists(receipt)) return false;
             if (!model.DownloadOnly && (!File.Exists(Python(model.Family)) || !File.Exists(Path.Combine(EnvironmentRoot(model.Family), "aurora-runtime.json")))) return false;
+            if (id == "indextts-2-5" && !File.Exists(Path.Combine(Root, "sources", "index-tts", "webui.py"))) return false;
             if ((model.Required ?? []).Any(name => !File.Exists(Path.Combine(Current(id), name)) || new FileInfo(Path.Combine(Current(id), name)).Length == 0)) return false;
             using var doc = JsonDocument.Parse(File.ReadAllText(receipt));
             if (doc.RootElement.GetProperty("files").GetArrayLength() == 0) return false;
@@ -145,7 +146,9 @@ public sealed class MacRuntime : IDisposable
         var installed = IsInstalled(id);
         var downloadOnly = Models.TryGetValue(id, out var model) && model.DownloadOnly;
         string version = "—", health = installed ? (id == "ace-music-flash" && !File.Exists(Path.Combine(Current(id), "receipt.json")) ? "已检测到本机独立安装 · 可直接运行" : "文件齐全 · 待运行验证") : "未安装或需要修复", message = "";
-        if (installed && downloadOnly) health = id == "subtitle-edit" ? "外部字幕编辑器" : "仅模型管理 · 尚未接入工作台";
+        if (installed && downloadOnly) health = id == "subtitle-edit" ? "外部字幕编辑器"
+            : id == "qwen3-forced-aligner" ? "字幕词级时间轴对齐组件"
+            : "仅模型管理 · 尚未接入工作台";
         var available = false;
         if (id == "ace-music-flash" && installed && !File.Exists(Path.Combine(Current(id), "receipt.json")))
         {

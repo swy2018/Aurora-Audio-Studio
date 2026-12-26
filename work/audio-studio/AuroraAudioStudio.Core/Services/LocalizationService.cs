@@ -1,8 +1,10 @@
+using System.Collections.Frozen;
+
 namespace AuroraAudioStudio.Services;
 
 public sealed class LocalizationService(SettingsService settings)
 {
-    private static readonly Dictionary<string, string[]> values = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, string[]> values = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         ["scoreRepaired"] = ["已按轨尾补全 {0} 个音符；跳过 {1} 个无法确定时长的音符。原 MIDI 未修改。", "已依軌尾補全 {0} 個音符；略過 {1} 個無法確定長度的音符。原始 MIDI 未修改。", "Closed {0} notes at track end; skipped {1} with no measurable duration. Original MIDI unchanged.", "トラック末尾で {0} 音を補完し、長さを確定できない {1} 音は除外しました。元の MIDI は変更していません。"],
         ["modelSourceAheadReport"] = ["本地源码较新，未建议降级。运行代码：{0}。未发布源码：{1}。权重更新数：{2}。", "本機原始碼較新，未建議降級。發佈目標：{0}。未發佈原始碼：{1}。模型更新數：{2}。", "Installed source is newer; no downgrade is offered. Release target: {0}. Unreleased revision: {1}. Weight updates: {2}.", "導入済みソースの方が新しいため、ダウングレードは案内しません。リリース対象：{0}。未リリースの修訂：{1}。重みの更新数：{2}。"],
@@ -120,7 +122,17 @@ public sealed class LocalizationService(SettingsService settings)
         ["outputNeedsReview"] = ["包含需要复核的提示，请查看预览", "包含需要複核的提示，請查看預覽", "Review notices in Preview", "プレビューの注意事項をご確認ください"],
         ["sendToMidi"] = ["转为 MIDI", "轉為 MIDI", "Transcribe to MIDI", "MIDI に変換"],
         ["sendStemsToMidi"] = ["全部分轨转 MIDI", "全部分軌轉 MIDI", "Transcribe all stems", "全ステムを MIDI に変換"],
+        ["sendToSeparation"] = ["发送到 AI 分轨", "傳送至 AI 分軌", "Send to stem separation", "音源分離へ送る"],
+        ["sendToSubtitles"] = ["发送到 AI 字幕", "傳送至 AI 字幕", "Send to subtitles", "字幕生成へ送る"],
         ["midiHandoffHint"] = ["素材已加入当前 MIDI 草稿。请检查列表并选择适合乐器的模型，再开始处理；Aurora 会保留原分轨与来源记录。", "素材已加入目前 MIDI 草稿。請檢查清單並選擇適合樂器的模型，再開始處理；Aurora 會保留原分軌與來源記錄。", "Audio has been added to the current MIDI draft. Review the list and select a model suited to the instruments before starting. Original stems and provenance are retained.", "現在の MIDI 下書きに素材を追加しました。一覧と楽器に適したモデルを確認してから開始してください。元のステムと処理元の記録は保持されます。"],
+        ["separationHandoffHint"] = ["素材已加入当前 AI 分轨草稿。请确认分轨模式与引擎后再开始处理；原成品与来源记录会保留。", "素材已加入目前 AI 分軌草稿。請確認分軌模式與引擎後再開始處理；原成果與來源記錄會保留。", "Audio has been added to the stem separation draft. Review the stem mode and engine before starting. Original outputs and provenance are retained.", "現在の音源分離の下書きに素材を追加しました。モードとエンジンを確認してから開始してください。元の成果と履歴は保持されます。"],
+        ["subtitlesHandoffHint"] = ["素材已加入当前 AI 字幕草稿。请确认语言与识别引擎后再开始处理；原成品与来源记录会保留。", "素材已加入目前 AI 字幕草稿。請確認語言與辨識引擎後再開始處理；原成果與來源記錄會保留。", "Media has been added to the subtitles draft. Review the language and engine before starting. Original outputs and provenance are retained.", "現在の字幕生成の下書きに素材を追加しました。言語とエンジンを確認してから開始してください。元の成果と履歴は保持されます。"],
+        ["qwen3AsrSuitability"] = ["支持 30 种语言与 22 种中文方言；同时安装 Qwen3 ForcedAligner 0.6B 后会自动启用词级精准时间轴。", "支援 30 種語言與 22 種中文方言；同時安裝 Qwen3 ForcedAligner 0.6B 後會自動啟用詞級精準時間軸。", "Supports 30 languages and 22 Chinese dialects. Installing Qwen3 ForcedAligner 0.6B enables word-level timestamps automatically.", "30 言語と 22 の中国語方言に対応。Qwen3 ForcedAligner 0.6B を導入すると単語レベルの精密タイムスタンプが自動で有効になります。"],
+        ["resultsSearchPlaceholder"] = ["搜索成品名称、项目或类型…", "搜尋成果名稱、專案或類型…", "Search results by name, project, or type…", "成果名・プロジェクト・種類で検索…"],
+        ["allResults"] = ["全部成品", "全部成果", "All results", "すべての成果"],
+        ["resultsCountSummary"] = ["显示 {0} / {1} 项成品", "顯示 {0} / {1} 項成果", "Showing {0} of {1} results", "{1} 件中 {0} 件を表示"],
+        ["noMatchingResults"] = ["没有匹配的成品", "沒有符合條件的成果", "No matching results", "一致する成果がありません"],
+        ["folderDropLimitHint"] = ["已从文件夹导入 {0} 个受支持的素材文件。", "已從資料夾匯入 {0} 個受支援的素材檔案。", "Imported {0} supported media files from dropped folders.", "フォルダーから対応素材を {0} 件追加しました。"],
         ["工作区已准备，可以添加素材。"] = ["工作区已准备，可以添加素材。", "工作區已準備，可以加入素材。", "The workspace is ready. Add your source files.", "ワークスペースの準備ができました。素材を追加してください。"],
         ["素材列表已清空。"] = ["素材列表已清空。", "素材清單已清空。", "The source list was cleared.", "素材リストをクリアしました。"],
         ["活动记录已清空。"] = ["活动记录已清空。", "活動記錄已清空。", "The activity log was cleared.", "アクティビティログをクリアしました。"],
@@ -364,9 +376,9 @@ public sealed class LocalizationService(SettingsService settings)
         ["healthRecordsRecover"] = ["{0} 个记录已保留恢复副本", "{0} 個記錄已保留復原副本", "Recovery copies retained for {0} records", "{0} 件の復旧コピーを保持しています"],
         ["healthSafeOn"] = ["第三方创作引擎不会自动启动", "第三方創作引擎不會自動啟動", "Third-party creative engines will not start automatically", "外部制作エンジンは自動起動しません"],
         ["healthSafeOff"] = ["仅通过完整性检查的引擎可以启动", "僅通過完整性檢查的引擎可以啟動", "Only engines that pass integrity checks can start", "整合性チェックに合格したエンジンのみ起動できます"],
-    };
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly Dictionary<string, string[]> phrases = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, string[]> phrases = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         ["模型目录过长，Windows 无法可靠加载运行组件。请在设置中选择较短的模型目录，例如 C:\\LocalAI；现有文件未被移动。"] = ["模型目录过长，Windows 无法可靠加载运行组件。请在设置中选择较短的模型目录，例如 C:\\LocalAI；现有文件未被移动。", "模型目錄過長，Windows 無法可靠載入執行元件。請在設定中選擇較短的模型目錄，例如 C:\\LocalAI；現有檔案未被移動。", "The model path is too long for Windows runtime libraries. Choose a shorter model directory in Settings, such as C:\\LocalAI. Existing files have not been moved.", "モデルのパスが長すぎるため、Windows でランタイムを読み込めません。設定で C:\\LocalAI などの短いモデルフォルダーを選択してください。既存ファイルは移動していません。"],
         ["AI 配音"] = ["AI 配音", "AI 配音", "AI voice", "AI 音声"],
@@ -589,6 +601,7 @@ public sealed class LocalizationService(SettingsService settings)
         ["高质量识别"] = ["高质量识别", "高品質辨識", "High-quality recognition", "高品質認識"],
         ["词级时间轴"] = ["词级时间轴", "詞級時間軸", "Word-level alignment", "単語単位の時刻合わせ"],
         ["精确时间轴"] = ["精确时间轴", "精確時間軸", "Word-level alignment", "単語単位の時刻合わせ"],
+        ["字幕词级时间轴对齐组件"] = ["字幕词级时间轴对齐组件", "字幕詞級時間軸對齊元件", "Word-level subtitle alignment component", "字幕用単語タイムスタンプ整列コンポーネント"],
         ["新一代默认引擎"] = ["新一代默认引擎", "新一代預設引擎", "Next-gen default engine", "次世代標準エンジン"],
         ["Task completed."] = ["任务已完成。", "任務已完成。", "Task completed.", "タスクが完了しました。"],
         ["AI 分轨"] = ["AI 分轨", "AI 分軌", "Stem separation", "音源分離"],
@@ -654,7 +667,7 @@ public sealed class LocalizationService(SettingsService settings)
         ["已取消卸载模型。"] = ["已取消卸载模型。", "已取消解除安裝模型。", "Model uninstall canceled.", "モデルのアンインストールをキャンセルしました。"],
         ["目录未能移到回收站，请确认文件未被占用后重试。"] = ["目录未能移到回收站，请确认文件未被占用后重试。", "目錄未能移至資源回收筒，請確認檔案未被佔用後重試。", "Could not move the folder to the Recycle Bin. Make sure no files are in use and retry.", "フォルダーをごみ箱へ移動できませんでした。ファイルが使用中でないことを確認して再試行してください。"],
         ["上一个版本配对的运行环境已缺失，已保留当前可用版本与运行环境。"] = ["上一个版本配对的运行环境已缺失，已保留当前可用版本与运行环境。", "上一個版本配對的執行環境已缺失，已保留目前可用版本與執行環境。", "The runtime environment paired with the previous version is missing; keeping the current version and runtime.", "以前のバージョンに紐づく実行環境が見つからないため、現在のバージョンと実行環境を維持しました。"]
-    };
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public string Get(string key)
     {
@@ -733,13 +746,13 @@ public sealed class LocalizationService(SettingsService settings)
         ["将 {0} 移到废纸篓？Aurora、处理记录和成品会保留。", "將 {0} 移至垃圾桶？Aurora、處理記錄與成果會保留。", "Move {0} to the Trash? Aurora, processing history, and outputs will be kept.", "{0} をゴミ箱へ移動しますか？Aurora・処理履歴・成果は保持されます。"]
     ];
 
-    private static readonly Lazy<Dictionary<string, string[]>> ReverseLookup = new(() =>
+    private static readonly Lazy<FrozenDictionary<string, string[]>> ReverseLookup = new(() =>
     {
         var map = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in phrases.Concat(values))
             foreach (var variant in entry.Value)
                 if (!string.IsNullOrEmpty(variant)) map.TryAdd(variant, entry.Value);
-        return map;
+        return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     });
 
     private static readonly Lazy<(System.Text.RegularExpressions.Regex Pattern, string[] Translations)[]> CompiledTemplates = new(() =>

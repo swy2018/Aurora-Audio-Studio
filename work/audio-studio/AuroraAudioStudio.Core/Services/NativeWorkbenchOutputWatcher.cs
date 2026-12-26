@@ -9,9 +9,6 @@ namespace AuroraAudioStudio.Services;
 /// </summary>
 public sealed class NativeWorkbenchOutputWatcher : IDisposable
 {
-    private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".wav" };
-
     private readonly string outputDir;
     private readonly string receiptsDir;
     private readonly string feature;
@@ -75,8 +72,7 @@ public sealed class NativeWorkbenchOutputWatcher : IDisposable
             catch { continue; }
             foreach (var file in files)
             {
-                var ext = Path.GetExtension(file);
-                if (!AudioExtensions.Contains(ext)) continue;
+                if (!ArtifactValidator.IsSupportedAudioExtension(file)) continue;
                 var name = Path.GetFileName(file);
                 if (name.StartsWith('.') || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
                     continue;

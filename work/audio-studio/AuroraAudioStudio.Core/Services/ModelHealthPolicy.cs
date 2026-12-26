@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using AuroraAudioStudio.Models;
 
 namespace AuroraAudioStudio.Services;
@@ -74,6 +75,38 @@ public static class ModelHealthPolicy
             case "minimax-music3":
                 required.Add(("MiniMax Python 运行环境", Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(localAiRoot, "AudioTools", "minimax-music3-env")), "Scripts", "python.exe")));
                 break;
+            case "indextts-2-5":
+                required.Add(("IndexTTS-2.5 GPT 权重", Path.Combine(root, "gpt.pth")));
+                required.Add(("IndexTTS-2.5 S2Mel 权重", Path.Combine(root, "s2mel.pth")));
+                required.Add(("IndexTTS-2.5 Codec 权重", Path.Combine(root, "codec.pth")));
+                required.Add(("IndexTTS-2.5 分词词表", Path.Combine(root, "multilingual_zh_ja_yue_char_del.tiktoken")));
+                required.Add(("IndexTTS-2.5 声学统计", Path.Combine(root, "wav2vec2bert_stats.pt")));
+                required.Add(("IndexTTS-2.5 情感矩阵 feat1", Path.Combine(root, "feat1.pt")));
+                required.Add(("IndexTTS-2.5 情感矩阵 feat2", Path.Combine(root, "feat2.pt")));
+                required.Add(("IndexTTS-2.5 情感文本模型", Path.Combine(root, "qwen0.6bemo4-merge", "model.safetensors")));
+                required.Add(("IndexTTS-2.5 w2v-bert 配置", Path.Combine(root, "hf_cache", "w2v-bert-2.0", "config.json")));
+                required.Add(("IndexTTS-2.5 w2v-bert 权重", Path.Combine(root, "hf_cache", "w2v-bert-2.0", "model.safetensors")));
+                required.Add(("IndexTTS-2.5 MaskGCT 语义编解码器", Path.Combine(root, "hf_cache", "semantic_codec_model.safetensors")));
+                required.Add(("IndexTTS-2.5 CAMPPlus 声纹模型", Path.Combine(root, "hf_cache", "campplus_cn_common.bin")));
+                required.Add(("IndexTTS-2.5 BigVGAN 配置", Path.Combine(root, "hf_cache", "bigvgan", "config.json")));
+                required.Add(("IndexTTS-2.5 BigVGAN 声码器", Path.Combine(root, "hf_cache", "bigvgan", "bigvgan_generator.pt")));
+                required.Add(("IndexTTS-2.5 WebUI 脚本", Path.Combine(localAiRoot, "AudioTools", "indextts-app", "webui.py")));
+                required.Add(("IndexTTS-2.5 Python 运行环境", Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(localAiRoot, "AudioTools", "indextts-env")), "Scripts", "python.exe")));
+                break;
+            case "qwen3-asr-06b":
+            case "qwen3-asr-17b":
+                required.Add(("Qwen3-ASR 模型配置", Path.Combine(root, "config.json")));
+                required.Add(("Qwen3-ASR 处理器配置", Path.Combine(root, "processor_config.json")));
+                required.Add(("Qwen3-ASR 分词器", Path.Combine(root, "tokenizer.json")));
+                required.Add(("Qwen3-ASR 分词器配置", Path.Combine(root, "tokenizer_config.json")));
+                required.Add(("Qwen3-ASR Python 运行环境", Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(localAiRoot, "AudioTools", "qwen3-asr-env")), "Scripts", "python.exe")));
+                break;
+            case "qwen3-forced-aligner":
+                required.Add(("Qwen3 ForcedAligner 模型配置", Path.Combine(root, "config.json")));
+                required.Add(("Qwen3 ForcedAligner 处理器配置", Path.Combine(root, "processor_config.json")));
+                required.Add(("Qwen3 ForcedAligner 分词器", Path.Combine(root, "tokenizer.json")));
+                required.Add(("Qwen3 ForcedAligner 分词器配置", Path.Combine(root, "tokenizer_config.json")));
+                break;
         }
 
         var missing = required.Where(item => !HasNonemptyFile(item.Path)).Select(item => item.Label).ToList();
@@ -125,10 +158,9 @@ public static class ModelHealthPolicy
         return missing.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static readonly HashSet<string> SkippedIndexDirectories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".cache", ".git", ".venv", "venv", "python_embeded", "_internal", "__pycache__", "node_modules", "output", "logs"
-    };
+    private static readonly FrozenSet<string> SkippedIndexDirectories =
+        new[] { ".cache", ".git", ".venv", "venv", "python_embeded", "_internal", "__pycache__", "node_modules", "output", "logs" }
+            .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static IEnumerable<string> EnumerateIndexFiles(string root)
     {

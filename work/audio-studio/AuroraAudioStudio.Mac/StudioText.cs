@@ -26,6 +26,7 @@ public sealed class StudioText(MacWorkspace workspace)
         ["更新已取消；当前应用保持不变。"] = ["更新已取消；当前应用保持不变。", "更新已取消；目前應用程式保持不變。", "Update canceled; the current app is unchanged.", "更新をキャンセルしました。現在のアプリは変更されていません。"],
         ["更新未完成："] = ["更新未完成：", "更新未完成：", "Update did not complete: ", "更新を完了できませんでした："],
         ["外部字幕编辑器"] = ["外部字幕编辑器", "外部字幕編輯器", "External subtitle editor", "外部字幕エディター"],
+        ["字幕词级时间轴对齐组件"] = ["字幕词级时间轴对齐组件", "字幕詞級時間軸對齊元件", "Word-level subtitle alignment component", "字幕用単語タイムスタンプ整列コンポーネント"],
         ["音乐与配音工作台可独立保留；歌声克隆会释放二者。退出应用时释放全部模型。"] = ["音乐与配音工作台可独立保留；歌声克隆会释放二者。退出应用时释放全部模型。", "音樂與配音工作台可獨立保留；歌聲複製會釋放二者。結束應用程式時釋放全部模型。", "Music and voice workbenches may remain open independently. Singing conversion releases both. Exiting releases all models.", "音楽・音声ワークベンチは個別に保持できます。歌声変換時は両方を解放し、終了時はすべてのモデルを解放します。"],
         ["仅模型管理"] = ["仅模型管理", "僅模型管理", "Model management only", "モデル管理のみ"],
         ["仅模型管理 · 尚未接入工作台"] = ["仅下载与管理 · 不支持生成", "僅下載與管理 · 不支援生成", "Download and manage only · no generation", "ダウンロード・管理のみ・生成非対応"],

@@ -84,12 +84,15 @@ internal static class MaintenanceRegression
         Check(stopped, "explicit user cancellation still propagates");
         var missing = await timeoutUpdater.CheckAllAsync();
         Check(missing.Count == catalog.Definitions.Count && missing.Values.All(x => x.Path == "not-installed"), "all absent models are reported without network checks");
-        foreach (var id in new[] { "indextts-2-5", "soulx-singer-svc" })
+        foreach (var id in new[] { "qwen3-forced-aligner", "soulx-singer-svc" })
         {
             var item = catalog.Find(id)!;
             var path = Path.Combine(settings.Current.LocalAiRoot, item.RelativeRoot, item.Marker);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "fixture");
+            if (id == "qwen3-forced-aligner")
+                foreach (var cfg in new[] { "config.json", "processor_config.json", "tokenizer.json", "tokenizer_config.json" })
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, cfg), "{}");
             Check(catalog.IsInstalled(item), "batch metadata fixture is present: " + id);
         }
         var partialChecks = await timeoutUpdater.CheckAllAsync();

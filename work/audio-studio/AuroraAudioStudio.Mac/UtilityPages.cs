@@ -126,7 +126,7 @@ public sealed partial class MainWindow
         var preset = new ComboBox { ItemsSource = new[] { L("快速草稿"), L("推荐质量"), L("高质量"), L("customPreset") }, SelectedIndex = Math.Max(0, Array.IndexOf(presetKeys, draft.Option)), HorizontalAlignment = HorizontalAlignment.Stretch };
         var applyingPreset = false;
         var suitability = Txt("", 12);
-        void DescribeModel() => suitability.Text = L(draft.ModelId switch { "transkun" or "piano" => "pianoSuitability", "yourmt3" => "multiInstrumentSuitability", "basic-pitch" => "basicPitchSuitability", _ => "presetModelOnly" }) + "\n" + L("macUtilityDevicePolicy");
+        void DescribeModel() => suitability.Text = L(draft.ModelId switch { "transkun" or "piano" => "pianoSuitability", "yourmt3" => "multiInstrumentSuitability", "basic-pitch" => "basicPitchSuitability", "qwen3-asr-06b" or "qwen3-asr-17b" => "qwen3AsrSuitability", _ => "presetModelOnly" }) + "\n" + L("macUtilityDevicePolicy");
         AutomationProperties.SetAutomationId(preset, "utility-preset");
         var track = new ComboBox { ItemsSource = new[] { L("二轨：人声 + 伴奏"), L("多轨：完整分轨") }, SelectedIndex = draft.TrackMode == "multi-stem" ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         model.SelectionChanged += (_, _) =>
@@ -237,26 +237,89 @@ public sealed partial class MainWindow
             e.DragEffects = e.DataTransfer.TryGetFiles() is { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         });
-        layout.AddHandler(DragDrop.DropEvent, (_, e) =>
+        layout.AddHandler(DragDrop.DropEvent, async (_, e) =>
         {
             var dropped = e.DataTransfer.TryGetFiles();
             if (dropped is null || dropped.Length == 0) return;
-            var addedCount = 0;
-            foreach (var item in dropped)
+            var localPaths = dropped.Select(item => item.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToArray();
+            if (localPaths.Length == 0) return;
+            e.Handled = true;
+            var dropFeature = feature;
+            var existingSet = new HashSet<string>(draft.Sources, StringComparer.Ordinal);
+            var (collected, folderPaths) = await Task.Run(() =>
             {
-                var p = item.TryGetLocalPath();
-                if (p is null || !MediaInputPolicy.IsSupported(feature, p) || draft.Sources.Contains(p, StringComparer.Ordinal)) continue;
-                draft.Sources.Add(p);
+                const int MaxFolderFiles = 200;
+                var files = new List<string>();
+                var fromFolderSet = new HashSet<string>(StringComparer.Ordinal);
+                var seen = new HashSet<string>(existingSet, StringComparer.Ordinal);
+                var folderRemaining = MaxFolderFiles;
+                foreach (var p in localPaths)
+                {
+                    if (Directory.Exists(p))
+                    {
+                        if (folderRemaining <= 0) continue;
+                        var q = new Queue<(string Dir, int Depth)>();
+                        q.Enqueue((p, 0));
+                        while (q.Count > 0 && folderRemaining > 0)
+                        {
+                            var (dir, depth) = q.Dequeue();
+                            string[] dirFiles;
+                            try { dirFiles = Directory.GetFiles(dir); }
+                            catch { continue; }
+                            Array.Sort(dirFiles, StringComparer.OrdinalIgnoreCase);
+                            foreach (var f in dirFiles)
+                            {
+                                if (folderRemaining <= 0) break;
+                                if (!MediaInputPolicy.IsSupported(dropFeature, f)) continue;
+                                try { if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) continue; }
+                                catch { continue; }
+                                if (!seen.Add(f)) continue;
+                                files.Add(f);
+                                fromFolderSet.Add(f);
+                                folderRemaining--;
+                            }
+                            if (depth >= 3) continue;
+                            try
+                            {
+                                var subdirs = Directory.GetDirectories(dir);
+                                Array.Sort(subdirs, StringComparer.OrdinalIgnoreCase);
+                                foreach (var sub in subdirs)
+                                {
+                                    var name = Path.GetFileName(sub);
+                                    if (string.IsNullOrEmpty(name) || name.StartsWith('.')) continue;
+                                    try { if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue; }
+                                    catch { continue; }
+                                    q.Enqueue((sub, depth + 1));
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                    else if (MediaInputPolicy.IsSupported(dropFeature, p) && seen.Add(p))
+                    {
+                        files.Add(p);
+                    }
+                }
+                return (files, fromFolderSet);
+            });
+            if (current != dropFeature || collected.Count == 0) return;
+            var addedCount = 0;
+            var folderAddedCount = 0;
+            foreach (var f in collected)
+            {
+                if (draft.Sources.Contains(f, StringComparer.Ordinal)) continue;
+                draft.Sources.Add(f);
                 addedCount++;
+                if (folderPaths.Contains(f)) folderAddedCount++;
             }
             if (addedCount > 0)
             {
                 draft.Source = draft.Sources[0];
                 logs.Add((DateTime.Now, "sourcesAddedActivity", [addedCount]));
+                if (folderAddedCount > 0) status.Text = workspace.Localization.Format("folderDropLimitHint", folderAddedCount);
                 workspace.SaveDrafts();
                 RenderPage();
             }
-            e.Handled = true;
         });
         var main = Panel(form); var side = Panel(logPanel, "#EFF7F3");
         layout.Children.Add(main); Grid.SetColumn(side, 1); layout.Children.Add(side);

@@ -34,7 +34,9 @@ public sealed partial class ModelUpdateService
             return await InspectInstalledRuntimeAsync(model, root, token, repairLocalization.Translate("必需权重 SHA-256 校验通过。"));
         }
         if (missing.Count > 0 && ((model.UpdateKind == "uv-package" && !missing.Any(x => x.Contains("权重") || x.Contains("配置")))
-            || (model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal) && missing.All(x => x is "Qwen3-TTS 启动器" or "Qwen3-TTS SoX 音频组件"))))
+            || (model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal) && missing.All(x => x is "Qwen3-TTS 启动器" or "Qwen3-TTS SoX 音频组件"))
+            || (model.Id is "qwen3-asr-06b" or "qwen3-asr-17b" && missing.All(x => x == "Qwen3-ASR Python 运行环境"))
+            || (model.Id == "indextts-2-5" && missing.All(x => x == "IndexTTS-2.5 Python 运行环境"))))
             return new(ModelRepairKind.RuntimeOnly, root, detail, []);
         var revision = ReadModelRevision(root);
         if (model.Id == "piano")
@@ -45,7 +47,7 @@ public sealed partial class ModelUpdateService
                     [new(model.Marker, 0, PianoCheckpointSha256, existing)], PianoCheckpointSha256);
             return await InspectInstalledRuntimeAsync(model, root, token, repairLocalization.Translate("模型 SHA-256 校验通过。"));
         }
-        if (model.UpdateKind != "huggingface" || !Regex.IsMatch(revision, "^[a-fA-F0-9]{40}$"))
+        if (model.UpdateKind != "huggingface" || !Sha1HexRegex().IsMatch(revision))
         {
             if (missing.Count > 0) return new(ModelRepairKind.FullRedeploy, root, detail, []);
             if (model.UpdateKind == "huggingface")
@@ -77,7 +79,7 @@ public sealed partial class ModelUpdateService
                 {
                     if (!file.TryGetProperty("lfs", out var lfs) || lfs.ValueKind != JsonValueKind.Object) continue;
                     var hash = lfs.GetProperty("sha256").GetString()!;
-                    if (!Regex.IsMatch(hash, "^[a-fA-F0-9]{64}$")) continue;
+                    if (!Sha256HexRegex().IsMatch(hash)) continue;
                     entries.Add(new(file.GetProperty("rfilename").GetString()!, lfs.GetProperty("size").GetInt64(), hash));
                 }
                 repairManifests[key] = manifest = entries;
@@ -117,7 +119,7 @@ public sealed partial class ModelUpdateService
         if (!model.IsRunnable || catalog.Find(model.Id) is null)
             return new(ModelRepairKind.Healthy, root, integrity + repairLocalization.Translate(" 不涉及推理环境检查。"), []);
         var failedKind = model.UpdateKind == "uv-package" || model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal)
-            || model.Id is "piano" or "roformer-vocals" or "minimax-music3" ? ModelRepairKind.RuntimeOnly : ModelRepairKind.FullRedeploy;
+            || model.Id is "piano" or "roformer-vocals" or "minimax-music3" or "indextts-2-5" or "qwen3-asr-06b" or "qwen3-asr-17b" ? ModelRepairKind.RuntimeOnly : ModelRepairKind.FullRedeploy;
         try
         {
             OperationResult probe;
@@ -127,7 +129,10 @@ public sealed partial class ModelUpdateService
                 var logical = model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal) ? Path.Combine(settings.Current.LocalAiRoot, "Qwen3-TTS", "Python312")
                     : model.Id == "piano" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "piano-env")
                     : model.Id == "roformer-vocals" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "roformer-env")
-                    : model.Id == "minimax-music3" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env") : root;
+                    : model.Id == "minimax-music3" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env")
+                    : model.Id == "indextts-2-5" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-env")
+                    : model.Id is "qwen3-asr-06b" or "qwen3-asr-17b" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env") : root;
+                var indexAppDir = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app");
                 var imports = model.Id switch
                 {
                     "piano" => "import torch, torchaudio, piano_transcription_inference",
@@ -138,6 +143,8 @@ public sealed partial class ModelUpdateService
                     "demucs" => "import torch, demucs.pretrained",
                     "f5-tts" => "import torch, f5_tts.infer.utils_infer",
                     "minimax-music3" => "import torch; from diffusers import ModularPipeline",
+                    "indextts-2-5" => "import sys, torch, gradio; sys.path.insert(0, " + JsonSerializer.Serialize(indexAppDir) + "); from indextts.infer_v2_5 import IndexTTS2",
+                    "qwen3-asr-06b" or "qwen3-asr-17b" => "import torch, soundfile; from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForTokenClassification",
                     _ when model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal) => "import torch, torchaudio, qwen_tts, gradio",
                     _ => ""
                 };
@@ -200,6 +207,49 @@ public sealed partial class ModelUpdateService
                     throw;
                 }
                 return new(true, "MiniMax-Music3 运行环境已修复。", "current");
+            }
+            if (model.Id == "indextts-2-5")
+            {
+                var uv = ResolveUvExecutable();
+                if (uv is null) return MissingBundledTool("uv");
+                var appRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-app");
+                if (!File.Exists(Path.Combine(appRoot, "webui.py")))
+                    return await InstallIndexTtsAsync(model, plan.Root, progress, token);
+                var logicalEnvironment = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "indextts-env");
+                var environmentRoot = RuntimeEnvironment.CreateCandidate(settings.Current.LocalAiRoot);
+                var sync = CreateInstaller(uv);
+                foreach (var value in new[] { "sync", "--project", appRoot, "--extra", "webui", "--no-editable" }) sync.ArgumentList.Add(value);
+                sync.Environment["UV_PROJECT_ENVIRONMENT"] = environmentRoot;
+                var syncResult = await RunProcessAsync(sync, token, progress);
+                if (syncResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(syncResult.Error) ? "IndexTTS-2.5 运行环境修复失败。" : syncResult.Error);
+                var python = Path.Combine(environmentRoot, "Scripts", "python.exe");
+                var probe = await ProbePythonRuntimeAsync(python, "import sys, torch, gradio; sys.path.insert(0, " + JsonSerializer.Serialize(appRoot) + "); from indextts.infer_v2_5 import IndexTTS2", token);
+                if (!probe.Success) return probe;
+                await FreezeRuntimeAsync(uv, python, environmentRoot, token);
+                RuntimeEnvironment.Activate(logicalEnvironment, environmentRoot);
+                try
+                {
+                    var pairedFile = Path.Combine(plan.Root, ".aurora-paired-runtime");
+                    var pairedTmp = pairedFile + ".tmp";
+                    File.WriteAllText(pairedTmp, Path.GetFullPath(environmentRoot));
+                    File.Move(pairedTmp, pairedFile, true);
+                }
+                catch
+                {
+                    try { RuntimeEnvironment.Rollback(logicalEnvironment); } catch { }
+                    throw;
+                }
+                return new(true, "IndexTTS-2.5 运行环境已修复。", "current");
+            }
+            if (model.Id is "qwen3-asr-06b" or "qwen3-asr-17b")
+            {
+                var built = await EnsureQwen3AsrRuntimeAsync(progress, token, forceRebuild: true, activateImmediately: false);
+                if (!built.Success || string.IsNullOrWhiteSpace(built.Path)) return built;
+                var logicalEnvironment = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "qwen3-asr-env");
+                var candidate = Path.GetFullPath(built.Path);
+                RuntimeEnvironment.Activate(logicalEnvironment, candidate);
+                SyncQwenAsrPairedRuntimeFiles(logicalEnvironment, candidate);
+                return new(true, "Qwen3-ASR 运行环境已修复。", "current");
             }
             return model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal)
                 ? await EnsureQwenTtsRuntimeAsync(progress, token)

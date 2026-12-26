@@ -230,12 +230,12 @@
                                                     <HyperlinkButton Grid.Column="1" ui:LocalizedText.Key="成品库" Tag="results" Click="TemplateButton_Click" Padding="0" FontSize="12"/>
                                                 </Grid>
                                             </Border>
-                                            <ListView x:Name="RecentProjectsList" Grid.Row="1" SelectionMode="None">
-                                                <ListView.ItemTemplate><DataTemplate><Grid Padding="14,9" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <ItemsRepeater x:Name="RecentProjectsList" Grid.Row="1">
+                                                <ItemsRepeater.ItemTemplate><DataTemplate><Grid Padding="14,9" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}" TextTrimming="CharacterEllipsis"><Run Text="{Binding FeatureDisplay, Converter={StaticResource LocalizedValue}}"/><Run Text=" · "/><Run Text="{Binding UpdatedDisplay}"/></TextBlock></StackPanel>
                                                     <Button Grid.Column="1" ui:LocalizedText.Key="再次处理" Tag="{Binding Id}" Click="OpenProjectButton_Click" Padding="10,4" MinHeight="30" FontSize="12"/>
-                                                </Grid></DataTemplate></ListView.ItemTemplate>
-                                            </ListView>
+                                                </Grid></DataTemplate></ItemsRepeater.ItemTemplate>
+                                            </ItemsRepeater>
                                             <StackPanel x:Name="ProjectsEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,28" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="24" Foreground="{ThemeResource AuroraMutedBrush}"/><TextBlock ui:LocalizedText.Key="完成分轨、扒谱或字幕任务后，处理记录会出现在这里。" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
                                         </Grid>
                                     </Border>
@@ -248,7 +248,7 @@
                                                 <HyperlinkButton Grid.Column="1" ui:LocalizedText.Key="查看全部任务" Tag="tasks" Click="TemplateButton_Click" Padding="0" FontSize="12"/>
                                             </Grid>
                                             <TextBlock x:Name="QueueSummaryText" Text="当前没有排队任务" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}"/>
-                                            <ListView x:Name="HomeTasksList" SelectionMode="None" MaxHeight="180"><ListView.ItemTemplate><DataTemplate><StackPanel Padding="4,6" Spacing="2"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="{Binding DisplayStage}" FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></DataTemplate></ListView.ItemTemplate></ListView>
+                                            <ItemsRepeater x:Name="HomeTasksList"><ItemsRepeater.ItemTemplate><DataTemplate><StackPanel Padding="4,6" Spacing="2"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="{Binding DisplayStage}" FontSize="11.5" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel></DataTemplate></ItemsRepeater.ItemTemplate></ItemsRepeater>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
@@ -433,13 +433,15 @@
                                 <Grid Grid.Row="4" Margin="0,16,0,0">
                                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                                     <TextBlock ui:LocalizedText.Key="活动记录" FontWeight="SemiBold"/>
-                                    <ListView x:Name="UtilityLogList" Grid.Row="1" Margin="0,10,0,0" SelectionMode="None">
-                                        <ListView.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" Margin="0,4"/>
-                                            </DataTemplate>
-                                        </ListView.ItemTemplate>
-                                    </ListView>
+                                    <ScrollViewer Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" MaxHeight="360">
+                                        <ItemsRepeater x:Name="UtilityLogList">
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" Margin="0,4"/>
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+                                    </ScrollViewer>
                                 </Grid>
                             </Grid>
                         </Border>
@@ -553,18 +555,33 @@
                     </Grid>
 
                     <Grid x:Name="ResultsView" Padding="30,26" Visibility="Collapsed">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                        <Grid Margin="0,0,0,16"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock ui:LocalizedText.Key="成品库" FontSize="20" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="按时间查看 Aurora 生成的音轨、MIDI、字幕与其他成品。" TextWrapping="Wrap" Margin="0,0,12,0" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel><Button Grid.Column="1" ui:LocalizedText.Key="打开成品目录" Click="OpenOutputButton_Click"/></Grid>
-                        <ListView x:Name="ResultsList" Grid.Row="1" SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListView.ItemTemplate><DataTemplate>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock ui:LocalizedText.Key="成品库" FontSize="20" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="按时间查看 Aurora 生成的音轨、MIDI、字幕与其他成品。" TextWrapping="Wrap" Margin="0,0,12,0" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel><Button Grid.Column="1" ui:LocalizedText.Key="打开成品目录" Click="OpenOutputButton_Click"/></Grid>
+                        <Grid Grid.Row="1" Margin="0,0,0,14" ColumnSpacing="10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="440"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="ResultsSearchBox" TextChanged="ResultsSearchBox_TextChanged" ui:LocalizedText.PlaceholderKey="resultsSearchPlaceholder" HorizontalAlignment="Stretch"/>
+                            <ComboBox x:Name="ResultsKindPicker" Grid.Column="1" Width="160" SelectedIndex="0" SelectionChanged="ResultsKindPicker_SelectionChanged">
+                                <ComboBoxItem ui:LocalizedText.Key="allResults" Tag="all"/>
+                                <ComboBoxItem ui:LocalizedText.Key="music" Tag="music"/>
+                                <ComboBoxItem ui:LocalizedText.Key="voice" Tag="voice"/>
+                                <ComboBoxItem ui:LocalizedText.Key="singing" Tag="singing"/>
+                                <ComboBoxItem ui:LocalizedText.Key="separation" Tag="separation"/>
+                                <ComboBoxItem ui:LocalizedText.Key="transcription" Tag="transcription"/>
+                                <ComboBoxItem ui:LocalizedText.Key="subtitles" Tag="subtitles"/>
+                            </ComboBox>
+                            <TextBlock x:Name="ResultsCountText" Grid.Column="2" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/>
+                        </Grid>
+                        <ListView x:Name="ResultsList" Grid.Row="2" SelectionMode="None" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListView.ItemTemplate><DataTemplate>
                             <StackPanel Padding="14,12" Spacing="8">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock TextWrapping="Wrap"><Run Text="{Binding ProjectName}"/><Run Text=" · "/><Run Text="{Binding KindDisplay, Converter={StaticResource LocalizedValue}}"/><Run Text=" · "/><Run Text="{Binding CreatedDisplay}"/></TextBlock>
                                 <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8"><Button ui:LocalizedText.Key="预览" Tag="{Binding Path}" Click="PreviewArtifactButton_Click"/><Button ui:LocalizedText.Key="导出" Tag="{Binding Path}" Click="ExportArtifactButton_Click"/><Button ui:LocalizedText.Key="复制路径" Tag="{Binding Path}" Click="CopyArtifactPathButton_Click"/><Button ui:LocalizedText.Key="打开位置" Tag="{Binding Path}" Click="OpenArtifactButton_Click"/></StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8"><Button ui:LocalizedText.Key="sendToSeparation" Tag="{Binding}" IsEnabled="{Binding CanSeparate}" Click="SendArtifactToSeparation_Click"/><Button ui:LocalizedText.Key="sendToSubtitles" Tag="{Binding}" IsEnabled="{Binding CanSubtitle}" Click="SendArtifactToSubtitles_Click"/></StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="8"><Button ui:LocalizedText.Key="sendToMidi" Tag="{Binding}" IsEnabled="{Binding CanTranscribe}" Click="SendArtifactToMidi_Click"/><Button ui:LocalizedText.Key="sendStemsToMidi" Tag="{Binding}" IsEnabled="{Binding IsStem}" Click="SendStemsToMidi_Click"/></StackPanel>
                             </StackPanel>
                         </DataTemplate></ListView.ItemTemplate></ListView>
-                        <StackPanel x:Name="ResultsEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9"><FontIcon Glyph="&#xE8B7;" FontSize="34" Foreground="{ThemeResource AuroraAccentBrush}"/><TextBlock ui:LocalizedText.Key="还没有成品" FontSize="18" FontWeight="SemiBold"/><TextBlock ui:LocalizedText.Key="完成任务后，结果会自动汇总到这里。" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
+                        <StackPanel x:Name="ResultsEmpty" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9"><FontIcon Glyph="&#xE8B7;" FontSize="34" Foreground="{ThemeResource AuroraAccentBrush}"/><TextBlock x:Name="ResultsEmptyTitle" ui:LocalizedText.Key="还没有成品" FontSize="18" FontWeight="SemiBold"/><TextBlock x:Name="ResultsEmptyHint" ui:LocalizedText.Key="完成任务后，结果会自动汇总到这里。" Foreground="{ThemeResource AuroraMutedBrush}"/></StackPanel>
                     </Grid>
 
                     <ScrollViewer x:Name="MaintenanceView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="MaintenanceView_SizeChanged">

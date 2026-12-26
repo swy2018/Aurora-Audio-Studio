@@ -20,11 +20,12 @@ PACKAGES = {
     "roformer": ["bs-roformer-infer==0.1.5", "torch==2.8.0", "numpy<2"],
     "transkun": ["transkun==2.0.1", "torch==2.8.0", "torchaudio==2.8.0", "ncls==0.0.70", "--only-binary=ncls", "numpy<2", "setuptools<81"],
     "whisper": ["faster-whisper==1.2.1", "soundfile"],
+    "qwen_asr": ["transformers>=5.13.0", "torch==2.8.0", "accelerate", "soundfile", "soxr", "nagisa", "soynlp", "numpy"],
     "basic": ["basic-pitch[onnx]==0.4.0", "numpy<2", "setuptools<81"],
     "demucs": ["demucs==4.1.0", "torch==2.8.0", "soundfile", "numpy<2"],
 }
 
-IMPORTS = {"ace":"acestep.acestep_v15_pipeline", "seed":"torch,librosa,gradio", "qwen":"qwen_tts", "roformer":"bs_roformer", "transkun":"transkun.transcribe", "whisper":"faster_whisper", "basic":"basic_pitch", "demucs":"demucs.api", "mt3":"mt3_infer.models.yourmt3.inference_loader", "piano":"piano_transcription_inference", "f5":"f5_tts.infer.utils_infer"}
+IMPORTS = {"ace":"acestep.acestep_v15_pipeline", "seed":"torch,librosa,gradio", "indextts":"torch,gradio", "qwen":"qwen_tts", "qwen_asr":"transformers,torch,soundfile", "roformer":"bs_roformer", "transkun":"transkun.transcribe", "whisper":"faster_whisper", "basic":"basic_pitch", "demucs":"demucs.api", "mt3":"mt3_infer.models.yourmt3.inference_loader", "piano":"piano_transcription_inference", "f5":"f5_tts.infer.utils_infer"}
 
 
 def environment_path(root, family):
@@ -77,26 +78,37 @@ def install(root, family, repair=False, update_source=False):
             if source.get("repository") != expected_repo or not re.fullmatch(r"[0-9a-f]{40}", source.get("commit", "")):
                 raise ValueError("Invalid recorded source revision")
         try:
-            subprocess.run([uv, "venv", "--python", "3.11", str(env)], check=True)
-            python = str(env / "bin/python")
-            args = [uv, "pip", "install", "--python", python]
-            if repair: args.append("--reinstall")
-            if family == "ace":
-                args += [str(root / "sources/ace-step"), "torch==2.10.0", "torchaudio==2.10.0", "torchvision==0.25.0"]
-            elif family == "seed":
-                requirements = (root / "sources/seed-vc/requirements-mac.txt").read_text(encoding="utf-8").splitlines()
-                # The upstream Mac file still includes CUDA indexes, comments, flags and nightly torch.
-                cleaned = [line.split("#", 1)[0].strip() for line in requirements]
-                args += [r for r in cleaned if r and not r.startswith(("-", "torch", "resemblyzer"))]
-                args += ["torch==2.5.1", "torchaudio==2.5.1", "torchvision==0.20.1", "setuptools<81", "gradio_client"]
+            if family == "indextts":
+                sync_env = os.environ.copy()
+                sync_env["UV_PROJECT_ENVIRONMENT"] = str(env)
+                subprocess.run([uv, "sync", "--project", str(root / "sources/index-tts"), "--extra", "webui", "--no-editable"], check=True, env=sync_env)
             else:
-                dependencies = list(PACKAGES[family])
-                if source:
-                    dependencies[0] = source_updates.PACKAGES[family][0] + " @ git+" + source["repository"] + "@" + source["commit"]
-                args += dependencies
-            _run_pip_install(args)
+                subprocess.run([uv, "venv", "--python", "3.11", str(env)], check=True)
+                python = str(env / "bin/python")
+                args = [uv, "pip", "install", "--python", python]
+                if repair: args.append("--reinstall")
+                if family == "ace":
+                    args += [str(root / "sources/ace-step"), "torch==2.10.0", "torchaudio==2.10.0", "torchvision==0.25.0"]
+                elif family == "seed":
+                    requirements = (root / "sources/seed-vc/requirements-mac.txt").read_text(encoding="utf-8").splitlines()
+                    # The upstream Mac file still includes CUDA indexes, comments, flags and nightly torch.
+                    cleaned = [line.split("#", 1)[0].strip() for line in requirements]
+                    args += [r for r in cleaned if r and not r.startswith(("-", "torch", "resemblyzer"))]
+                    args += ["torch==2.5.1", "torchaudio==2.5.1", "torchvision==0.20.1", "setuptools<81", "gradio_client"]
+                else:
+                    dependencies = list(PACKAGES[family])
+                    if source:
+                        dependencies[0] = source_updates.PACKAGES[family][0] + " @ git+" + source["repository"] + "@" + source["commit"]
+                    args += dependencies
+                _run_pip_install(args)
+            python = str(env / "bin/python")
             subprocess.run([uv, "pip", "check", "--python", python], check=True)
-            subprocess.run([python, "-c", "import " + IMPORTS[family]], check=True, timeout=180)
+            probe_expr = (
+                f"import sys, torch, gradio; sys.path.insert(0, {str(root / 'sources/index-tts')!r}); from indextts.infer_v2_5 import IndexTTS2"
+                if family == "indextts"
+                else "import " + IMPORTS[family]
+            )
+            subprocess.run([python, "-c", probe_expr], check=True, timeout=180)
             frozen = subprocess.check_output([uv, "pip", "freeze", "--python", python], text=True)
             (env / "aurora-packages.txt").write_text(frozen)
             (env / "aurora-runtime.json").write_text(json.dumps(dict(family=family, at=time.time(), python=python, source=source)))
@@ -114,6 +126,6 @@ def install(root, family, repair=False, update_source=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, required=True)
-    p.add_argument("--family", choices=[*PACKAGES, "ace", "seed"], required=True)
+    p.add_argument("--family", choices=[*PACKAGES, "ace", "seed", "indextts"], required=True)
     a = p.parse_args()
     install(a.root, a.family)

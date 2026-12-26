@@ -16,7 +16,7 @@ p.add_argument("--language", default="zh-CN")
 a = p.parse_args()
 model = a.root / "models" / a.model / "current"
 family = json.loads(Path(__file__).with_name("catalog.json").read_text())[a.model]["family"]
-feature = {"ace":"music", "qwen":"voice", "seed":"singing", "f5":"voice"}[family]
+feature = {"ace":"music", "qwen":"voice", "seed":"singing", "f5":"voice", "indextts":"voice"}[family]
 session = a.root / "workspaces" / a.model
 session.mkdir(parents=True, exist_ok=True)
 output = a.output / {"music": "AI音乐", "voice": "AI配音", "singing": "AI歌声克隆"}[feature]
@@ -78,6 +78,13 @@ elif family == "f5":
     utils.transcribe = transcribe_reference
     from f5_tts.infer import infer_gradio
     infer_gradio.main(["--host", "127.0.0.1", "--port", str(a.port)])
+elif family == "indextts":
+    source = a.root / "sources/index-tts"
+    sys.path.insert(0, str(source))
+    os.chdir(source)
+    import runpy
+    sys.argv = ["webui.py", "--host", "127.0.0.1", "--port", str(a.port), "--model_dir", str(model / "weights"), "--version", "2.5"]
+    runpy.run_path(str(source / "webui.py"), run_name="__main__")
 elif family == "seed":
     source = a.root / "sources/seed-vc"
     sys.path.insert(0, str(source))

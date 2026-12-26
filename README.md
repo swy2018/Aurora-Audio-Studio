@@ -35,7 +35,7 @@ Aurora 将音乐生成、配音与声音克隆、歌声转换、音轨分离、M
 | 系统 | Windows 10 / 11 x64 | macOS 26+ · Apple Silicon |
 | 安装包 | `Aurora-Audio-Studio-2.3.2-Setup-x64.exe` | `Aurora-Audio-Studio-2.3.2-arm64.dmg` |
 | 获取 | [Windows 2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) | [Mac 2.3.2 公证正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) |
-| Beta 通道 | 与当前正式版一致（有新测试版时推送） | 仅随正式版发布（当前为 2.3.2） |
+| Beta 通道 | [Windows 2.4.0-beta.1 测试版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.4.0-beta.1) | 仅随正式版发布（当前为 2.3.2） |
 | 安装 | 运行标准安装程序 | 打开 DMG，拖入 Applications |
 | 加速 | NVIDIA RTX 推荐，依模型要求 | Apple Silicon 的 MPS / MLX 或 CPU，依模型实现 |
 | 指南 | [Windows 使用说明](work/audio-studio/README-给音乐人的使用说明.md) | [Mac 使用说明](docs/macOS-user-guide.md) |
@@ -59,14 +59,14 @@ Mac 推荐 [2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 ## 当前版本更新
 
 <!-- current-packages:start -->
-当前源码版本 / Source version: `2.3.2`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
+当前源码版本 / Source version: `2.4.0-beta.1`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- 全面修复双端核心功能与稳定性：解决 macOS 内嵌工作台未注入本地化与样式脚本、ACE Music V1 Flash 成品未自动收录至成品库与运行验证状态、macOS 嵌套符号链接输出目录（如 /var -> /private/var）导致回执路径校验失败、Windows 安装后由 Inno Setup RedirectionGuard 继承导致的 uv `os error 448`（不受信任装入点）失败，以及无外置音频时乐谱预览无法使用内置 Web Audio 合成回放等问题。
-- 全面加固更新与模型生命周期：应用更新与模型检查在 GitHub API 403/429 匿名限流时自动降级至已核验官网清单与官方直连（并支持可选 Token 与 5 分钟缓存）；ACE Music V1 Flash 更新复用现有权重避免重复拷贝 14 GB；Windows / macOS 模型卡片锁定右侧按钮列宽防截断，并补齐深色主题弹窗/混音/乐谱一致性、四语种完整译文、原子化任务提交与长路径支持。
-- 同步加固双端工程与 CI 流水线：升级 Windows 内置工具链至 uv 0.14.0 / MinGit 2.56.1.2 / FFmpeg 9.1（全量 SHA-256 核验），修复工作台繁中乱码与日语识别关键词，锁定 macOS 仅发布正式版与依赖锁校验（`osx-arm64`），并将全部 GitHub Actions 动作固定至 Commit SHA。
-- 提供未签名 Windows x64 安装包、已通过 Apple 开发者签名并公证的 Apple Silicon macOS 安装包及对应纯净源码包；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
+- 补齐核心原生模型接入与多格式音频管线：新增双端共享离线字幕执行器 Qwen3-ASR 0.6B/1.7B（自动联动 Qwen3-ForcedAligner 0.6B 词级对齐与无损原文回退）与 IndexTTS-2.5 原生嵌入式配音工作台（含 4 项离线辅助模型预下载与三组件原子回退）；支持 WAV/FLAC（含 32-bit 与 RFC 校验）/MP3/M4A/OGG 结构校验、多格式成片自动入库、成品库一键流转（分轨 / MIDI / 全分轨 MIDI / 字幕）及递归文件夹拖拽导入。
+- 升级乐谱预览 2.0、多轨混音导出与双端交互：乐谱预览新增离屏画布缓存、0–127 全音域切换、试听 WAV/合成器 A/B 切换与安全 A-B 区间循环；多轨混音器新增 OfflineAudioContext 原生分块 WAV 导出（256 MB 校验与全静音保护）、原混音 A/B、实时 dB 读数并排除派生混音叠轨；WinUI 活动/文件列表升级增量刷新并补齐纵向滚动，双端成品库新增实时搜索与分类筛选。
+- 强化运行时性能、事务恢复与回归防护：核心查表与正则全面迁移至 FrozenDictionary/FrozenSet 与 [GeneratedRegex]；模型安装事务新增可信来源标记、原子提交逆转（含只读 .git 兼容）与 7 天超期备份清理；完成 6 工程 0 警告构建、60 项 2.4.0 专项回归、6 种真实 FFmpeg 编码音频校验及 7 轮官方 Codex 只读交叉盲审（最终签收 CLEAN）。
+- 本次为 Windows x64 预发布测试版（未签名，随附 SHA-256 与纯净源码包）；按策略 macOS 仅发布公证正式版，正式通道维持 2.3.2；多 GB 真权重端到端 GPU/CPU 实测与 Apple Silicon 真机验收留待正式版前补齐。
 <!-- release-notes-zh:end -->
 
 模型中心分别显示文件状态和运行记录。成功完成任务后，会记录模型版本、时间及计算设备。“仅模型管理”表示支持下载与维护，但不能在 Aurora 内生成内容。可选模型的兼容性与运行表现取决于具体设备，请先使用短素材确认。
@@ -80,11 +80,11 @@ Mac 推荐 [2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 | 工作流 | 默认引擎 | 可选引擎 | 主要输出 |
 |---|---|---|---|
 | 音乐创作 | ACE Music V1 Flash | ACE-Step 1.5 XL Turbo、MiniMax-Music3（当前仅 Windows CUDA 后端） | 完整歌曲、纯音乐与草稿 |
-| AI 配音与声音克隆 | Qwen3-TTS 1.7B | Qwen3-TTS 0.6B、F5-TTS | 配音与克隆音频 |
+| AI 配音与声音克隆 | Qwen3-TTS 1.7B | Qwen3-TTS 0.6B、F5-TTS、IndexTTS-2.5（2.4.0-beta.1 起原生接入） | 配音与克隆音频 |
 | 歌声克隆 | Seed-VC 44.1k | 按模型中心扩展 | 歌声与音色转换 |
-| 去人声 / AI 分轨 | BS-RoFormer Vocals Revive V3e（二轨） | BS-RoFormer-SW 六轨、Demucs 4 | 独立 WAV 音轨 |
-| AI 扒谱 | TransKun V2 | YourMT3+、ByteDance Piano、Basic Pitch | 标准 MIDI |
-| 视频 AI 字幕 | Windows：Faster-Whisper XXL；Mac：faster-whisper（CPU int8） | Small、Large v3 Turbo、Large v3 | SRT 与转写数据 |
+| 去人声 / AI 分轨 | BS-RoFormer Vocals Revive V3e（二轨） | BS-RoFormer-SW 六轨、Demucs 4 | 独立音频轨与混音 WAV 导出 |
+| AI 扒谱 | TransKun V2 | YourMT3+、ByteDance Piano、Basic Pitch | 标准 MIDI 与 MusicXML |
+| 视频 AI 字幕 | Windows：Faster-Whisper XXL；Mac：faster-whisper（CPU int8） | Small、Large v3 Turbo、Large v3、Qwen3-ASR 0.6B/1.7B + ForcedAligner（2.4.0-beta.1 起原生接入） | SRT 与转写数据 |
 
 模型与第三方工具保留各自上游许可。模型大小、显存建议、语言能力和来源会在模型中心逐项显示。下表是共同模型目录：MiniMax-Music3 的当前 CUDA 后端及 Faster-Whisper XXL 二进制不支持 Mac；标注为“仅下载管理”的模型在 Windows 和 Mac 上均不支持生成内容。
 
@@ -104,7 +104,7 @@ Mac 推荐 [2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 | Qwen3-TTS 0.6B · 轻量声音克隆 | 嵌入式工作台 / Embedded | Apache-2.0 |
 | Qwen3-TTS 0.6B · 轻量专业音色 | 嵌入式工作台 / Embedded | Apache-2.0 |
 | F5-TTS · 多语言声音克隆 | 嵌入式工作台 / Embedded | MIT code / CC-BY-NC-4.0 weights (noncommercial) |
-| IndexTTS-2.5 · 可控配音 | 仅下载管理 / Download only | Bilibili Model License |
+| IndexTTS-2.5 · 可控配音 | 嵌入式工作台 / Embedded | Bilibili Model License |
 | Seed-VC 44.1k | 嵌入式工作台 / Embedded | Review upstream license |
 | SoulX-Singer-SVC · 零样本歌声转换 | 仅下载管理 / Download only | Apache-2.0 |
 | BS-RoFormer-SW · 多轨高质量 | 原生任务 / Native | Review upstream license |
@@ -118,9 +118,9 @@ Mac 推荐 [2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 | Faster-Whisper Small | 原生任务 / Native | MIT |
 | Faster-Whisper Large v3 Turbo | 原生任务 / Native | MIT |
 | Faster-Whisper Large v3 | 原生任务 / Native | MIT |
-| Qwen3-ASR 0.6B · 快速识别 | 仅下载管理 / Download only | Apache-2.0 |
-| Qwen3-ASR 1.7B · 高质量识别 | 仅下载管理 / Download only | Apache-2.0 |
-| Qwen3 ForcedAligner 0.6B · 精确时间轴 | 仅下载管理 / Download only | Apache-2.0 |
+| Qwen3-ASR 0.6B · 快速识别 | 原生任务 / Native | Apache-2.0 |
+| Qwen3-ASR 1.7B · 高质量识别 | 原生任务 / Native | Apache-2.0 |
+| Qwen3 ForcedAligner 0.6B · 精确时间轴 | 共享组件 / Runtime | Apache-2.0 |
 | Subtitle Edit | 外部编辑器 / External editor | GPL-3.0 |
 
 </details>
@@ -204,7 +204,7 @@ Aurora Audio Studio 以 [GNU General Public License v3.0](LICENSE) 开源。模�
 
 Aurora Audio Studio 2.3 brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local **Mineral Studio** workspace for Windows and macOS. Both Windows Stable and macOS Stable are **2.3.2** (macOS ships on formal Developer ID signed & Apple notarized releases only). Screenshots above show the real Windows 2.3.0 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
 
-[Stable 2.3.2](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) provides the unsigned Windows x64 installer, the Developer ID signed & notarized Apple Silicon macOS DMG, and matching clean source archives. See [CHANGELOG.md](CHANGELOG.md) and the [Mac release guide](docs/macOS-release.md) for full details.
+[Stable 2.3.2](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) provides the unsigned Windows x64 installer, the Developer ID signed & notarized Apple Silicon macOS DMG, and matching clean source archives. Early-access Windows testers can try [Windows Beta 2.4.0-beta.1](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.4.0-beta.1) (macOS ships on notarized formal releases only). See [CHANGELOG.md](CHANGELOG.md) and the [Mac release guide](docs/macOS-release.md) for full details.
 
 Choose Stable or Beta in Settings and save. Stable is the default; Beta includes prereleases and subsequent stable versions. Updates download and verify the package for your platform before installer handoff. Switching from Beta to Stable never silently downgrades. Beta releases are intended for users who want early access; back up important settings before upgrading.
 
@@ -215,10 +215,10 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Fixed critical dual-platform issues: macOS embedded workbenches now receive Mineral Studio localization and styling scripts; ACE Music V1 Flash outputs automatically import into Results and update verified run status on both platforms; nested symlink canonicalization (such as macOS `/var -> /private/var` output links) now resolves cleanly during receipt validation; Windows launches strip inherited Inno Setup RedirectionGuard so uv no longer fails with `os error 448` on managed Python junctions; and Score Preview falls back to multi-tempo Web Audio synth playback when no review WAV is loaded.
-- Hardened app and model lifecycles: app and model update checks now fall back gracefully on GitHub API 403/429 rate limits (with verified snapshot fallback, optional token auth, and 5-minute caching); ACE Music V1 Flash updates reuse existing weights without copying 14 GB; Model Center cards keep a fixed action column so Update/Uninstall buttons never clip; and Dark theme, 4-language translations, atomic task commits, long-path awareness, and Recycle Bin safety guards are aligned end-to-end.
-- Updated bundled Windows tools to verified SHA-256 releases (uv 0.14.0, MinGit 2.56.1.2, FFmpeg 9.1), fixed Traditional Chinese workbench mojibake and Japanese audio capture keywords, enforced macOS formal-only distribution and `osx-arm64` NuGet lockfile verification, and SHA-pinned all GitHub Actions workflows.
-- Ships an unsigned Windows x64 installer, a Developer ID signed and notarized Apple Silicon macOS installer, and matching clean source archives; bare-metal Windows first-install without VC++/WebView2 remains untested.
+- Expanded native local model engines and multi-format audio pipelines: added shared offline Qwen3-ASR 0.6B/1.7B subtitle execution (with automatic Qwen3-ForcedAligner 0.6B word alignment and lossless transcript fallback) and native IndexTTS-2.5 embedded voice workbench (with offline auxiliary hf_cache pre-downloads and atomic 3-component rollback); added strict WAV/FLAC (including 32-bit & RFC CRC checks)/MP3/M4A/OGG structural validation, multi-format workbench capture, universal Results handoffs (Separation / MIDI / All-Stems MIDI / Subtitles), and recursive folder drag-and-drop.
+- Upgraded Score Preview 2.0, Stem Mixer 2.0 WAV export, and dual-platform UX: Score Preview now features offscreen static canvas caching, full 0–127 pitch range toggle, Review WAV vs. Synth A/B with fallback, and clamped A-B loop playback; Stem Mixer adds native chunked OfflineAudioContext PCM16 WAV export (256 MB cap & muted-all guard), Original Mix A/B, live dB readout, and authoritative stem discovery excluding exported mixes; WinUI activity/file lists use incremental collection sync with proper scrolling, and Results adds live search & kind filters on both platforms.
+- Hardened runtime performance, transaction recovery, and automated verification: migrated hot lookups/regexes to FrozenDictionary/FrozenSet and [GeneratedRegex]; added trusted-origin markers, atomic CommitWithReceipt/RevertCommit (safe with read-only .git objects), and 7-day stale backup pruning; verified with zero-warning Release builds across 6 .NET projects, 60 new 2.4.0 regression checks, 6 real FFmpeg-encoded audio fixtures, and 7 rounds of independent read-only Codex cross-review (signed off CLEAN).
+- Ships as an unsigned Windows x64 Beta prerelease with SHA-256 and clean source archive; per policy macOS ships on notarized formal releases only and Stable remains 2.3.2. Real multi-GB weight inference on GPU/CPU and real Apple Silicon hardware verification remain pending before formal 2.4.0.
 <!-- release-notes-en:end -->
 
 Read the [capability matrix](docs/capabilities.json) and [Mac release requirements](docs/macOS-release.md) for exact scope. Download-only models are not runnable workbenches. Retrying an interrupted task restarts inference from its saved inputs and parameters. Windows and Mac 2.1 add MusicXML export and synthesized reference playback; professional notation editing still requires a notation application. Audio playback and subtitle-copy editing are available in Results.

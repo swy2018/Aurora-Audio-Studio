@@ -67,6 +67,7 @@ def execute(root, model, source, output, language):
         raise RuntimeError("模型尚未完整安装，请先在模型管理中安装或修复。")
     output.mkdir(parents=True, exist_ok=False)
     message = "处理完成"
+    result_device = "CPU"
     midi_output = output / (source.stem + time.strftime("-%Y%m%d-%H%M%S.mid"))
     event("progress", stage="正在读取素材", progress=0.05)
     temporary = contextlib.nullcontext(tempfile.mkdtemp(prefix="aurora-audio-test-")) if os.environ.get("AURORA_KEEP_TEST_FILES") == "1" else tempfile.TemporaryDirectory(prefix="aurora-audio-")
@@ -92,6 +93,21 @@ def execute(root, model, source, output, language):
                 event("progress", stage="正在识别字幕", progress=min(.95, .1 + .85 * s.end / max(info.duration, 1)))
             save_subtitles(output, source, info.language, rows)
             if not rows:
+                message = "未检测到语音，已保存空字幕和识别记录。"
+        elif model in ("qwen3-asr-06b", "qwen3-asr-17b"):
+            import qwen3_asr_runner
+            aligner_weights = root / "models" / "qwen3-forced-aligner" / "current" / "weights"
+            summary = qwen3_asr_runner.run_qwen3_asr(
+                current / "weights",
+                source,
+                output,
+                language=language,
+                aligner_dir=aligner_weights if aligner_weights.is_dir() else None,
+                events_mode="json",
+                device_policy="cpu",
+            )
+            result_device = str(summary.get("device") or "cpu").upper()
+            if summary.get("segments", 0) == 0:
                 message = "未检测到语音，已保存空字幕和识别记录。"
         elif model in ("roformer", "roformer-vocals"):
             # Invoke the package CLI so its overlap/add normalization is preserved.
@@ -153,10 +169,10 @@ def execute(root, model, source, output, language):
             main()
         else:
             raise ValueError("暂未接入此模型的 Mac 处理引擎。")
-    outputs = [str(p) for p in sorted(output.rglob("*")) if p.is_file() and p.suffix.lower() in (".wav", ".mid", ".srt")]
+    outputs = [str(p) for p in sorted(output.rglob("*")) if p.is_file() and p.suffix.lower() in (".wav", ".flac", ".mp3", ".m4a", ".ogg", ".mid", ".srt")]
     if not outputs:
         raise RuntimeError("处理程序退出，但没有生成有效结果。")
-    event("result", outputs=outputs, device="CPU", message=message, decoded_seconds=decoded_seconds)
+    event("result", outputs=outputs, device=result_device, message=message, decoded_seconds=decoded_seconds)
 
 
 if __name__ == "__main__":

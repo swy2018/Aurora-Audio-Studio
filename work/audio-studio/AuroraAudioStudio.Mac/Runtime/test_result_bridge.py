@@ -17,9 +17,12 @@ spec.loader.exec_module(bridge)
 class ResultBridgeTests(unittest.TestCase):
     def test_only_final_nonstreaming_result_components(self):
         self.assertTrue(bridge.is_result_audio("Synthesized Audio"))
+        self.assertTrue(bridge.is_result_audio("Synthesis Result"))
+        self.assertTrue(bridge.is_result_audio("任意标签", key="output_audio"))
         self.assertTrue(bridge.is_result_audio("完整输出"))
         self.assertFalse(bridge.is_result_audio("Reference Audio"))
         self.assertFalse(bridge.is_result_audio("Generated Audio", streaming=True))
+        self.assertFalse(bridge.is_result_audio("Synthesis Result", streaming=True, key="output_audio"))
 
     def test_final_audio_receipt_metadata_deduplication_and_upstream_passthrough(self):
         root = Path(tempfile.mkdtemp(prefix="aurora-final-result-"))

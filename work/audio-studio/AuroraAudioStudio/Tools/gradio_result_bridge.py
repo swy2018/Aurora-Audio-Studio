@@ -11,14 +11,17 @@ import time
 import uuid
 
 
-def is_result_audio(label, streaming=False):
+def is_result_audio(label, streaming=False, key=None):
     if streaming:
         return False
+    if key == "output_audio":
+        return True
     label = (label or "").lower()
     return any(word in label for word in (
         "output audio",
         "generated",
         "synthesized",
+        "synthesis result",
         "生成音乐",
         "生成音樂",
         "生成的音乐",
@@ -97,9 +100,22 @@ def install_bridge():
 
         gr.Interface.__init__ = singing_interface
 
+    if os.environ.get("AURORA_MODEL_ID") == "indextts-2-5" and os.environ.get("HF_HUB_OFFLINE") == "1":
+        # Prevent IndexTTS-2.5 webui.py from issuing external HTTP requests for sample audio or proxy probes when offline.
+        try:
+            import indextts.utils.examples_downloader as _ex_dl
+            _ex_dl.ensure_examples_available = lambda *a, **kw: None
+        except Exception:
+            pass
+        try:
+            import indextts.utils.network_detection as _net_det
+            _net_det.need_proxy = lambda *a, **kw: False
+        except Exception:
+            pass
+
     def postprocess(component, value):
         result = original(component, value)
-        if result is None or not is_result_audio(component.label, getattr(component, "streaming", False)):
+        if result is None or not is_result_audio(component.label, getattr(component, "streaming", False), getattr(component, "key", None)):
             return result
         path = result.get("path") if isinstance(result, dict) else getattr(result, "path", None)
         if not path or not Path(path).is_file():
@@ -159,13 +175,14 @@ def main():
     args, remaining = parser.parse_known_args()
     if remaining and remaining[0] == "--":
         remaining.pop(0)
-    install_bridge()
     if args.script:
         script = Path(args.script).resolve()
         sys.path.insert(0, str(script.parent))
+        install_bridge()
         sys.argv = [str(script)] + remaining
         runpy.run_path(str(script), run_name="__main__")
     else:
+        install_bridge()
         sys.argv = [args.console_script] + remaining
         entries = importlib.metadata.entry_points(group="console_scripts")
         entry = next(item for item in entries if item.name == args.console_script)

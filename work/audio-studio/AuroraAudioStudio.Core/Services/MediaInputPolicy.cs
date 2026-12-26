@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -7,12 +8,18 @@ namespace AuroraAudioStudio.Services;
 
 public static class MediaInputPolicy
 {
-    private static readonly HashSet<string> Audio = new(StringComparer.OrdinalIgnoreCase) { ".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wma" };
-    private static readonly HashSet<string> Video = new(StringComparer.OrdinalIgnoreCase) { ".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v" };
+    private static readonly FrozenSet<string> Audio = new[] { ".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wma" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    private static readonly FrozenSet<string> Video = new[] { ".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] AudioOnlyList = [.. Audio];
+    private static readonly string[] AudioAndVideoList = [.. Audio, .. Video];
 
-    public static IReadOnlyList<string> Extensions(string feature) => feature == "subtitles" ? Audio.Concat(Video).ToArray() : Audio.Concat(feature == "separation" ? Video : []).ToArray();
+    public static IReadOnlyList<string> Extensions(string feature) => feature is "subtitles" or "separation" ? AudioAndVideoList : AudioOnlyList;
 
-    public static bool IsSupported(string feature, string path) => Extensions(feature).Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    public static bool IsSupported(string feature, string path)
+    {
+        var ext = Path.GetExtension(path);
+        return feature is "subtitles" or "separation" ? Audio.Contains(ext) || Video.Contains(ext) : Audio.Contains(ext);
+    }
 
     private static long ResolvedFileLength(string path)
     {

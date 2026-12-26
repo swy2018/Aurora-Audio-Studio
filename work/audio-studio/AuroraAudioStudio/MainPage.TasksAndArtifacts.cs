@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Reflection;
+using System.Text.Json;
 using AuroraAudioStudio.Models;
 using AuroraAudioStudio.Services;
 using Windows.ApplicationModel.DataTransfer;
@@ -59,19 +60,26 @@ public sealed partial class MainPage
         if (!string.IsNullOrWhiteSpace(path)) backend.OpenFolder(path);
     }
 
+    private readonly HashSet<string> retryingTaskIds = new(StringComparer.Ordinal);
+
     private async void RetryTaskButton_Click(object sender, RoutedEventArgs e)
     {
         if (settings.Current.SafeMode) { SetStatus("安全模式已启用，无法执行或重试任务。"); return; }
         if ((sender as Button)?.Tag is not string id || taskQueue.Items.FirstOrDefault(x => x.Id == id) is not { } old || !old.CanRetry) return;
-        if (sender is Button button) button.IsEnabled = false;
+        if (!retryingTaskIds.Add(id)) return;
         try
         {
-            // Resume the retained record: a double click cannot create duplicate jobs.
+            // Resume the retained record without clobbering {Binding CanRetry} on reused ListViewItem containers.
             var result = await RunAndRecordUtilityAsync(old, retry: true);
             FooterStatus.Text = localization.Translate(result.Message);
         }
         catch (Exception ex) { FooterStatus.Text = ex.Message; }
-        finally { RefreshWorkspace(); RefreshModels(); }
+        finally
+        {
+            retryingTaskIds.Remove(id);
+            RefreshWorkspace();
+            RefreshModels();
+        }
     }
 
     private async void CancelTaskButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
@@ -165,8 +173,27 @@ public sealed partial class MainPage
             TextBox? editor = null;
             string? originalSubtitleText = null;
             var extension = Path.GetExtension(path).ToLowerInvariant();
-            var siblingStems = extension == ".wav" ? StemMixerHtml.DiscoverSiblingStems(path) : Array.Empty<string>();
-            if (extension == ".wav")
+            var isAudio = ArtifactValidator.IsSupportedAudioExtension(path);
+            IReadOnlyList<string>? knownStems = null;
+            if (isAudio)
+            {
+                var fullAudio = Path.GetFullPath(path);
+                var owningProject = projects.Recent(int.MaxValue).FirstOrDefault(p =>
+                    string.Equals(p.Feature, "separation", StringComparison.OrdinalIgnoreCase)
+                    && p.Artifacts.Any(a => string.Equals(Path.GetFullPath(a.Path), fullAudio, StringComparison.OrdinalIgnoreCase)));
+                if (owningProject is not null)
+                    knownStems = owningProject.Artifacts.Select(a => a.Path).ToArray();
+                else
+                {
+                    var owningTask = taskQueue.Items.FirstOrDefault(t =>
+                        string.Equals(t.Feature, "separation", StringComparison.OrdinalIgnoreCase)
+                        && t.OutputFiles.Any(f => string.Equals(Path.GetFullPath(f), fullAudio, StringComparison.OrdinalIgnoreCase)));
+                    if (owningTask is not null)
+                        knownStems = owningTask.OutputFiles;
+                }
+            }
+            var siblingStems = isAudio ? StemMixerHtml.DiscoverSiblingStems(path, knownStems) : Array.Empty<string>();
+            if (isAudio)
             {
                 player = new MediaPlayerElement { AreTransportControlsEnabled = true, AutoPlay = false, MinWidth = 280, Height = 120 };
                 player.Source = MediaSource.CreateFromStorageFile(await StorageFile.GetFileFromPathAsync(path));
@@ -255,7 +282,7 @@ public sealed partial class MainPage
             {
                 dialog.Content = previewBody;
                 var choice = await ShowDialogAsync(dialog);
-                if (choice == ContentDialogResult.Secondary && extension == ".wav" && siblingStems.Count >= 2)
+                if (choice == ContentDialogResult.Secondary && isAudio && siblingStems.Count >= 2)
                     await ShowStemMixerWindowAsync(Path.GetFileName(Path.GetDirectoryName(path) ?? path), siblingStems);
                 if (choice == ContentDialogResult.Secondary && extension is ".mid" or ".midi")
                     await PrepareScoreAsync(new[] { path });
@@ -294,10 +321,11 @@ public sealed partial class MainPage
                 ? Windows.UI.Color.FromArgb(255, 15, 22, 20)
                 : Windows.UI.Color.FromArgb(255, 247, 250, 248)
         };
+        var exportSession = new StemMixExportSession();
         var window = new Window { Title = localization.Translate("多轨混音试听") + " · " + title, Content = webView };
         TrackSecondaryWindow(window);
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(920, 620));
-        window.Closed += (_, _) => { try { webView.Close(); } catch { } server.Dispose(); };
+        window.Closed += (_, _) => { exportSession.Dispose(); try { webView.Close(); } catch { } server.Dispose(); };
         window.Activate();
         var profile = Path.Combine(settings.AppDataRoot, "WebView2");
         Directory.CreateDirectory(profile);
@@ -306,6 +334,61 @@ public sealed partial class MainPage
         webView.CoreWebView2!.Settings.AreDefaultContextMenusEnabled = false;
         webView.CoreWebView2.NavigationStarting += (_, args) => { if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) || !server.Owns(uri)) args.Cancel = true; };
         webView.CoreWebView2.NewWindowRequested += (_, args) => args.Handled = true;
+        webView.CoreWebView2.WebMessageReceived += async (_, args) =>
+        {
+            if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var src) || !server.Owns(src)) return;
+            string body;
+            try { body = args.TryGetWebMessageAsString(); } catch { return; }
+            if (string.IsNullOrEmpty(body) || body.Length > StemMixExportSession.MaxChunkChars + 4096) return;
+            string? msgId = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                var kind = root.TryGetProperty("kind", out var k) ? k.GetString() : null;
+                msgId = root.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(msgId)) return;
+                if (kind == "export-mix-begin")
+                {
+                    if (!StemMixExportSession.TryParseBegin(body, out var id, out var fileName, out var totalBytes, out var totalChunks))
+                    {
+                        await webView.CoreWebView2.ExecuteScriptAsync($"window.__auroraExportResult({JsonSerializer.Serialize(msgId)},'error',{JsonSerializer.Serialize("混音导出请求无效或超出 256 MB 限制。")})");
+                        return;
+                    }
+                    var picker = new FileSavePicker(window.AppWindow.Id) { SuggestedFileName = Path.GetFileNameWithoutExtension(fileName) };
+                    picker.FileTypeChoices.Add("WAV Audio", [".wav"]);
+                    var picked = await picker.PickSaveFileAsync();
+                    if (picked is null || string.IsNullOrWhiteSpace(picked.Path))
+                    {
+                        await webView.CoreWebView2.ExecuteScriptAsync($"window.__auroraExportResult({JsonSerializer.Serialize(id)},'canceled','')");
+                        return;
+                    }
+                    exportSession.Begin(id, picked.Path, totalBytes, totalChunks);
+                    await webView.CoreWebView2.ExecuteScriptAsync($"window.__auroraExportAck({JsonSerializer.Serialize(id)},0)");
+                }
+                else if (kind == "export-mix-chunk")
+                {
+                    var index = root.GetProperty("index").GetInt32();
+                    var data = root.GetProperty("data").GetString() ?? "";
+                    var next = exportSession.WriteChunk(msgId, index, data);
+                    await webView.CoreWebView2.ExecuteScriptAsync($"window.__auroraExportAck({JsonSerializer.Serialize(msgId)},{next})");
+                }
+                else if (kind == "export-mix-commit")
+                {
+                    var saved = exportSession.Commit(msgId);
+                    FooterStatus.Text = localization.Format("artifactExported", saved);
+                    await webView.CoreWebView2.ExecuteScriptAsync($"window.__auroraExportResult({JsonSerializer.Serialize(msgId)},'saved',{JsonSerializer.Serialize(Path.GetFileName(saved))})");
+                }
+            }
+            catch (Exception ex)
+            {
+                exportSession.Abort();
+                if (!string.IsNullOrWhiteSpace(msgId))
+                {
+                    try { await webView.CoreWebView2.ExecuteScriptAsync($"window.__auroraExportResult({JsonSerializer.Serialize(msgId)},'error',{JsonSerializer.Serialize(ex.Message)})"); } catch { }
+                }
+            }
+        };
         webView.CoreWebView2.Navigate(pageUri.AbsoluteUri);
     }
 }

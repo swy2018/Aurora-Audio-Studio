@@ -17,7 +17,7 @@ const featureData = {
     desc: ['使用专业预设音色、自然语言设计新声音，或借助有授权的参考音频完成本地声音克隆。', 'Pick a studio preset, design a new timbre from text, or clone from an authorized reference recording locally.'],
     input: ['文稿与可选参考音频', 'Script and optional reference audio'],
     engine: 'Qwen3-TTS 1.7B',
-    optional: ['Qwen3-TTS 0.6B · F5-TTS', 'Qwen3-TTS 0.6B · F5-TTS'],
+    optional: ['Qwen3-TTS 0.6B · F5-TTS · IndexTTS-2.5', 'Qwen3-TTS 0.6B · F5-TTS · IndexTTS-2.5'],
     output: ['高质量配音与克隆音频', 'Clean speech and cloned vocal tracks']
   },
   singing: {
@@ -34,7 +34,7 @@ const featureData = {
     input: ['音频或视频素材（支持批处理）', 'Audio or video files (batch ready)'],
     engine: 'BS-RoFormer Vocals Revive V3e',
     optional: ['BS-RoFormer-SW 六轨 · Demucs 4', 'BS-RoFormer-SW 6-Stem · Demucs 4'],
-    output: ['独立 WAV 音轨 + 离线多轨混音试听', 'Separate WAV stems + offline multi-stem mixer']
+    output: ['独立多格式音轨 + 离线多轨混音 WAV 导出', 'Separate multi-format stems + offline stem mixer WAV export']
   },
   transcription: {
     title: ['从演奏到 MIDI 与乐谱', 'From performance to MIDI and notation'],
@@ -49,7 +49,7 @@ const featureData = {
     desc: ['本地识别音视频语音并批量生成 SRT 字幕，支持直接预览编辑保存副本，或交给 Subtitle Edit 精校。', 'Transcribe audio or video into SRT timelines in batches, edit copies in Results, or open directly in Subtitle Edit.'],
     input: ['音视频素材（支持批处理）', 'Audio or video files (batch ready)'],
     engine: 'Faster-Whisper Large v3 Turbo',
-    optional: ['Faster-Whisper Small / Large v3 · Subtitle Edit', 'Faster-Whisper Small / Large v3 · Subtitle Edit'],
+    optional: ['Faster-Whisper Small / Large v3 · Qwen3-ASR 0.6B/1.7B · Subtitle Edit', 'Faster-Whisper Small / Large v3 · Qwen3-ASR 0.6B/1.7B · Subtitle Edit'],
     output: ['标准 SRT 字幕与转写记录', 'Standard SRT subtitles and transcript data']
   }
 };

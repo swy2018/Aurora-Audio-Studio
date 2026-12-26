@@ -26,10 +26,10 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
-          python -m pip install filelock==4.0.7 huggingface_hub==1.33.0 tqdm==4.70.1
+          python -m pip install filelock==4.0.7 huggingface_hub==1.33.0 tqdm==4.70.1 numpy
       - name: Environment and model lifecycle regression
         working-directory: work/audio-studio/AuroraAudioStudio.Mac/Runtime
-        run: python -B -m unittest test_environment test_lifecycle test_source_updates test_result_bridge test_utility test_subtitle_edit
+        run: python -B -m unittest test_environment test_lifecycle test_source_updates test_result_bridge test_utility test_subtitle_edit test_qwen3_asr_runner
 
   build:
     name: Build unsigned Windows installer

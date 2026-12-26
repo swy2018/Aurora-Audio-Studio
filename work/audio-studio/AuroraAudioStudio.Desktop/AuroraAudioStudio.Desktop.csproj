@@ -19,6 +19,7 @@
     <Content Include="..\AuroraAudioStudio.Mac\Runtime\*.py;..\AuroraAudioStudio.Mac\Runtime\*.json" Exclude="..\AuroraAudioStudio.Mac\Runtime\test_*.py" Link="Runtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\AuroraAudioStudio\Tools\gradio_result_bridge.py" Link="Runtime\gradio_result_bridge.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\AuroraAudioStudio\Tools\gradio_task_bridge.py" Link="Runtime\gradio_task_bridge.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\AuroraAudioStudio\Tools\qwen3_asr_runner.py" Link="Runtime\qwen3_asr_runner.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\LICENSE" Link="Licenses\LICENSE" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

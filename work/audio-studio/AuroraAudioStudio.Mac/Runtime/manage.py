@@ -14,7 +14,11 @@ from download_models import CATALOG, digest, download, emit, validate_required
 from install_environment import install, environment_path, IMPORTS
 import source_updates
 
-SOURCES = {"ace": ("ace-step", "https://github.com/ace-step/ACE-Step-1.5.git"), "seed": ("seed-vc", "https://github.com/Plachtaa/seed-vc.git")}
+SOURCES = {
+    "ace": ("ace-step", "https://github.com/ace-step/ACE-Step-1.5.git"),
+    "seed": ("seed-vc", "https://github.com/Plachtaa/seed-vc.git"),
+    "indextts": ("index-tts", "https://github.com/index-tts/index-tts.git"),
+}
 
 
 def write_atomic(path, text):
@@ -31,31 +35,128 @@ def trash_model(base):
     subprocess.run([str(helper), str(base)], check=True)
 
 
-def environment(root, family, repair=False, update_source=False):
+def _resolve_indextts_ref(url):
+    """Resolve latest formal GitHub release tag for index-tts; raise if upstream lookup fails."""
+    import urllib.error
+    confirmed_no_release = False
+    api_error = None
+    try:
+        info = source_updates.metadata("https://api.github.com/repos/index-tts/index-tts/releases/latest")
+        if not info.get("draft") and not info.get("prerelease"):
+            tag = (info.get("tag_name") or "").strip()
+            if tag and not tag.startswith("-") and ".." not in tag and not any(c.isspace() for c in tag):
+                return tag
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            confirmed_no_release = True
+        else:
+            api_error = err
+    except Exception as err:
+        api_error = err
+    try:
+        out = subprocess.check_output(["git", "ls-remote", "--tags", "--refs", url], text=True, timeout=30)
+    except Exception as git_err:
+        raise RuntimeError(f"无法查询 IndexTTS-2.5 官方正式版标签，已保留现有版本：{api_error or git_err}") from git_err
+    tags = []
+    for line in out.splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) == 2 and parts[1].startswith("refs/tags/"):
+            t = parts[1][len("refs/tags/"):].strip()
+            if re.fullmatch(r"v?\d+(?:\.\d+)+", t):
+                nums = tuple(int(x) for x in t.lstrip("vV").split("."))
+                tags.append((nums, t))
+    if tags:
+        tags.sort()
+        return tags[-1][1]
+    if confirmed_no_release:
+        return None
+    raise RuntimeError("无法验证 IndexTTS-2.5 官方正式版标签，已保留现有版本。")
+
+
+def _restore_source_backup(source_backup_info):
+    if not source_backup_info:
+        return
+    source, source_backup = source_backup_info
+    if source_backup and source_backup.exists():
+        if source.exists():
+            failed = source.with_name(source.name + ".failed-" + uuid.uuid4().hex)
+            try:
+                source.rename(failed)
+                shutil.rmtree(failed, ignore_errors=True)
+            except Exception:
+                shutil.rmtree(source, ignore_errors=True)
+        source_backup.rename(source)
+
+
+def _finalize_source_backup(source_backup_info, retain_previous=False):
+    if not source_backup_info:
+        return
+    source, source_backup = source_backup_info
+    if not source_backup or not source_backup.exists():
+        return
+    if retain_previous:
+        prev_slot = source.with_name(source.name + ".previous")
+        if prev_slot.exists():
+            archived = source.with_name(f"{source.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}")
+            prev_slot.rename(archived)
+        source_backup.rename(prev_slot)
+    else:
+        archived = source.with_name(f"{source.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}")
+        source_backup.rename(archived)
+
+
+def environment(root, family, repair=False, update_source=False, defer_backup_cleanup=False):
+    source = None
+    source_backup = None
+    source_replaced = False
     if family in SOURCES:
         name, url = SOURCES[family]
         source = root / "sources" / name
         source.parent.mkdir(parents=True, exist_ok=True)
-        if not (source / ".git").exists():
+        missing_entry = family == "indextts" and not (source / "webui.py").is_file()
+        needs_clone = not (source / ".git").exists() or missing_entry or (family == "indextts" and (repair or update_source))
+        if needs_clone:
             staging = source.with_name(source.name + ".clone-" + uuid.uuid4().hex)
+            backup = source.with_name(source.name + ".prev-" + uuid.uuid4().hex)
             try:
-                subprocess.run(["git", "clone", "--depth", "1", url, str(staging)], check=True)
+                clone_cmd = ["git", "clone", "--depth", "1"]
+                if family == "indextts":
+                    tag = _resolve_indextts_ref(url)
+                    if tag:
+                        clone_cmd += ["--branch", tag]
+                clone_cmd += [url, str(staging)]
+                subprocess.run(clone_cmd, check=True)
+                if family == "indextts" and not (staging / "webui.py").is_file():
+                    raise RuntimeError("IndexTTS-2.5 代码缺少 webui.py。")
                 if source.exists():
-                    shutil.rmtree(source)
+                    source.rename(backup)
+                    source_backup = backup
                 staging.rename(source)
+                source_replaced = True
             except BaseException:
+                if backup.exists() and not source.exists():
+                    backup.rename(source)
                 if staging.exists():
                     shutil.rmtree(staging, ignore_errors=True)
                 raise
-    active = environment_path(root, family)
-    marker = active / "aurora-runtime.json"
-    needs_source_rebuild = False
-    if update_source and not repair and family in source_updates.PACKAGES and marker.exists():
-        check_info = source_updates.check(active, family)
-        needs_source_rebuild = bool(check_info.get("available")) and not bool(check_info.get("newer_local"))
-    if repair or not marker.exists() or needs_source_rebuild:
-        emit("progress", stage="安装 Mac 运行环境", model=family)
-        install(root, family, repair=repair or needs_source_rebuild, update_source=update_source)
+    backup_info = (source, source_backup) if source is not None and source_backup is not None else None
+    try:
+        active = environment_path(root, family)
+        marker = active / "aurora-runtime.json"
+        needs_source_rebuild = source_replaced and family == "indextts"
+        if update_source and not repair and family in source_updates.PACKAGES and marker.exists():
+            check_info = source_updates.check(active, family)
+            needs_source_rebuild = bool(check_info.get("available")) and not bool(check_info.get("newer_local"))
+        if repair or not marker.exists() or needs_source_rebuild:
+            emit("progress", stage="安装 Mac 运行环境", model=family)
+            install(root, family, repair=repair or needs_source_rebuild, update_source=update_source)
+    except BaseException:
+        _restore_source_backup(backup_info)
+        raise
+    if defer_backup_cleanup:
+        return backup_info
+    _finalize_source_backup(backup_info, retain_previous=False)
+    return None
 
 
 def _has_acemusic_weights(models_dir):
@@ -314,10 +415,18 @@ def _check(root, model, deep=True):
         return
     if CATALOG[model].get("download_only"):
         write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=False, inference=False)))
-        emit("completed", model=model, message="模型文件校验通过；与 Windows 原版相同，此组件仅提供模型管理。")
+        msg = "Qwen3 ForcedAligner 词级对齐模型文件校验通过，将在 Qwen3-ASR 字幕任务中自动启用。" if model == "qwen3-forced-aligner" else "模型文件校验通过；与 Windows 原版相同，此组件仅提供模型管理。"
+        emit("completed", model=model, message=msg)
         return
+    if family == "indextts" and not (root / "sources/index-tts/webui.py").is_file():
+        raise RuntimeError("缺少 IndexTTS-2.5 推理代码（webui.py），请修复模型。")
     python = environment_path(root, family) / "bin/python"
-    subprocess.run([str(python), "-c", "import " + IMPORTS[family]], check=True, timeout=180)
+    probe_expr = (
+        f"import sys, torch, gradio; sys.path.insert(0, {str(root / 'sources/index-tts')!r}); from indextts.infer_v2_5 import IndexTTS2"
+        if family == "indextts"
+        else "import " + IMPORTS[family]
+    )
+    subprocess.run([str(python), "-c", probe_expr], check=True, timeout=180)
     if family == "transkun":
         subprocess.run([str(python), "-c", "from importlib.resources import files; p=files('transkun')/'pretrained/2.0.pt'; assert p.is_file() and p.stat().st_size>50000000"],check=True)
     write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
@@ -352,6 +461,7 @@ def action(root, model, command):
     if command in ("install", "repair", "update"):
         env_pointer = root / "envs" / (family + ".active")
         previous_env_name = env_pointer.read_text(encoding="utf-8").strip() if env_pointer.is_file() else None
+        source_backup_info = None
         try:
             if family == "acemusic-flash":
                 with FileLock(str(base / ".lock"), timeout=0):
@@ -361,7 +471,13 @@ def action(root, model, command):
                 return
             if not CATALOG[model].get("download_only"):
                 source_update = command == "update" and family in source_updates.PACKAGES
-                environment(root, family, repair=command == "repair", update_source=source_update)
+                source_backup_info = environment(
+                    root, family,
+                    repair=command == "repair",
+                    update_source=source_update or (command == "update" and family == "indextts"),
+                    defer_backup_cleanup=True,
+                )
+            prev_receipt_before = (base / "previous" / "receipt.json").read_bytes() if (base / "previous" / "receipt.json").is_file() else None
             if family == "subtitle-edit":
                 from subtitle_edit import install as install_editor
                 with FileLock(str(base / ".lock"), timeout=0):
@@ -369,9 +485,15 @@ def action(root, model, command):
             else:
                 download(root, model, update=command=="update")
             check(root, model)
+            if family == "indextts" and env_pointer.is_file() and (base / "current").is_dir():
+                write_atomic(base / "current" / "paired-runtime.txt", env_pointer.read_text(encoding="utf-8").strip())
+            prev_receipt_after = (base / "previous" / "receipt.json").read_bytes() if (base / "previous" / "receipt.json").is_file() else None
+            weights_rotated = prev_receipt_after is not None and prev_receipt_after != prev_receipt_before
+            _finalize_source_backup(source_backup_info, retain_previous=(family == "indextts" and weights_rotated))
             if command == "update":
                 write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=False, message="模型更新完成。", updates=[])))
         except Exception as error:
+            _restore_source_backup(source_backup_info)
             if previous_env_name and (root / "envs" / previous_env_name).is_dir():
                 try:
                     write_atomic(env_pointer, previous_env_name)
@@ -431,16 +553,51 @@ def action(root, model, command):
                 raise RuntimeError("没有可回退的版本。")
             if temporary.exists():
                 raise RuntimeError("检测到未完成的版本切换，请先修复。")
+            src_current = root / "sources" / "index-tts" if family == "indextts" else None
+            src_prev = root / "sources" / "index-tts.previous" if family == "indextts" else None
+            src_swap = root / "sources" / "index-tts.swap" if family == "indextts" else None
+            env_pointer = root / "envs" / (family + ".active")
+            old_env_name = env_pointer.read_text(encoding="utf-8").strip() if env_pointer.is_file() else None
+            target_env_name = None
+            if family == "indextts" and (previous / "paired-runtime.txt").is_file():
+                candidate_env = (previous / "paired-runtime.txt").read_text(encoding="utf-8").strip()
+                if candidate_env and "/" not in candidate_env and "\\" not in candidate_env and ".." not in candidate_env and (root / "envs" / candidate_env).is_dir():
+                    target_env_name = candidate_env
+            moved_src_to_swap = False
+            moved_prev_to_src = False
+            switched_env = False
             current.rename(temporary)
             try:
                 previous.rename(current)
+                if src_current is not None and src_prev is not None and src_prev.is_dir() and src_swap is not None:
+                    if src_swap.exists():
+                        raise RuntimeError("检测到未完成的 IndexTTS-2.5 源码切换，请先修复。")
+                    if src_current.exists():
+                        src_current.rename(src_swap)
+                        moved_src_to_swap = True
+                    src_prev.rename(src_current)
+                    moved_prev_to_src = True
+                if target_env_name and target_env_name != old_env_name:
+                    write_atomic(env_pointer, target_env_name)
+                    switched_env = True
                 check(root, model)
             except BaseException:
+                if switched_env and old_env_name and (root / "envs" / old_env_name).is_dir():
+                    try:
+                        write_atomic(env_pointer, old_env_name)
+                    except Exception:
+                        pass
+                if moved_prev_to_src and src_current is not None and src_prev is not None and src_current.exists() and not src_prev.exists():
+                    src_current.rename(src_prev)
+                if moved_src_to_swap and src_current is not None and src_swap is not None and src_swap.exists() and not src_current.exists():
+                    src_swap.rename(src_current)
                 if current.exists():
                     current.rename(previous)
                 temporary.rename(current)
                 raise
             temporary.rename(previous)
+            if moved_src_to_swap and src_swap is not None and src_prev is not None and src_swap.exists():
+                src_swap.rename(src_prev)
     elif command == "uninstall":
         with FileLock(str(base / ".lock"), timeout=0):
             trash_model(base)

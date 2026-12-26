@@ -137,9 +137,92 @@ public sealed partial class MainPage
     private async void UtilityView_Drop(object sender, DragEventArgs e) => await RunUiActionAsync(async () =>
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        var items = await e.DataView.GetStorageItemsAsync();
-        await AddSourcesAsync(items.OfType<StorageFile>());
+        var dropFeature = feature;
+        var deferral = e.GetDeferral();
+        IReadOnlyList<IStorageItem> items;
+        try
+        {
+            items = await e.DataView.GetStorageItemsAsync();
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+        var collected = new List<StorageFile>();
+        var folderFilePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(utilitySources.Select(x => x.Path), StringComparer.OrdinalIgnoreCase);
+        var folderBudget = 200;
+        foreach (var item in items)
+        {
+            if (item is StorageFile file)
+            {
+                if (!string.IsNullOrWhiteSpace(file.Path)) seenPaths.Add(file.Path);
+                collected.Add(file);
+            }
+            else if (item is StorageFolder folder && folderBudget > 0 && !string.IsNullOrWhiteSpace(folder.Path) && Directory.Exists(folder.Path))
+            {
+                var snapshotSeen = new HashSet<string>(seenPaths, StringComparer.OrdinalIgnoreCase);
+                var found = await Task.Run(() => CollectFolderMediaFiles(folder.Path, dropFeature, folderBudget, snapshotSeen));
+                folderBudget = Math.Max(0, folderBudget - found.Count);
+                foreach (var path in found)
+                {
+                    if (feature != dropFeature) return;
+                    seenPaths.Add(path);
+                    try
+                    {
+                        collected.Add(await StorageFile.GetFileFromPathAsync(path));
+                        folderFilePaths.Add(path);
+                    }
+                    catch { }
+                }
+            }
+        }
+        if (feature != dropFeature) return;
+        var existingBefore = new HashSet<string>(utilitySources.Select(x => x.Path), StringComparer.OrdinalIgnoreCase);
+        await AddSourcesAsync(collected);
+        var folderNewlyAdded = utilitySources.Count(x => folderFilePaths.Contains(x.Path) && !existingBefore.Contains(x.Path));
+        if (folderNewlyAdded > 0) SetStatus(localization.Format("folderDropLimitHint", folderNewlyAdded));
     });
+
+    private static List<string> CollectFolderMediaFiles(string rootDir, string activeFeature, int limit, HashSet<string> seen)
+    {
+        var results = new List<string>();
+        if (limit <= 0 || !Directory.Exists(rootDir)) return results;
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((rootDir, 0));
+        while (queue.Count > 0 && results.Count < limit)
+        {
+            var (dir, depth) = queue.Dequeue();
+            string[] files;
+            try { files = Directory.GetFiles(dir); }
+            catch { continue; }
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            foreach (var file in files)
+            {
+                if (results.Count >= limit) break;
+                if (!MediaInputPolicy.IsSupported(activeFeature, file)) continue;
+                try { if ((File.GetAttributes(file) & System.IO.FileAttributes.ReparsePoint) != 0) continue; }
+                catch { continue; }
+                if (seen.Add(file)) results.Add(file);
+            }
+            if (depth >= 3) continue;
+            try
+            {
+                var subdirs = Directory.GetDirectories(dir);
+                Array.Sort(subdirs, StringComparer.OrdinalIgnoreCase);
+                foreach (var sub in subdirs)
+                {
+                    var name = Path.GetFileName(sub);
+                    if (string.IsNullOrEmpty(name) || name.StartsWith('.')) continue;
+                    try { if ((File.GetAttributes(sub) & System.IO.FileAttributes.ReparsePoint) != 0) continue; }
+                    catch { continue; }
+                    queue.Enqueue((sub, depth + 1));
+                }
+            }
+            catch { }
+        }
+        return results;
+    }
 
     private void UtilityModelPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

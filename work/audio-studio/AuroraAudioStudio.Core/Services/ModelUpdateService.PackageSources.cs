@@ -25,7 +25,7 @@ public sealed partial class ModelUpdateService
             ?? throw new IOException("暂时无法读取 GitHub 上游版本");
         var commit = release.Commit;
         var date = release.DateVersion;
-        if (release.Tag.Length > 0 && !Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$"))
+        if (release.Tag.Length > 0 && !Sha1HexRegex().IsMatch(commit))
         {
             var url = $"https://api.github.com/repos/{release.Owner}/{release.Repository}/commits/{Uri.EscapeDataString(release.Tag)}";
             var (status, body) = await GetGitHubApiAsync(url, token);
@@ -46,7 +46,7 @@ public sealed partial class ModelUpdateService
                 throw new IOException("暂时无法读取 GitHub 上游版本");
             }
         }
-        if (!Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$")) throw new InvalidDataException("Invalid upstream source revision.");
+        if (!Sha1HexRegex().IsMatch(commit)) throw new InvalidDataException("Invalid upstream source revision.");
         return new(repository, commit.ToLowerInvariant(), release.Tag, date);
     }
 
@@ -59,7 +59,7 @@ public sealed partial class ModelUpdateService
         {
             try { installed = JsonSerializer.Deserialize<PackageSource>(await File.ReadAllTextAsync(receipt, token)); }
             catch (JsonException) { return new(false, "无法读取已安装版本", "unverified"); }
-            if (installed is null || installed.Repository != latest.Repository || !Regex.IsMatch(installed.Commit ?? "", "^[0-9a-fA-F]{40}$"))
+            if (installed is null || installed.Repository != latest.Repository || !Sha1HexRegex().IsMatch(installed.Commit ?? ""))
                 return new(false, "无法读取已安装版本", "unverified");
         }
         var localVersion = "";
@@ -81,7 +81,7 @@ public sealed partial class ModelUpdateService
                         || !string.Equals(info.GetProperty("url").GetString()?.TrimEnd('/').Replace(".git", "", StringComparison.OrdinalIgnoreCase), latest.Repository[..^4], StringComparison.OrdinalIgnoreCase))
                         return new(false, "无法读取已安装版本", "unverified");
                     var sha = vcs.GetProperty("commit_id").GetString() ?? "";
-                    if (!Regex.IsMatch(sha, "^[0-9a-fA-F]{40}$")) return new(false, "无法读取已安装版本", "unverified");
+                    if (!Sha1HexRegex().IsMatch(sha)) return new(false, "无法读取已安装版本", "unverified");
                     installed = new(latest.Repository, sha.ToLowerInvariant(), "", "");
                     } catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException) { return new(false, "无法读取已安装版本", "unverified"); }
                 }
@@ -151,7 +151,7 @@ public sealed partial class ModelUpdateService
             }
             if (!string.IsNullOrEmpty(commit))
             {
-                if (!Regex.IsMatch(commit, "^[0-9a-fA-F]{40}$")) throw new InvalidDataException("Invalid upstream source revision.");
+                if (!Sha1HexRegex().IsMatch(commit)) throw new InvalidDataException("Invalid upstream source revision.");
                 if (commit != latest.Commit)
                     message += " " + text.Format("modelUnreleasedSource", commit[..8]);
             }

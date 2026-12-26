@@ -142,7 +142,10 @@ def download(root, model, update=False):
                 raise RuntimeError("请先安装运行环境: " + spec["family"])
             bundled.append(source)
             total += source.stat().st_size
-        expected_paths = {str(Path(a["target"]) / s.rfilename) for a, _, s in files} | {"bundled/"+p.name for p in bundled}
+        def rel_path(asset, rfilename):
+            mapped = asset.get("rename", {}).get(rfilename, rfilename)
+            return Path(asset["target"]) / mapped
+        expected_paths = {str(rel_path(a, s.rfilename)) for a, _, s in files} | {"bundled/"+p.name for p in bundled}
         expected_paths.update(u["target"] for u in urls)
         if old and old.get("assets") == assets and {f["path"] for f in old["files"]} == expected_paths:
             if all((current/f["path"]).is_file() and (current/f["path"]).stat().st_size == f["size"] and digest(current/f["path"]) == f["sha256"] for f in old["files"]):
@@ -177,7 +180,7 @@ def download(root, model, update=False):
             records.append(dict(path="bundled/"+source.name, size=dest.stat().st_size, sha256=digest(dest)))
             done += dest.stat().st_size
         for asset, revision, entry in files:
-            relative = Path(asset["target"]) / entry.rfilename
+            relative = rel_path(asset, entry.rfilename)
             dest = staging / relative
             if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError("Invalid model file path")
@@ -199,7 +202,12 @@ def download(root, model, update=False):
             if not expected or not dest.is_file() or dest.stat().st_size != entry.size or digest(dest) != expected:
                 downloaded = hf_hub_download(asset["repo"], entry.rfilename, revision=revision,
                     repo_type=asset.get("repo_type", "model"), local_dir=str(staging / asset["target"]), force_download=dest.exists(), tqdm_class=TransferProgress)
-                dest = Path(downloaded)
+                downloaded_path = Path(downloaded)
+                if downloaded_path.resolve() != dest.resolve():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    downloaded_path.replace(dest)
+                else:
+                    dest = downloaded_path
             sha = digest(dest)
             if expected and sha != expected:
                 raise RuntimeError("SHA-256 校验不一致: " + entry.rfilename)

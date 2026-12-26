@@ -1,5 +1,17 @@
 # Aurora Audio Studio 更新日志 / Changelog
 
+## 2.4.0-beta.1 — 2026-12-27
+
+- 补齐核心原生模型接入与多格式音频管线：新增双端共享离线字幕执行器 Qwen3-ASR 0.6B/1.7B（自动联动 Qwen3-ForcedAligner 0.6B 词级对齐与无损原文回退）与 IndexTTS-2.5 原生嵌入式配音工作台（含 4 项离线辅助模型预下载与三组件原子回退）；支持 WAV/FLAC（含 32-bit 与 RFC 校验）/MP3/M4A/OGG 结构校验、多格式成片自动入库、成品库一键流转（分轨 / MIDI / 全分轨 MIDI / 字幕）及递归文件夹拖拽导入。
+- 升级乐谱预览 2.0、多轨混音导出与双端交互：乐谱预览新增离屏画布缓存、0–127 全音域切换、试听 WAV/合成器 A/B 切换与安全 A-B 区间循环；多轨混音器新增 OfflineAudioContext 原生分块 WAV 导出（256 MB 校验与全静音保护）、原混音 A/B、实时 dB 读数并排除派生混音叠轨；WinUI 活动/文件列表升级增量刷新并补齐纵向滚动，双端成品库新增实时搜索与分类筛选。
+- 强化运行时性能、事务恢复与回归防护：核心查表与正则全面迁移至 FrozenDictionary/FrozenSet 与 [GeneratedRegex]；模型安装事务新增可信来源标记、原子提交逆转（含只读 .git 兼容）与 7 天超期备份清理；完成 6 工程 0 警告构建、60 项 2.4.0 专项回归、6 种真实 FFmpeg 编码音频校验及 7 轮官方 Codex 只读交叉盲审（最终签收 CLEAN）。
+- 本次为 Windows x64 预发布测试版（未签名，随附 SHA-256 与纯净源码包）；按策略 macOS 仅发布公证正式版，正式通道维持 2.3.2；多 GB 真权重端到端 GPU/CPU 实测与 Apple Silicon 真机验收留待正式版前补齐。
+
+- Expanded native local model engines and multi-format audio pipelines: added shared offline Qwen3-ASR 0.6B/1.7B subtitle execution (with automatic Qwen3-ForcedAligner 0.6B word alignment and lossless transcript fallback) and native IndexTTS-2.5 embedded voice workbench (with offline auxiliary hf_cache pre-downloads and atomic 3-component rollback); added strict WAV/FLAC (including 32-bit & RFC CRC checks)/MP3/M4A/OGG structural validation, multi-format workbench capture, universal Results handoffs (Separation / MIDI / All-Stems MIDI / Subtitles), and recursive folder drag-and-drop.
+- Upgraded Score Preview 2.0, Stem Mixer 2.0 WAV export, and dual-platform UX: Score Preview now features offscreen static canvas caching, full 0–127 pitch range toggle, Review WAV vs. Synth A/B with fallback, and clamped A-B loop playback; Stem Mixer adds native chunked OfflineAudioContext PCM16 WAV export (256 MB cap & muted-all guard), Original Mix A/B, live dB readout, and authoritative stem discovery excluding exported mixes; WinUI activity/file lists use incremental collection sync with proper scrolling, and Results adds live search & kind filters on both platforms.
+- Hardened runtime performance, transaction recovery, and automated verification: migrated hot lookups/regexes to FrozenDictionary/FrozenSet and [GeneratedRegex]; added trusted-origin markers, atomic CommitWithReceipt/RevertCommit (safe with read-only .git objects), and 7-day stale backup pruning; verified with zero-warning Release builds across 6 .NET projects, 60 new 2.4.0 regression checks, 6 real FFmpeg-encoded audio fixtures, and 7 rounds of independent read-only Codex cross-review (signed off CLEAN).
+- Ships as an unsigned Windows x64 Beta prerelease with SHA-256 and clean source archive; per policy macOS ships on notarized formal releases only and Stable remains 2.3.2. Real multi-GB weight inference on GPU/CPU and real Apple Silicon hardware verification remain pending before formal 2.4.0.
+
 ## 2.3.2 — 2026-12-27
 
 - 全面修复双端核心功能与稳定性：解决 macOS 内嵌工作台未注入本地化与样式脚本、ACE Music V1 Flash 成品未自动收录至成品库与运行验证状态、macOS 嵌套符号链接输出目录（如 /var -> /private/var）导致回执路径校验失败、Windows 安装后由 Inno Setup RedirectionGuard 继承导致的 uv `os error 448`（不受信任装入点）失败，以及无外置音频时乐谱预览无法使用内置 Web Audio 合成回放等问题。

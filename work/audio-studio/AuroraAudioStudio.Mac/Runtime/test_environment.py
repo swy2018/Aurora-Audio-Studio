@@ -109,5 +109,41 @@ class EnvironmentTests(unittest.TestCase):
             if family == "demucs":
                 self.assertTrue(any(call.args[0][1:] == ["-c", "import demucs.api"] for call in run.call_args_list))
 
+    def test_indextts_ref_lookup_fails_closed_and_source_backup_lifecycle(self):
+        import urllib.error
+        import manage
+        url = "https://github.com/index-tts/index-tts.git"
+        with patch.object(manage.source_updates, "metadata", side_effect=urllib.error.HTTPError("u", 403, "rate limit", {}, None)):
+            with patch.object(manage.subprocess, "check_output", side_effect=OSError("offline")):
+                with self.assertRaises(RuntimeError):
+                    manage._resolve_indextts_ref(url)
+            with patch.object(manage.subprocess, "check_output", return_value="abc\trefs/tags/v2.5.0\n"):
+                self.assertEqual(manage._resolve_indextts_ref(url), "v2.5.0")
+
+        src = self.root / "sources" / "index-tts"
+        bak = self.root / "sources" / "index-tts.prev-123"
+        src.mkdir(parents=True)
+        bak.mkdir(parents=True)
+        (src / "webui.py").write_text("v2")
+        (bak / "webui.py").write_text("v1")
+        manage._restore_source_backup((src, bak))
+        self.assertEqual((src / "webui.py").read_text(), "v1")
+        self.assertFalse(bak.exists())
+
+        bak2 = self.root / "sources" / "index-tts.prev-456"
+        bak2.mkdir(parents=True)
+        (bak2 / "webui.py").write_text("v1-prev")
+        manage._finalize_source_backup((src, bak2), retain_previous=True)
+        self.assertEqual((self.root / "sources" / "index-tts.previous" / "webui.py").read_text(), "v1-prev")
+        self.assertFalse(bak2.exists())
+
+        bak3 = self.root / "sources" / "index-tts.prev-789"
+        bak3.mkdir(parents=True)
+        (bak3 / "user_note.txt").write_text("keep-me")
+        manage._finalize_source_backup((src, bak3), retain_previous=False)
+        archived = list((self.root / "sources").glob("index-tts.backup-*"))
+        self.assertEqual(len(archived), 1)
+        self.assertEqual((archived[0] / "user_note.txt").read_text(), "keep-me")
+
 
 if __name__ == "__main__": unittest.main()
