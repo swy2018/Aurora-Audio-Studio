@@ -119,7 +119,7 @@ public sealed class MacWorkspace
     public static string DefaultModel(string feature) => feature switch
     {
         "voice" => "qwen3-tts-custom", "singing" => "seed-vc", "separation" => "roformer-vocals",
-        "transcription" => "transkun", "subtitles" => "whisper-large-v3-turbo", _ => "ace-step"
+        "transcription" => "transkun", "subtitles" => "whisper-large-v3-turbo", _ => "ace-music-flash"
     };
 
     public bool TrySaveSettings(AppSettings candidate, bool workbenchActive, out string error)
@@ -136,12 +136,14 @@ public sealed class MacWorkspace
         return Settings.TrySave(candidate, out error);
     }
 
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+
     public void SaveDrafts()
     {
         if (unreadDrafts) throw new IOException(Localization.Get("storageUnavailableBody"));
-        var json = JsonSerializer.Serialize(Drafts, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(Drafts, IndentedJson);
         if (json == lastSavedDrafts && File.Exists(DraftsPath)) return;
-        var temporary = DraftsPath + ".tmp";
+        var temporary = DraftsPath + ".tmp-" + Guid.NewGuid().ToString("N");
         File.WriteAllText(temporary, json);
         File.Move(temporary, DraftsPath, true);
         lastSavedDrafts = json;
@@ -230,7 +232,15 @@ public sealed class MacWorkspace
             SourceLanguage = task.SourceLanguage, Option = task.Preset, TrackMode = task.TrackMode };
         // Retry the same record, preserving project TaskIds and the queue's ID-based deduplication.
         var result = await Queue.RetryAsync(task, (progress, token) => Engines.ExecuteAsync(draft, progress, token));
-        await Projects.CompleteTaskAsync(task.ProjectId, task);
+        if (!await Projects.CompleteTaskAsync(task.ProjectId, task) && result.Success)
+        {
+            // ProjectsRoot changed since original run; create a replacement project in current ProjectsRoot so outputs are not lost.
+            var recovered = await SaveProjectAsync(draft);
+            if (!Queue.RebindProject(task, recovered.Id))
+                result = result with { Message = result.Message + "\n" + (Queue.StorageWarning ?? "任务记录暂时无法保存。") };
+            await Projects.AddTaskAsync(recovered, task);
+            await Projects.CompleteTaskAsync(recovered.Id, task);
+        }
         return result;
     }
 

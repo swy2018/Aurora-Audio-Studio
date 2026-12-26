@@ -35,7 +35,20 @@ public static class RuntimeEnvironment
         File.Move(pending, Path.Combine(logicalRoot, Marker), true);
     }
 
-    public static bool CanRollback(string logicalRoot) => File.Exists(Path.Combine(logicalRoot, ".aurora-previous-runtime")) || Directory.Exists(ModelInstallTransaction.PreviousPath(logicalRoot));
+    public static bool CanRollback(string logicalRoot)
+    {
+        var previousMarker = Path.Combine(logicalRoot, ".aurora-previous-runtime");
+        if (File.Exists(previousMarker))
+        {
+            try
+            {
+                var candidate = File.ReadAllText(previousMarker).Trim();
+                if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(PythonPath(candidate))) return true;
+            }
+            catch { }
+        }
+        return Directory.Exists(ModelInstallTransaction.PreviousPath(logicalRoot));
+    }
     public static bool Rollback(string logicalRoot)
     {
         var previous = Path.Combine(logicalRoot, ".aurora-previous-runtime");

@@ -1,6 +1,6 @@
 #define MyAppName "Aurora Audio Studio"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.3.0"
+  #define MyAppVersion "2.3.1"
 #endif
 #ifndef PublishFolder
   #define PublishFolder "Aurora-Audio-Studio-" + MyAppVersion
@@ -65,7 +65,7 @@ RestartApplications=no
 SetupLogging=yes
 SetupMutex=AuroraAudioStudioInstaller
 MinVersion=10.0.17763
-VersionInfoVersion=2.3.0.0
+VersionInfoVersion=2.3.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoCopyright={#MyAppCopyright}
 VersionInfoDescription=Aurora Audio Studio installer
@@ -198,7 +198,7 @@ begin
     NeedsRestart := True;
     Result := CustomMessage('RuntimeRestart');
   end
-  else if (Code <> 0) or not HasWebView2Runtime() then
+  else if not HasWebView2Runtime() then
     Result := CustomMessage('WebViewFailed') + ' ' + IntToStr(Code);
   Log('WebView2 runtime exit code: ' + IntToStr(Code));
 end;

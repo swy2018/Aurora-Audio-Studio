@@ -12,8 +12,27 @@ public sealed partial class MainPage
     private bool applyingPreset;
     private string? watcherWarning;
     private CancellationTokenSource? inputInspection;
+    private DispatcherTimer? resultImportDebounceTimer;
     private readonly List<(DateTime At, string Key, object[] Arguments)> activityHistory = [];
     private bool StorageAvailable => taskQueue.StorageWarning is null && settings.StorageWarning is null && watcherWarning is null;
+
+    private void ScheduleResultImport()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (resultImportDebounceTimer is null)
+            {
+                resultImportDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                resultImportDebounceTimer.Tick += async (_, _) =>
+                {
+                    resultImportDebounceTimer.Stop();
+                    await ImportWorkbenchResultsAsync();
+                };
+            }
+            resultImportDebounceTimer.Stop();
+            resultImportDebounceTimer.Start();
+        });
+    }
 
     private void InitializeResultWatchers()
     {
@@ -24,10 +43,10 @@ public sealed partial class MainPage
                 var root = Path.Combine(settings.AppDataRoot, folder);
                 Directory.CreateDirectory(root);
                 var watcher = new FileSystemWatcher(root, "*.json") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
-                FileSystemEventHandler changed = (_, _) => DispatcherQueue.TryEnqueue(async () => await ImportWorkbenchResultsAsync());
+                FileSystemEventHandler changed = (_, _) => ScheduleResultImport();
                 watcher.Created += changed;
                 watcher.Changed += changed;
-                watcher.Renamed += (_, _) => DispatcherQueue.TryEnqueue(async () => await ImportWorkbenchResultsAsync());
+                watcher.Renamed += (_, _) => ScheduleResultImport();
                 watcher.Error += (_, _) => DispatcherQueue.TryEnqueue(() => { watcherWarning = "resultWatchUnavailable"; RefreshStorageWarning(); });
                 watcher.EnableRaisingEvents = true;
                 return watcher;
@@ -139,7 +158,7 @@ public sealed partial class MainPage
 
     private async void SendArtifactToMidi_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.Tag is ArtifactDisplay { CanTranscribe: true } artifact) await SendToMidiAsync([artifact.Path]);
+        if ((sender as Button)?.Tag is ArtifactDisplay { CanTranscribe: true } artifact) await SendToMidiAsync(new[] { artifact.Path });
     }
     private async void SendStemsToMidi_Click(object sender, RoutedEventArgs e)
     {

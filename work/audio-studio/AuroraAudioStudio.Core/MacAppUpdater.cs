@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -65,7 +67,8 @@ public sealed class MacAppUpdater(HttpClient client, string updatesRoot, string 
                 {
                     using var fallbackReq = Request(ReleasesSnapshotUrl);
                     using var fallbackRes = await client.SendAsync(fallbackReq, token);
-                    fallbackRes.EnsureSuccessStatusCode();
+                    if (!fallbackRes.IsSuccessStatusCode)
+                        throw new HttpRequestException(T("GitHub 接口请求次数受限，请稍后重试。"));
                     payload = await fallbackRes.Content.ReadAsStringAsync(token);
                 }
                 else
@@ -137,13 +140,17 @@ public sealed class MacAppUpdater(HttpClient client, string updatesRoot, string 
             await using (var input = await response.Content.ReadAsStreamAsync(token))
             await using (var output = new FileStream(partial, resume ? FileMode.Append : FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, true))
             {
-                var buffer = new byte[131072];
-                int read;
-                while ((read = await input.ReadAsync(buffer, token)) > 0)
+                var buffer = ArrayPool<byte>.Shared.Rent(131072);
+                try
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, read), token); offset += read;
-                    progress?.Report(new(total > 0 ? 85.0 * offset / total.Value : 0, T("正在下载 Mac 更新…"), total is null));
+                    int read;
+                    while ((read = await input.ReadAsync(buffer.AsMemory(0, 131072), token)) > 0)
+                    {
+                        await output.WriteAsync(buffer.AsMemory(0, read), token); offset += read;
+                        progress?.Report(new(total > 0 ? 85.0 * offset / total.Value : 0, T("正在下载 Mac 更新…"), total is null));
+                    }
                 }
+                finally { ArrayPool<byte>.Shared.Return(buffer); }
             }
             if (total is not null && offset != total) throw new EndOfStreamException("下载尚未完整，下次可继续下载。");
             progress?.Report(new(90, T("正在校验 Mac 安装包…"), true));
@@ -154,10 +161,19 @@ public sealed class MacAppUpdater(HttpClient client, string updatesRoot, string 
         throw new IOException("未能完成续传，请重试。");
     }
 
+    private static readonly string AppUserAgentVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "2.3.1";
+
     private static HttpRequestMessage Request(string url)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.UserAgent.ParseAdd("Aurora-Audio-Studio/1.9.0");
+        request.Headers.UserAgent.ParseAdd($"Aurora-Audio-Studio/{AppUserAgentVersion}");
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+            if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("GH_TOKEN");
+            if (!string.IsNullOrWhiteSpace(token) && AuthenticationHeaderValue.TryParse("Bearer " + token.Trim(), out var auth))
+                request.Headers.Authorization = auth;
+        }
         return request;
     }
 

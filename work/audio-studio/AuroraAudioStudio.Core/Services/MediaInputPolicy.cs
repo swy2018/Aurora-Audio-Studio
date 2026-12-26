@@ -14,9 +14,23 @@ public static class MediaInputPolicy
 
     public static bool IsSupported(string feature, string path) => Extensions(feature).Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
+    private static long ResolvedFileLength(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) return 0;
+        try
+        {
+            if (info.ResolveLinkTarget(true) is FileInfo target && target.Exists)
+                return target.Length;
+        }
+        catch { }
+        return info.Length;
+    }
+
     public static async Task<MediaInfo> InspectAsync(string path, string localAiRoot, CancellationToken token = default, bool decode = true)
     {
-        if (!File.Exists(path) || new FileInfo(path).Length == 0) throw new InvalidDataException("素材文件不存在或为空，请重新选择素材。");
+        var length = ResolvedFileLength(path);
+        if (!File.Exists(path) || length == 0) throw new InvalidDataException("素材文件不存在或为空，请重新选择素材。");
         var probe = AudioRuntime.FindFfprobe(localAiRoot);
         // Uncompressed WAV needs no external codec. Preserve this workflow on minimal model installs.
         if ((probe is null || decode && AudioRuntime.FindFfmpeg(localAiRoot) is null) && Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase))
@@ -26,7 +40,7 @@ public static class MediaInputPolicy
         // https://ffmpeg.org/ffprobe.html#Main-options
         var json = await CaptureAsync(probe, ["-v", "error", "-select_streams", "a:0", "-show_entries",
             "stream=codec_name,sample_rate,channels,duration:format=duration", "-of", "json", "-i", path], token);
-        var metadata = ParseProbe(json, new FileInfo(path).Length);
+        var metadata = ParseProbe(json, length);
         if (decode)
         {
             var ffmpeg = AudioRuntime.FindFfmpeg(localAiRoot) ?? throw new InvalidOperationException("缺少 FFmpeg 音频组件。");

@@ -266,7 +266,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel x:Name="StudioActions" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                         <ComboBox x:Name="ModelPicker" MinWidth="0" Width="270" HorizontalAlignment="Stretch" SelectedIndex="0" ui:LocalizedText.NameKey="创作引擎选择">
-                                            <ComboBoxItem Content="ACE-Step 1.5 XL Turbo" Tag="ace-step"/>
+                                            <ComboBoxItem Content="ACE Music V1 Flash" Tag="ace-music-flash"/>
                                         </ComboBox>
                                         <Button x:Name="InstallWorkbenchModelButton" Content="自动安装模型" Click="InstallWorkbenchModelButton_Click" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
                                         <Button x:Name="OpenWorkbenchButton" Content="进入工作台" Click="OpenWorkbenchButton_Click" Style="{StaticResource AccentButtonStyle}" />
@@ -305,7 +305,7 @@
                             <StackPanel Spacing="16">
                                 <TextBlock ui:LocalizedText.Key="创作引擎" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource AuroraTextBrush}" />
                                 <StackPanel Spacing="6">
-                                    <TextBlock x:Name="CurrentModelName" Text="ACE-Step 1.5 XL Turbo" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="CurrentModelName" Text="ACE Music V1 Flash" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="CurrentModelState" Text="正在准备…" FontSize="12.5" Foreground="{ThemeResource AuroraMutedBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Rectangle Height="1" Fill="{ThemeResource AuroraStrokeBrush}"/>
@@ -350,7 +350,7 @@
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"><Button ui:LocalizedText.Key="添加素材" Click="BrowseButton_Click"/><Button ui:LocalizedText.Key="清空" Click="ClearSourcesButton_Click"/></StackPanel>
                                         </Grid>
                                         <Border BorderBrush="{ThemeResource AuroraStrokeBrush}" BorderThickness="1" CornerRadius="10" MinHeight="112">
-                                            <ListView x:Name="UtilitySourcesList" SelectionMode="Single" SelectionChanged="UtilitySourcesList_SelectionChanged" MaxHeight="148">
+                                            <ListView x:Name="UtilitySourcesList" SelectionMode="Single" SelectionChanged="UtilitySourcesList_SelectionChanged" KeyDown="UtilitySourcesList_KeyDown" MaxHeight="148">
                                                 <ListView.ItemTemplate><DataTemplate><Grid Padding="10,7" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="70"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="1" Text="{Binding Extension}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/><TextBlock Grid.Column="2" Text="{Binding SizeDisplay}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}"/></Grid></DataTemplate></ListView.ItemTemplate>
                                             </ListView>
                                         </Border>
@@ -490,9 +490,9 @@
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Padding="20,18" ColumnSpacing="24" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Health}">
-                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Spacing="10">
+                                    <Grid Padding="20,18" ColumnSpacing="24" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Health}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="0"/><ColumnDefinition Width="188"/></Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="10" MinWidth="0">
                                             <StackPanel Spacing="8">
                                                 <StackPanel Spacing="3">
                                                     <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -512,13 +512,13 @@
                                             </TextBlock>
                                             <TextBlock Text="{Binding DetailsDisplay}" TextWrapping="Wrap" FontSize="13"/>
                                             <Grid ColumnSpacing="8">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Health}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Health}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="0"/></Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Health}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Health}" FontSize="12" Foreground="{ThemeResource AuroraMutedBrush}" VerticalAlignment="Center"/>
                                             </Grid>
                                             <TextBlock Text="{Binding LocalPath}" ToolTipService.ToolTip="{Binding LocalPath}" TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="11" Foreground="{ThemeResource AuroraMutedBrush}"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="8" MinWidth="176" VerticalAlignment="Center">
+                                        <StackPanel Grid.Column="1" Spacing="8" Width="188" VerticalAlignment="Center">
                                             <Button Content="{Binding PrimaryAction}" Tag="{Binding Id}" Click="ModelUpdateButton_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding PrimaryAction}"/>
                                             <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>

@@ -30,5 +30,6 @@ public static class DownloadResumeGuard
     public static bool CanPromotePartial(HttpStatusCode status, long existingLength, long? expectedLength) =>
         status == HttpStatusCode.RequestedRangeNotSatisfiable
         && existingLength > 0
-        && (expectedLength is null || existingLength == expectedLength.Value);
+        && expectedLength is > 0
+        && existingLength == expectedLength.Value;
 }

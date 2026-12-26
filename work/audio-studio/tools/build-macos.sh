@@ -12,7 +12,7 @@ if [[ -n "${BASH_REMATCH[5]:-}" ]]; then
 fi
 aurora_build=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]} * 100 + aurora_stage))
 export DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false
-dotnet publish "$aurora_root/work/audio-studio/AuroraAudioStudio.Mac" -c Release -r osx-arm64 --self-contained true -o "$aurora_dist/publish"
+dotnet publish "$aurora_root/work/audio-studio/AuroraAudioStudio.Mac" -c Release -r osx-arm64 --self-contained true -p:RestoreLockedMode=true -o "$aurora_dist/publish"
 mkdir -p "$aurora_app/Contents/MacOS" "$aurora_app/Contents/Resources" "$aurora_dist/Aurora.iconset"
 ditto "$aurora_dist/publish" "$aurora_app/Contents/MacOS"
 swiftc -O -target arm64-apple-macosx14.0 "$aurora_root/work/audio-studio/AuroraAudioStudio.Mac/Runtime/render-midi.swift" -o "$aurora_app/Contents/MacOS/Runtime/render-midi"

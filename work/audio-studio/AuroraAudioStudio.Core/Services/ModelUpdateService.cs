@@ -1,8 +1,10 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Reflection;
@@ -17,8 +19,10 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     private const string ManifestUrl = "https://raw.githubusercontent.com/swy2018/Aurora-Audio-Studio/main/model-manifest.json";
     private static readonly TimeSpan GitHubMetadataCacheTtl = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<string, (DateTimeOffset At, string Body)> GitHubMetadataCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HttpClient client = downloadClient ?? CreateClient();
-    private readonly HttpClient metadataClient = metadataTransport ?? CreateMetadataClient();
+    private static readonly HttpClient SharedDownloadClient = CreateClient();
+    private static readonly HttpClient SharedMetadataClient = CreateMetadataClient();
+    private readonly HttpClient client = downloadClient ?? SharedDownloadClient;
+    private readonly HttpClient metadataClient = metadataTransport ?? SharedMetadataClient;
     private readonly bool useGitHubMetadataCache = metadataTransport is null;
     internal Func<string, string, CancellationToken, Task<string?>>? GitLsRemoteOverride { get; set; }
 
@@ -152,8 +156,25 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         return null;
     }
 
+    private static bool IsSafeGitRefName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (value.StartsWith('-') || value.Contains("..", StringComparison.Ordinal) || value.Contains('\\') || value.Contains(':')) return false;
+        foreach (var ch in value)
+            if (char.IsWhiteSpace(ch) || char.IsControl(ch)) return false;
+        return true;
+    }
+
+    private static string SafeFileToken(string raw)
+    {
+        var chars = raw.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_').ToArray();
+        var cleaned = new string(chars).Trim('.', '_');
+        return string.IsNullOrWhiteSpace(cleaned) ? "latest" : cleaned;
+    }
+
     private async Task<string?> ResolveGitTagCommitViaLsRemoteAsync(string owner, string repository, string tag, CancellationToken cancellationToken)
     {
+        if (!IsSafeGitRefName(tag)) return null;
         var output = await RunGitLsRemoteAsync($"https://github.com/{owner}/{repository}.git", $"--tags refs/tags/{tag} refs/tags/{tag}^{{}}", cancellationToken);
         if (string.IsNullOrWhiteSpace(output)) return null;
         string? direct = null;
@@ -265,10 +286,10 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return await CheckPyPiPackageAsync(model, root, cancellationToken);
         if (model.UpdateKind.StartsWith("git", StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(root, ".git")))
         {
-            var fetch = await RunGitAsync(root, "fetch --quiet origin", cancellationToken);
+            var fetch = await RunGitAsync(root, ["fetch", "--quiet", "origin"], cancellationToken);
             if (!fetch.Success) return fetch;
-            var local = await RunGitAsync(root, "rev-parse HEAD", cancellationToken);
-            var remote = await RunGitAsync(root, "rev-parse @{u}", cancellationToken);
+            var local = await RunGitAsync(root, ["rev-parse", "HEAD"], cancellationToken);
+            var remote = await RunGitAsync(root, ["rev-parse", "@{u}"], cancellationToken);
             if (!local.Success || !remote.Success) return new(false, "暂时无法比较版本");
             return new(true, local.Path == remote.Path ? "已是最新版本" : "发现新版本", local.Path == remote.Path ? "current" : "available");
         }
@@ -350,7 +371,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         if (entry is not null) return await InstallManifestEntryAsync(model, entry, root, progress, cancellationToken);
         if (!catalog.IsInstalled(model)) return new(false, "此引擎需要通过 Aurora 安装程序添加运行环境。");
         if (model.UpdateKind.StartsWith("git", StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(root, ".git")))
-            return await RunGitAsync(root, "pull --ff-only", cancellationToken);
+            return await RunGitAsync(root, ["pull", "--ff-only"], cancellationToken);
         return new(false, "当前没有可安装的新版本。");
     }
 
@@ -387,7 +408,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         progress?.Report(new(null, "正在校验官方模型文件"));
         await using (var stream = File.OpenRead(destination))
         {
-            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
             if (!actual.Equals(PianoCheckpointSha256, StringComparison.OrdinalIgnoreCase))
                 return new(false, "官方模型文件校验失败，正式模型目录未被修改。");
         }
@@ -424,7 +445,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
     {
         var release = await GetGitHubRepositoryReleaseAsync(model.Repository!, cancellationToken);
         if (release is null) return new(false, "暂时无法读取 GitHub 上游版本");
-        var local = await RunGitAsync(root, "rev-parse HEAD");
+        var local = await RunGitAsync(root, ["rev-parse", "HEAD"], cancellationToken);
         if (!local.Success || string.IsNullOrWhiteSpace(local.Path)) return new(false, $"暂时无法读取已安装的 {model.Name} 版本");
         if (string.IsNullOrWhiteSpace(release.Tag))
         {
@@ -444,7 +465,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             {
                 if (release.Commit.Length == 40 && Directory.Exists(Path.Combine(root, ".git")))
                 {
-                    var ancestor = await RunGitAsync(root, $"merge-base --is-ancestor {release.Commit} {local.Path}", cancellationToken);
+                    var ancestor = await RunGitAsync(root, ["merge-base", "--is-ancestor", release.Commit, local.Path], cancellationToken);
                     if (ancestor.Success)
                         return new(true, $"已是最新正式版 {release.Tag}", "current");
                 }
@@ -475,7 +496,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         if (release is null) return new(false, "暂时无法读取 GitHub 上游版本");
         if (Directory.Exists(Path.Combine(root, ".git")))
         {
-            var dirty = await RunGitAsync(root, "status --porcelain --untracked-files=no", cancellationToken);
+            var dirty = await RunGitAsync(root, ["status", "--porcelain", "--untracked-files=no"], cancellationToken);
             if (!dirty.Success) return dirty;
             if (!string.IsNullOrWhiteSpace(dirty.Path)) return new(false, $"{model.Name} 存在本地代码修改，为避免覆盖，已停止更新。", "available");
         }
@@ -486,14 +507,16 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         if (!Directory.Exists(Path.Combine(staging, ".git")))
         {
             // Prepare's identity file makes the staging folder nonempty; initialize and fetch explicitly.
-            var init = await RunGitAsync(staging, "init --quiet", cancellationToken);
+            var init = await RunGitAsync(staging, ["init", "--quiet"], cancellationToken);
             if (!init.Success) return init;
-            var remote = await RunGitAsync(staging, $"remote add origin \"{model.Repository}\"", cancellationToken);
+            var remote = await RunGitAsync(staging, ["remote", "add", "origin", "--", model.Repository!], cancellationToken);
             if (!remote.Success) return remote;
         }
         OperationResult checkout;
         if (!string.IsNullOrWhiteSpace(release.Tag))
         {
+            if (!IsSafeGitRefName(release.Tag))
+                return new(false, $"{model.Name} 上游正式版标签名无效，已停止安装。");
             var expectedCommit = release.Commit;
             if (!Regex.IsMatch(expectedCommit, "^[0-9a-fA-F]{40}$"))
             {
@@ -511,12 +534,13 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             }
             if (!Regex.IsMatch(expectedCommit, "^[0-9a-fA-F]{40}$"))
                 return new(false, $"暂时无法验证 {model.Name} 正式版标签修订，已停止安装。");
-            var fetch = await RunGitAsync(staging, $"fetch --quiet --force origin refs/tags/{release.Tag}:refs/tags/{release.Tag}", cancellationToken, TimeSpan.FromMinutes(5));
+            var tagRef = $"refs/tags/{release.Tag}";
+            var fetch = await RunGitAsync(staging, ["fetch", "--quiet", "--force", "origin", "--", $"{tagRef}:{tagRef}"], cancellationToken, TimeSpan.FromMinutes(5));
             if (!fetch.Success) return fetch;
-            checkout = await RunGitAsync(staging, $"checkout --detach refs/tags/{release.Tag}", cancellationToken, TimeSpan.FromMinutes(5));
+            checkout = await RunGitAsync(staging, ["checkout", "--detach", tagRef, "--"], cancellationToken, TimeSpan.FromMinutes(5));
             if (checkout.Success)
             {
-                var headCheck = await RunGitAsync(staging, "rev-parse HEAD", cancellationToken);
+                var headCheck = await RunGitAsync(staging, ["rev-parse", "HEAD"], cancellationToken);
                 if (!headCheck.Success || !string.Equals(headCheck.Path, expectedCommit, StringComparison.OrdinalIgnoreCase))
                     return new(false, $"{model.Name} 上游标签修订与校验值不一致，已停止安装。");
                 release = release with { Commit = expectedCommit.ToLowerInvariant() };
@@ -524,9 +548,11 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         }
         else
         {
-            var fetch = await RunGitAsync(staging, $"fetch --quiet --force origin refs/heads/{release.Branch}", cancellationToken, TimeSpan.FromMinutes(5));
+            if (!IsSafeGitRefName(release.Branch) || !Regex.IsMatch(release.Commit, "^[0-9a-fA-F]{40}$"))
+                return new(false, $"{model.Name} 上游分支或提交修订无效，已停止安装。");
+            var fetch = await RunGitAsync(staging, ["fetch", "--quiet", "--force", "origin", "--", $"refs/heads/{release.Branch}"], cancellationToken, TimeSpan.FromMinutes(5));
             if (!fetch.Success) return fetch;
-            checkout = await RunGitAsync(staging, $"checkout --detach {release.Commit}", cancellationToken, TimeSpan.FromMinutes(5));
+            checkout = await RunGitAsync(staging, ["checkout", "--detach", release.Commit, "--"], cancellationToken, TimeSpan.FromMinutes(5));
         }
         if (!checkout.Success) return checkout;
 
@@ -543,11 +569,19 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         File.WriteAllText(Path.Combine(staging, ".aurora-revision"), string.IsNullOrWhiteSpace(release.Commit) ? release.Tag : release.Commit);
         File.WriteAllText(Path.Combine(staging, ".aurora-version"), version);
         ModelInstallTransaction.Commit(root);
-        var finalProbe = await ProbeGitRuntimeAsync(model, root, cancellationToken);
-        if (!finalProbe.Success)
+        try
         {
-            ModelInstallTransaction.RestorePrevious(root);
-            return finalProbe;
+            var finalProbe = await ProbeGitRuntimeAsync(model, root, cancellationToken);
+            if (!finalProbe.Success)
+            {
+                ModelInstallTransaction.RestorePrevious(root);
+                return finalProbe;
+            }
+        }
+        catch
+        {
+            try { ModelInstallTransaction.RestorePrevious(root); } catch { }
+            throw;
         }
         WriteInstalledVersion(model.Id, version);
         return new(true, $"{model.Name} 已安装并配置至 {kindLabel} {version}", "current");
@@ -751,7 +785,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         {
             progress?.Report(new(null, "正在校验 GitHub Release 摘要"));
             await using var stream = File.OpenRead(package);
-            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
             if (!actual.Equals(release.Digest, StringComparison.OrdinalIgnoreCase))
                 return new(false, "GitHub Release SHA-256 校验失败，正式目录未被修改。");
         }
@@ -1214,10 +1248,9 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return new(false, $"暂时无法读取 ACE Music V1 Flash 官方版本（HTTP {(int)status}）。");
         }
 
-        Directory.CreateDirectory(root);
         var downloadDir = Path.Combine(settings.AppDataRoot, "Downloads");
         Directory.CreateDirectory(downloadDir);
-        var archivePath = Path.Combine(downloadDir, $"acemusic-windows-amd64-{tag}.zip");
+        var archivePath = Path.Combine(downloadDir, $"acemusic-windows-amd64-{SafeFileToken(tag)}.zip");
         var pending = archivePath + ".aurora-download";
         progress?.Report(new(null, $"正在下载 ACE Music V1 Flash {tag} 程序包"));
         await DownloadFileAsync(url, pending, progress, cancellationToken, size);
@@ -1232,25 +1265,38 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         }
         File.Move(pending, archivePath, overwrite: true);
 
+        ModelInstallTransaction.Prepare(root, model.Id + ":" + tag + ":" + expectedDigest);
+        var staging = ModelInstallTransaction.StagingPath(root);
         var extractStage = Path.Combine(downloadDir, "acemusic-extract-" + Guid.NewGuid().ToString("N"));
         try
         {
             System.IO.Compression.ZipFile.ExtractToDirectory(archivePath, extractStage, overwriteFiles: true);
             var extractedExe = Directory.EnumerateFiles(extractStage, "acemusic.exe", SearchOption.AllDirectories).FirstOrDefault();
             if (extractedExe is null) return new(false, "解压后的程序包中未找到 acemusic.exe。");
-            File.Copy(extractedExe, Path.Combine(root, "acemusic.exe"), overwrite: true);
+            File.Copy(extractedExe, Path.Combine(staging, "acemusic.exe"), overwrite: true);
         }
         finally
         {
             try { if (Directory.Exists(extractStage)) Directory.Delete(extractStage, true); } catch { }
         }
 
-        var exe = Path.Combine(root, "acemusic.exe");
-        var modelsDir = Path.Combine(root, "models");
+        var exe = Path.Combine(staging, "acemusic.exe");
+        var modelsDir = Path.Combine(staging, "models");
         Directory.CreateDirectory(modelsDir);
+        var liveModels = Path.Combine(root, "models");
+        if (Directory.Exists(liveModels) && !Directory.EnumerateFileSystemEntries(modelsDir).Any())
+        {
+            foreach (var srcFile in Directory.EnumerateFiles(liveModels, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(liveModels, srcFile);
+                var dst = Path.Combine(modelsDir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                LinkOrCopyFile(srcFile, dst);
+            }
+        }
 
         var setupInfo = CreateInstaller(exe);
-        setupInfo.WorkingDirectory = root;
+        setupInfo.WorkingDirectory = staging;
         foreach (var arg in new[] { "setup", "--model", "flash", "--models", modelsDir }) setupInfo.ArgumentList.Add(arg);
         progress?.Report(new(null, "正在自动配置 ACE Music V1 Flash 运行环境"));
         var setupResult = await RunProcessAsync(setupInfo, cancellationToken, progress);
@@ -1258,14 +1304,19 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return new(false, string.IsNullOrWhiteSpace(setupResult.Error) ? "ACE Music V1 Flash 环境自动配置失败。" : setupResult.Error);
 
         var downloadInfo = CreateInstaller(exe);
-        downloadInfo.WorkingDirectory = root;
+        downloadInfo.WorkingDirectory = staging;
         foreach (var arg in new[] { "download", "--model", "flash", "--models", modelsDir, "--source", "auto" }) downloadInfo.ArgumentList.Add(arg);
         progress?.Report(new(null, "正在自动下载适配本机显卡的 ACE Music V1 Flash 权重"));
         var dlResult = await RunProcessAsync(downloadInfo, cancellationToken, progress);
         if (dlResult.ExitCode != 0)
             return new(false, string.IsNullOrWhiteSpace(dlResult.Error) ? "ACE Music V1 Flash 模型权重下载失败。" : dlResult.Error);
 
-        File.WriteAllText(Path.Combine(root, ".aurora-version"), tag);
+        var missing = ModelHealthPolicy.MissingRequirements(model, settings.Current.LocalAiRoot, staging);
+        if (missing.Count > 0)
+            return new(false, "ACE Music V1 Flash 候选安装不完整：" + string.Join("、", missing) + "。正式目录未被修改。");
+
+        File.WriteAllText(Path.Combine(staging, ".aurora-version"), tag);
+        ModelInstallTransaction.Commit(root);
         WriteInstalledVersion(model.Id, tag);
         return new(true, $"ACE Music V1 Flash {tag} 已安装、自动配置并可在音乐创作中启用", "current");
     }
@@ -1305,8 +1356,17 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             return new(false, "MiniMax-Music3 下载完成，但完整性检查未通过。正式模型目录未被修改。");
         File.WriteAllText(Path.Combine(staging, ".aurora-revision"), version.Revision);
         File.WriteAllText(Path.Combine(staging, ".aurora-version"), version.DateVersion);
+        File.WriteAllText(Path.Combine(staging, ".aurora-paired-runtime"), Path.GetFullPath(environmentRoot));
         ModelInstallTransaction.Commit(root);
-        RuntimeEnvironment.Activate(logicalEnvironment, environmentRoot);
+        try
+        {
+            RuntimeEnvironment.Activate(logicalEnvironment, environmentRoot);
+        }
+        catch
+        {
+            try { ModelInstallTransaction.RestorePrevious(root); } catch { }
+            throw;
+        }
         WriteInstalledVersion(model.Id, version.DateVersion);
         return new(true, "MiniMax-Music3 已安装、自动配置并可在音乐创作中启用", "current");
     }
@@ -1398,7 +1458,7 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         progress?.Report(new(null, "正在校验模型包完整性"));
         await using (var stream = File.OpenRead(package))
         {
-            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
             if (!actual.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase)) { File.Delete(package); return new(false, "更新包校验失败，已安全停止。"); }
         }
         ModelInstallTransaction.Prepare(root);
@@ -1457,25 +1517,86 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         return await DownloadHuggingFaceRevisionAsync(model, root, version.Revision, progress, cancellationToken, version.DateVersion);
     }
 
-    public async Task<OperationResult> RollbackAsync(ModelDefinition model)
+    public Task<OperationResult> RollbackAsync(ModelDefinition model)
     {
-        if (FindRunningProcess(model) is { } running) return new(false, $"请先结束 {running} 再回退模型。");
+        if (FindRunningProcess(model) is { } running) return Task.FromResult(new OperationResult(false, $"请先结束 {running} 再回退模型。"));
         var root = Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot);
         try
         {
-            if (RuntimeEnvironment.Rollback(root)) return new(true, $"{model.Name} 已恢复到上一个运行环境。", "current");
+            if (model.Id.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase))
+            {
+                var envRoot = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env");
+                var prevWeights = ModelInstallTransaction.PreviousPath(root);
+                var hasPrevWeights = Directory.Exists(prevWeights);
+                if (hasPrevWeights)
+                {
+                    string? targetEnv = null;
+                    var pairedFile = Path.Combine(prevWeights, ".aurora-paired-runtime");
+                    if (File.Exists(pairedFile))
+                    {
+                        var pairedPath = File.ReadAllText(pairedFile).Trim();
+                        if (string.IsNullOrWhiteSpace(pairedPath) || !Path.IsPathFullyQualified(pairedPath) || !File.Exists(RuntimeEnvironment.PythonPath(pairedPath)))
+                            return Task.FromResult(new OperationResult(false, "上一个版本配对的运行环境已缺失，已保留当前可用版本与运行环境。"));
+                        targetEnv = Path.GetFullPath(pairedPath);
+                    }
+                    else if (RuntimeEnvironment.CanRollback(envRoot))
+                    {
+                        var prevEnvFile = Path.Combine(envRoot, ".aurora-previous-runtime");
+                        if (File.Exists(prevEnvFile))
+                        {
+                            var prevEnvPath = File.ReadAllText(prevEnvFile).Trim();
+                            if (!string.IsNullOrWhiteSpace(prevEnvPath) && Path.IsPathFullyQualified(prevEnvPath) && File.Exists(RuntimeEnvironment.PythonPath(prevEnvPath)))
+                                targetEnv = Path.GetFullPath(prevEnvPath);
+                        }
+                    }
+                    var currentEnv = RuntimeEnvironment.Resolve(envRoot);
+                    var needEnvSwitch = targetEnv is not null && !string.Equals(targetEnv, currentEnv, StringComparison.OrdinalIgnoreCase);
+                    if (ModelInstallTransaction.RestorePrevious(root))
+                    {
+                        if (needEnvSwitch)
+                        {
+                            try { RuntimeEnvironment.Activate(envRoot, targetEnv!); }
+                            catch
+                            {
+                                try { ModelInstallTransaction.RestorePrevious(root); } catch { }
+                                throw;
+                            }
+                        }
+                        var restoredRevision = ReadModelRevision(root);
+                        if (!string.IsNullOrWhiteSpace(restoredRevision)) WriteInstalledVersion(model.Id, restoredRevision);
+                        var msg = needEnvSwitch
+                            ? $"{model.Name} 已联合恢复至上一个可用版本与运行环境。"
+                            : $"{model.Name} 已恢复到上一个可用版本。";
+                        return Task.FromResult(new OperationResult(true, msg, "current"));
+                    }
+                }
+                if (RuntimeEnvironment.CanRollback(envRoot) && RuntimeEnvironment.Rollback(envRoot))
+                {
+                    try
+                    {
+                        var pairedFile = Path.Combine(root, ".aurora-paired-runtime");
+                        var pairedTmp = pairedFile + ".tmp";
+                        File.WriteAllText(pairedTmp, Path.GetFullPath(RuntimeEnvironment.Resolve(envRoot)));
+                        File.Move(pairedTmp, pairedFile, true);
+                    }
+                    catch
+                    {
+                        try { RuntimeEnvironment.Rollback(envRoot); } catch { }
+                        throw;
+                    }
+                    return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个运行环境。", "current"));
+                }
+            }
+            if (RuntimeEnvironment.Rollback(root)) return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个运行环境。", "current"));
             if (ModelInstallTransaction.RestorePrevious(root))
             {
                 var restoredRevision = ReadModelRevision(root);
                 if (!string.IsNullOrWhiteSpace(restoredRevision)) WriteInstalledVersion(model.Id, restoredRevision);
-                return new(true, $"{model.Name} 已恢复到上一个可用版本。", "current");
+                return Task.FromResult(new OperationResult(true, $"{model.Name} 已恢复到上一个可用版本。", "current"));
             }
         }
-        catch (Exception ex) { return new(false, $"恢复失败：{ex.Message}"); }
-        var snapshot = Path.Combine(root, ".aurora-previous-revision");
-        if (!File.Exists(snapshot) || string.IsNullOrWhiteSpace(model.Repository)) return new(false, "此模型还没有可恢复的版本快照。 ");
-        var revision = File.ReadAllText(snapshot).Trim();
-        return await DownloadHuggingFaceRevisionAsync(model, root, revision, null, CancellationToken.None);
+        catch (Exception ex) { return Task.FromResult(new OperationResult(false, $"恢复失败：{ex.Message}")); }
+        return Task.FromResult(new OperationResult(false, "此模型还没有可恢复的版本快照。"));
     }
 
     private async Task<OperationResult> DownloadHuggingFaceRevisionAsync(ModelDefinition model, string root, string revision, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken, string? dateVersion = null)
@@ -1552,14 +1673,14 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         progress?.Report(new(null, "正在创建 Qwen3-TTS Python 3.12 隔离环境"));
         var createResult = await RunProcessAsync(create, cancellationToken, progress);
         if (createResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(createResult.Error) ? "Qwen3-TTS 隔离环境创建失败。" : createResult.Error);
-        var torch = CreateInstaller(uv);
-        foreach (var value in new[] { "pip", "install", "--python", python, "torch==2.8.0", "torchaudio==2.8.0", "--index-url", "https://download.pytorch.org/whl/cu128" }) torch.ArgumentList.Add(value);
-        var torchResult = await RunProcessAsync(torch, cancellationToken, progress);
-        if (torchResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(torchResult.Error) ? "Qwen3-TTS CUDA 环境配置失败。" : torchResult.Error);
         var install = CreateInstaller(uv);
-        foreach (var value in new[] { "pip", "install", "--python", python, "qwen-tts==0.1.1", "huggingface_hub[hf_xet]" }) install.ArgumentList.Add(value);
+        foreach (var value in new[] { "pip", "install", "--python", python, "torch==2.8.0", "torchaudio==2.8.0", "--torch-backend=cu128", "qwen-tts==0.1.1", "huggingface_hub[hf_xet]" }) install.ArgumentList.Add(value);
         var installResult = await RunProcessAsync(install, cancellationToken, progress);
         if (installResult.ExitCode != 0 || !File.Exists(launcher)) return new(false, string.IsNullOrWhiteSpace(installResult.Error) ? "Qwen3-TTS 运行环境配置失败。" : installResult.Error);
+        var checkCmd = CreateInstaller(uv);
+        foreach (var value in new[] { "pip", "check", "--python", python }) checkCmd.ArgumentList.Add(value);
+        var checkResult = await RunProcessAsync(checkCmd, cancellationToken, progress);
+        if (checkResult.ExitCode != 0) return new(false, "Qwen3-TTS 依赖检查失败：" + checkResult.Error);
         var candidateProbe = await ProbePythonRuntimeAsync(python, "import torch, torchaudio, qwen_tts, gradio", cancellationToken);
         if (!candidateProbe.Success) return candidateProbe;
         await FreezeRuntimeAsync(uv, python, candidate, cancellationToken);
@@ -1686,13 +1807,15 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         File.WriteAllText(Path.Combine(folder, id + ".version"), version);
     }
 
-    private static async Task<OperationResult> RunGitAsync(string root, string arguments, CancellationToken cancellationToken = default, TimeSpan? timeout = null)
+    private static async Task<OperationResult> RunGitAsync(string root, IReadOnlyList<string> arguments, CancellationToken cancellationToken = default, TimeSpan? timeout = null)
     {
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(timeout ?? TimeSpan.FromMinutes(2));
-            var info = new ProcessStartInfo(BundledTools.Find("git") ?? "git", arguments) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var info = new ProcessStartInfo(BundledTools.Find("git") ?? "git") { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in arguments) info.ArgumentList.Add(arg);
+            BundledTools.Configure(info);
             using var process = new Process { StartInfo = info };
             BackgroundProcess.Start(process);
             var outputTask = process.StandardOutput.ReadToEndAsync(); var errorTask = process.StandardError.ReadToEndAsync();
@@ -1736,23 +1859,27 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
             long? total = response.Content.Headers.ContentLength is { } length ? length + existing : null;
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
             await using var output = new FileStream(partial, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1024 * 1024, true);
-            var buffer = new byte[1024 * 1024];
+            var buffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);
             var received = existing;
             var watch = Stopwatch.StartNew();
             var lastReport = TimeSpan.Zero;
-            while (true)
+            try
             {
-                // Reset on received bytes: a slow but active download is not a stalled one.
-                networkDeadline.CancelAfter(TimeSpan.FromSeconds(60));
-                var read = await input.ReadAsync(buffer, networkDeadline.Token);
-                if (read == 0) break;
-                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                received += read;
-                if (watch.Elapsed - lastReport < TimeSpan.FromMilliseconds(180)) continue;
-                lastReport = watch.Elapsed;
-                var speed = (received - existing) / Math.Max(.1, watch.Elapsed.TotalSeconds);
-                progress?.Report(new(total is > 0 ? received * 100d / total.Value : null, "正在下载模型包", received, total, speed));
+                while (true)
+                {
+                    // Reset on received bytes: a slow but active download is not a stalled one.
+                    networkDeadline.CancelAfter(TimeSpan.FromSeconds(60));
+                    var read = await input.ReadAsync(buffer.AsMemory(0, 1024 * 1024), networkDeadline.Token);
+                    if (read == 0) break;
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    received += read;
+                    if (watch.Elapsed - lastReport < TimeSpan.FromMilliseconds(180)) continue;
+                    lastReport = watch.Elapsed;
+                    var speed = (received - existing) / Math.Max(.1, watch.Elapsed.TotalSeconds);
+                    progress?.Report(new(total is > 0 ? received * 100d / total.Value : null, "正在下载模型包", received, total, speed));
+                }
             }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
             await output.FlushAsync(cancellationToken);
             // Windows does not allow renaming this FileShare.Read handle while it is open.
             await output.DisposeAsync();
@@ -1771,12 +1898,17 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromHours(4));
         using var process = new Process { StartInfo = info };
-        var output = new List<string>();
-        var errors = new List<string>();
+        var output = new Queue<string>();
+        var errors = new Queue<string>();
+        const int MaxBufferedLines = 400;
         var sync = new object();
-        void RecordLine(List<string> destination, string value)
+        void RecordLine(Queue<string> destination, string value)
         {
-            lock (sync) destination.Add(value);
+            lock (sync)
+            {
+                destination.Enqueue(value);
+                while (destination.Count > MaxBufferedLines) destination.Dequeue();
+            }
             if (!IsProgressNoise(value)) progress?.Report(new(null, "", 0, null, 0, value));
         }
         process.OutputDataReceived += (_, args) => { if (!string.IsNullOrWhiteSpace(args.Data)) RecordLine(output, args.Data); };
@@ -1815,10 +1947,21 @@ public sealed partial class ModelUpdateService(ModelCatalogService catalog, Sett
 
     private static string LogLine(string value) => value.Length > 180 ? value[..180] : value;
 
+    private static void LinkOrCopyFile(string source, string destination)
+    {
+        if (File.Exists(destination)) File.Delete(destination);
+        if (OperatingSystem.IsWindows() && CreateHardLinkW(destination, source, IntPtr.Zero)) return;
+        File.Copy(source, destination, overwrite: true);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+
     private static HttpClient CreateClient()
     {
-        var value = new HttpClient { Timeout = TimeSpan.FromHours(8) };
-        value.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Aurora-Audio-Studio", Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.8.1"));
+        var value = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromHours(8) };
+        value.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Aurora-Audio-Studio", Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "2.3.1"));
         return value;
     }
 

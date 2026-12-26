@@ -41,6 +41,7 @@ public sealed class ModelCatalogService(SettingsService settings)
 
     public IReadOnlyList<ModelState> GetStates() => Definitions.Select(ToState).ToList();
     public ModelState GetState(ModelDefinition model) => ToState(model);
+    public string GetVersion(string id) => Find(id) is { } model ? ReadVersion(Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot), model) : "";
     public IReadOnlyList<ModelState> GetDefaultStates() => Definitions.Where(x => x.IsDefault).Select(ToState).ToList();
     public ModelDefinition? Find(string id) => Definitions.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
     public string DisplayName(ModelDefinition model)
@@ -79,16 +80,17 @@ public sealed class ModelCatalogService(SettingsService settings)
     private string VerificationSignature(ModelDefinition model)
     {
         var root = Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot);
-        var runtime = model.Id.StartsWith("qwen3-tts-") ? Path.Combine(settings.Current.LocalAiRoot, "Qwen3-TTS", "Python312")
+        var runtime = model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal) ? Path.Combine(settings.Current.LocalAiRoot, "Qwen3-TTS", "Python312")
             : model.Id is "ace-step" or "seed-vc" ? Path.Combine(root, ".venv")
             : model.Id == "minimax-music3" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env")
             : model.Id == "roformer-vocals" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "roformer-env")
             : model.Id == "piano" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "piano-env") : root;
         if (model.Id == "ace-step" && File.Exists(Path.Combine(root, "python_embeded", "python.exe"))) runtime = Path.Combine(root, "python_embeded");
         runtime = RuntimeEnvironment.Resolve(runtime);
+        var markerBase = model.UpdateKind == "uv-package" ? runtime : root;
         var packages = Path.Combine(runtime, "Lib", "site-packages");
         var versions = Directory.Exists(packages) ? string.Join(";", Directory.EnumerateDirectories(packages, "*.dist-info").Select(Path.GetFileName).Order(StringComparer.Ordinal)) : "";
-        return ReadVersion(root, model) + "|" + runtime + "|" + File.GetLastWriteTimeUtc(Path.Combine(root, model.Marker)).Ticks + "|" + versions;
+        return ReadVersion(root, model) + "|" + runtime + "|" + File.GetLastWriteTimeUtc(Path.Combine(markerBase, model.Marker)).Ticks + "|" + versions;
     }
 
     private ModelState ToState(ModelDefinition model)
@@ -140,12 +142,12 @@ public sealed class ModelCatalogService(SettingsService settings)
         return File.Exists(target) ? File.GetLastWriteTime(target).ToString("yyyy.MM.dd") : "—";
     }
 
-    private static string RecommendedVram(ModelDefinition model) => model.Id switch
+    private string RecommendedVram(ModelDefinition model) => model.Id switch
     {
-        "ace-music-flash" => "10 GB+ · 16 GB 推荐",
+        "ace-music-flash" => Pick("10 GB+ · 16 GB 推荐", "10 GB+ · 建議 16 GB", "10 GB+ · 16 GB rec.", "10 GB+ · 16 GB 推奨"),
         "ace-step" => "12 GB+",
-        "minimax-music3" => "8 GB+ · 16 GB 推荐",
-        "heartmula-3b" => "12 GB+ · 16 GB 推荐",
+        "minimax-music3" => Pick("8 GB+ · 16 GB 推荐", "8 GB+ · 建議 16 GB", "8 GB+ · 16 GB rec.", "8 GB+ · 16 GB 推奨"),
+        "heartmula-3b" => Pick("12 GB+ · 16 GB 推荐", "12 GB+ · 建議 16 GB", "12 GB+ · 16 GB rec.", "12 GB+ · 16 GB 推奨"),
         "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" => "8 GB+",
         "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => "4 GB+",
         "f5-tts" => "6 GB+",
@@ -207,7 +209,7 @@ public sealed class ModelCatalogService(SettingsService settings)
 
     private string Languages(string id) => id switch
     {
-        "ace-music-flash" or "minimax-music3" or "heartmula-3b" or "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" or "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => "中文 · English · 日本語 · 多语言",
+        "ace-music-flash" or "minimax-music3" or "heartmula-3b" or "qwen3-tts-base" or "qwen3-tts-custom" or "qwen3-tts-design" or "qwen3-tts-06b-base" or "qwen3-tts-06b-custom" => Pick("中文 · English · 日本語 · 多语言", "中文 · English · 日本語 · 多語言", "Chinese · English · Japanese · Multilingual", "中国語 · 英語 · 日本語 · 多言語"),
         "f5-tts" => Pick("中文 · 英语 · 日语 · 多语言", "中文 · 英語 · 日語 · 多語言", "Chinese · English · Japanese · multilingual", "中国語 · 英語 · 日本語 · 多言語"),
         "indextts-2-5" => Pick("中文 · 英语 · 日语 · 西班牙语 · 阿拉伯语", "中文 · 英語 · 日語 · 西班牙語 · 阿拉伯語", "Chinese · English · Japanese · Spanish · Arabic", "中国語 · 英語 · 日本語 · スペイン語 · アラビア語"),
         "qwen3-asr-06b" or "qwen3-asr-17b" => Pick("30 种语言 · 22 种中文方言", "30 種語言 · 22 種中文方言", "30 languages · 22 Chinese dialects", "30 言語 · 中国語 22 方言"),

@@ -80,6 +80,8 @@ public sealed partial class MainWindow
         if (isRunning && runningUri is not null)
         {
             studioWebView ??= CreateLoopbackWebView();
+            if (studioWebView.Parent is Decorator previousHost)
+                previousHost.Child = null;
             studioWebView.Source = runningUri;
             var host = new Border
             {

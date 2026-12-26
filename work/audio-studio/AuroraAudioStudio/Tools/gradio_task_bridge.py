@@ -29,8 +29,16 @@ def install(gr):
             root = Path(directory)
             root.mkdir(parents=True, exist_ok=True)
             pending = root / (task["id"] + ".tmp")
+            target = root / (task["id"] + ".json")
             pending.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-            pending.replace(root / (task["id"] + ".json"))
+            for attempt in range(5):
+                try:
+                    pending.replace(target)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.05 * (attempt + 1))
         except Exception as error:
             print("AURORA_TASK_EVENT_ERROR " + str(error), flush=True)
 

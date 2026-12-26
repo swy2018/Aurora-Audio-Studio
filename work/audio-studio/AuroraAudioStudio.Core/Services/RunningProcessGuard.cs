@@ -7,24 +7,31 @@ public static class RunningProcessGuard
     public static string? FindInRoot(string root)
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
-        foreach (var process in Process.GetProcesses())
+        var list = Process.GetProcesses();
+        try
         {
-            try
+            foreach (var process in list)
             {
-                var executable = process.MainModule?.FileName;
-                if (string.IsNullOrWhiteSpace(executable)) continue;
-                if (!Path.GetFullPath(executable).StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
-                return string.IsNullOrWhiteSpace(process.MainWindowTitle) ? process.ProcessName : process.MainWindowTitle;
+                try
+                {
+                    var executable = process.MainModule?.FileName;
+                    if (string.IsNullOrWhiteSpace(executable)) continue;
+                    if (!Path.GetFullPath(executable).StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                    return string.IsNullOrWhiteSpace(process.MainWindowTitle) ? process.ProcessName : process.MainWindowTitle;
+                }
+                catch
+                {
+                    // Protected system processes cannot be inspected and are unrelated to a LocalAI component root.
+                }
             }
-            catch
+            return null;
+        }
+        finally
+        {
+            foreach (var process in list)
             {
-                // Protected system processes cannot be inspected and are unrelated to a LocalAI component root.
-            }
-            finally
-            {
-                process.Dispose();
+                try { process.Dispose(); } catch { }
             }
         }
-        return null;
     }
 }

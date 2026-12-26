@@ -28,19 +28,23 @@ public sealed partial class MainPage
         var current = CurrentDisplayVersion();
         var notes = ReleaseNotesCatalog.CurrentAndRecent(current, settings.EffectiveLanguage());
         var content = new StackPanel { Spacing = 18, MaxWidth = 460 };
+        var dark = ActualTheme == ElementTheme.Dark;
+        var mutedBrush = PageSubtitle?.Foreground ?? new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 147, 169, 160) : Windows.UI.Color.FromArgb(255, 80, 99, 90));
+        var badgeBg = LocalModeBadge?.Background ?? new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 27, 55, 46) : Windows.UI.Color.FromArgb(255, 226, 241, 234));
+        var badgeFg = ModeLabel?.Foreground ?? new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 76, 201, 161) : Windows.UI.Color.FromArgb(255, 20, 91, 71));
         foreach (var note in notes)
         {
             var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             heading.Children.Add(new TextBlock { Text = $"Aurora {note.Version}", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            heading.Children.Add(new TextBlock { Text = note.Date, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 104, 121, 115)) });
+            heading.Children.Add(new TextBlock { Text = note.Date, VerticalAlignment = VerticalAlignment.Center, Foreground = mutedBrush });
             if (note.IsCurrent)
             {
                 heading.Children.Add(new Border
                 {
                     Padding = new Thickness(8, 3, 8, 3),
                     CornerRadius = new CornerRadius(7),
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 225, 244, 237)),
-                    Child = new TextBlock { Text = localization.Get("currentVersion"), FontSize = 11, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 95, 77)) }
+                    Background = badgeBg,
+                    Child = new TextBlock { Text = localization.Get("currentVersion"), FontSize = 11, Foreground = badgeFg }
                 });
             }
             content.Children.Add(new StackPanel
@@ -120,7 +124,10 @@ public sealed partial class MainPage
 
             handingOff = true;
             ShowGlobalUpdate(100, localization.Get("updateInstallerHandoff"));
-            await Task.Delay(700);
+            await Task.Delay(500);
+            App.MainWindow?.SaveWindowState();
+            try { await ShutdownAsync(); } catch { }
+            (Application.Current as App)?.ReleaseSingleInstance();
             Application.Current.Exit();
         }
         catch (Exception ex)
@@ -146,6 +153,7 @@ public sealed partial class MainPage
         await dialogGate.WaitAsync();
         try
         {
+            dialog.RequestedTheme = ActualTheme;
             if (dialog.Title is string title) dialog.Title = localization.Translate(title);
             dialog.PrimaryButtonText = localization.Translate(dialog.PrimaryButtonText);
             dialog.SecondaryButtonText = localization.Translate(dialog.SecondaryButtonText);
@@ -167,9 +175,9 @@ public sealed partial class MainPage
         else if (element is ScrollViewer scroll && scroll.Content is UIElement content) LocalizeDialogContent(content);
     }
 
-    private async Task<OperationResult> RunModelInstallAsync(ModelDefinition model, bool fromBatch = false, ModelRepairPlan? repairPlan = null)
+    private async Task<OperationResult> RunModelInstallAsync(ModelDefinition model, bool fromBatch = false, ModelRepairPlan? repairPlan = null, bool maintenanceAcquired = false)
     {
-        if ((modelBatchUpdating && !fromBatch) || !await TryBeginMaintenanceAsync())
+        if (!maintenanceAcquired && ((modelBatchUpdating && !fromBatch) || !await TryBeginMaintenanceAsync()))
             return new OperationResult(false, "已有维护操作正在进行，请等待完成或取消后再试。");
         using var cancellation = new CancellationTokenSource();
         modelInstallCancellation = cancellation;
@@ -279,7 +287,14 @@ public sealed partial class MainPage
             AutoReleaseVram = settings.Current.AutoReleaseVram, SafeMode = settings.Current.SafeMode, TaskHistoryLimit = settings.Current.TaskHistoryLimit
         };
         if (candidate.AppUpdateChannel != settings.Current.AppUpdateChannel) candidate.LastAppUpdateCheckDate = null;
+        var rootChanged = !string.Equals(candidate.LocalAiRoot, settings.Current.LocalAiRoot, StringComparison.OrdinalIgnoreCase);
         if (!settings.TrySave(candidate, out var error)) { SetStatus(error); SettingsSaveError.Message = FooterStatus.Text; SettingsSaveError.IsOpen = true; return; }
+        if (rootChanged)
+        {
+            modelUpdateChecks.Clear();
+            cachedModelStates = null;
+        }
+        UtilityOutputPathText.Text = settings.Current.OutputRoot;
         ApplyTheme(); ApplyLocalization(); RefreshModels(); RefreshWorkspace(); SetStatus(localization.Translate("设置已保存。"));
     }
 
@@ -375,7 +390,12 @@ public sealed partial class MainPage
             foreach (var item in picker.Items.OfType<ComboBoxItem>())
                 if (item.Tag is string id && catalog.Find(id) is { } model) item.Content = catalog.DisplayName(model);
         if (ModelPicker.SelectedItem is ComboBoxItem selected) CurrentModelName.Text = selected.Content?.ToString() ?? "";
-        if (!utilitySubmissionBusy) RunUtilityButton.Content = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
+        if (!utilitySubmissionBusy)
+        {
+            var runLabel = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
+            RunUtilityButton.Content = runLabel;
+            StickyRunButton.Content = runLabel;
+        }
         localizedViews.Clear();
         LocalizeTree(this);
         refreshingPickerText = true;
@@ -446,7 +466,10 @@ public sealed partial class MainPage
 
     private void ApplyTheme()
     {
-        RequestedTheme = settings.Current.Theme switch { "dark" => ElementTheme.Dark, "system" => ElementTheme.Default, _ => ElementTheme.Light };
+        var theme = settings.Current.Theme switch { "dark" => ElementTheme.Dark, "system" => ElementTheme.Default, _ => ElementTheme.Light };
+        RequestedTheme = theme;
+        if (App.MainWindow?.Content is FrameworkElement rootElement) rootElement.RequestedTheme = theme;
+        App.MainWindow?.ApplyTitleBarTheme(ActualTheme == ElementTheme.Dark);
         SyncWorkbenchSurfaceTheme();
     }
     private static void SelectTag(ComboBox box, string tag) { foreach (var value in box.Items.OfType<ComboBoxItem>()) if ((value.Tag as string) == tag) { box.SelectedItem = value; break; } }
@@ -475,12 +498,22 @@ public sealed partial class MainPage
     private void OpenModelsButton_Click(object sender, RoutedEventArgs e) => backend.OpenFolder(settings.Current.LocalAiRoot);
     private void ReleaseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (feature is not ("music" or "voice" or "singing")) return;
+        var activeFeature = backend.ActiveWorkbenchFeature
+            ?? (feature is "music" or "voice" or "singing" ? feature : null);
+        if (activeFeature is null)
+        {
+            SetStatus("当前无运行中的创作引擎。");
+            return;
+        }
+        var activeModelId = backend.ActiveWorkbenchModel(activeFeature);
+        var activeModelName = activeModelId is not null && catalog.Find(activeModelId) is { } def ? catalog.DisplayName(def) : null;
         workbenchStartupCancellation?.Cancel();
-        if (backend.WorkbenchProcessId(feature) is int pid) taskQueue.CancelWorkbench(pid, backend.WorkbenchInstanceId(feature));
-        backend.StopWorkbench(feature);
+        if (backend.WorkbenchProcessId(activeFeature) is int pid) taskQueue.CancelWorkbench(pid, backend.WorkbenchInstanceId(activeFeature));
+        backend.StopWorkbench(activeFeature);
         ResetWebViewSurface();
-        ResetWorkbenchStartupUi("当前创作引擎已安全结束。");
+        ResetWorkbenchStartupUi(activeModelName is not null
+            ? $"已安全结束 {activeModelName}，显存已释放。"
+            : "当前创作引擎已安全结束。");
     }
     private async void DiagnosticsButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
     {
@@ -541,7 +574,7 @@ public sealed partial class MainPage
             finally { SafeModeToggle.IsEnabled = true; }
         }
         UpdateUtilityRunState();
-        SetStatus(settings.Current.SafeMode ? "安全模式已启用。" : "安全模式已关闭，创作引擎可以启动。 ");
+        SetStatus(settings.Current.SafeMode ? "安全模式已启用。" : "安全模式已关闭，创作引擎可以启动。");
     }
 
 }

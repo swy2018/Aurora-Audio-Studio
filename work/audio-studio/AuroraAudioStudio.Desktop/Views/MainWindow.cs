@@ -176,12 +176,14 @@ public sealed partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        RequestedThemeVariant = workspace.Settings.Current.Theme switch
+        var variant = (workspace.Settings.Current.Theme ?? "system").ToLowerInvariant() switch
         {
-            "Light" => ThemeVariant.Light,
-            "Dark" => ThemeVariant.Dark,
+            "light" => ThemeVariant.Light,
+            "dark" => ThemeVariant.Dark,
             _ => ThemeVariant.Default
         };
+        RequestedThemeVariant = variant;
+        if (Application.Current is not null) Application.Current.RequestedThemeVariant = variant;
         UpdatePalette();
     }
 

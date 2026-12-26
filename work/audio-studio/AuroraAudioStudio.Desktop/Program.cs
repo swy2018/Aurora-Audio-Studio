@@ -18,7 +18,7 @@ internal static class Program
 
         try
         {
-            using var instance = new StudioInstance(SettingsService.DefaultDataRoot);
+            using var instance = new StudioInstance(DesktopWorkspace.PreviewDataRoot);
             Instance = instance;
             if (!instance.IsPrimary)
             {
@@ -30,7 +30,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            var root = SettingsService.DefaultDataRoot;
+            var root = DesktopWorkspace.PreviewDataRoot;
             Directory.CreateDirectory(root);
             File.AppendAllText(Path.Combine(root, "desktop-startup-error.log"), ex + Environment.NewLine);
             throw;

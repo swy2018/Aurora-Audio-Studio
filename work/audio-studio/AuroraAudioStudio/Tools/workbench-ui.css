@@ -183,15 +183,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Override ACE Music V1 Flash hardcoded #000 text fields while preserving radio/file/button/color controls and borderless stepper inputs */
-input:where(:not([type=checkbox]):not([type=range]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=hidden])),
+/* Override ACE Music V1 Flash hardcoded #000 text fields while preserving radio/file/button/color controls, Gradio dropdown listboxes, and borderless stepper inputs */
+input:where(:not([type=checkbox]):not([type=range]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=hidden]):not([role=listbox])),
 textarea {
   background: var(--aurora-surface) !important;
   color: var(--aurora-ink) !important;
   border: 1px solid var(--aurora-border-strong) !important;
 }
 
-input:where(:not([type=checkbox]):not([type=range]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=hidden])):focus,
+input:where(:not([type=checkbox]):not([type=range]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=hidden]):not([role=listbox])):focus,
 textarea:focus {
   border-color: var(--aurora-accent) !important;
   box-shadow: var(--input-shadow-focus) !important;
@@ -220,6 +220,7 @@ html[data-aurora-theme="dark"] select {
   background-color: var(--aurora-pane) !important;
   border: 1px solid var(--aurora-border-strong) !important;
   border-radius: 8px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%2393A9A0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
 }
 
 /* Remove standalone web-wrapper banners, duplicate external logos, update toasts, and cloud marketing pills inside desktop Aurora */
@@ -451,10 +452,9 @@ button:active:not(:disabled) {
 
 button.primary,
 a.primary,
-.primary,
-.accent,
-.gradio-container button.primary,
-.gradio-container .primary {
+button.accent,
+a.accent,
+.gradio-container button.primary {
   background: var(--aurora-accent) !important;
   border-color: var(--aurora-accent) !important;
   color: var(--aurora-on-accent) !important;
@@ -463,10 +463,9 @@ a.primary,
 
 button.primary:hover:not(:disabled),
 a.primary:hover,
-.primary:hover:not(:disabled),
-.accent:hover:not(:disabled),
-.gradio-container button.primary:hover:not(:disabled),
-.gradio-container .primary:hover:not(:disabled) {
+button.accent:hover:not(:disabled),
+a.accent:hover,
+.gradio-container button.primary:hover:not(:disabled) {
   background: var(--aurora-accent-hover) !important;
   border-color: var(--aurora-accent-hover) !important;
 }
@@ -526,11 +525,27 @@ time,
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(20, 91, 71, 0.22);
+  background: color-mix(in srgb, var(--aurora-accent) 26%, transparent);
   border-radius: 99px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(20, 91, 71, 0.38);
+  background: color-mix(in srgb, var(--aurora-accent) 44%, transparent);
+}
+
+@media (forced-colors: active) {
+  *, *::before, *::after {
+    background-color: Canvas !important;
+    color: CanvasText !important;
+    border-color: ButtonBorder !important;
+    box-shadow: none !important;
+  }
+  button.primary,
+  a.primary,
+  .gradio-container button.primary {
+    background-color: Highlight !important;
+    color: HighlightText !important;
+    border-color: Highlight !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -545,6 +560,8 @@ time,
 }
 
 /* Japanese needs its own metrics; do not use thin Latin UI fallback glyphs. */
+html:lang(ja) body,
+html:lang(ja) .shell,
 html:lang(ja) .gradio-container {
   --font: 'Aurora Japanese', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
   --body-text-size: 14px;

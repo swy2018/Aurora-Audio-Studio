@@ -1,5 +1,5 @@
 {
-  "version": "2.3.0",
+  "version": "2.3.1",
   "models": [
     {
       "id": "ace-music-flash",
@@ -290,7 +290,7 @@
     {
       "id": "qwen3-forced-aligner",
       "name": "Qwen3 ForcedAligner 0.6B · 精确时间轴",
-      "nameEn": "Qwen3 ForcedAligner 0.6B · 精确时间轴",
+      "nameEn": "Qwen3 ForcedAligner 0.6B · Word-level alignment",
       "feature": "subtitles",
       "recommended": false,
       "mode": "download-only",

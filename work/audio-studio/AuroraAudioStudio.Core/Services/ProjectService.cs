@@ -13,14 +13,16 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
     private readonly object cacheGate = new();
     private readonly SemaphoreSlim writeGate = new(1, 1);
     private readonly Dictionary<string, (DateTime Written, long Length, AuroraProject Project)> documentCache = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly Dictionary<string, string> idPathIndex = new(StringComparer.Ordinal);
+    private string cachedProjectsRoot = "";
     public int RecoveryCount { get { lock (cacheGate) return recoveryPaths.Count; } }
     public IReadOnlyList<AuroraTemplate> Templates { get; } =
     [
-        new("music", "从文字开始创作", "生成完整歌曲或纯音乐", "music", "ace-step", "\uE8D6"),
+        new("music", "从文字开始创作", "生成完整歌曲或纯音乐", "music", "ace-music-flash", "\uE8D6"),
         new("voice", "制作一段配音", "设计音色、克隆声音并合成", "voice", "qwen3-tts-custom", "\uE720"),
         new("separation", "拆分一首混音", "分离人声、鼓、贝斯与伴奏", "separation", "roformer", "\uE9E9"),
         new("transcription", "把录音变成 MIDI", "默认使用 TransKun V2 识别钢琴演奏", "transcription", "transkun", "\uE70F"),
-        new("subtitles", "为视频生成字幕", "本地识别并输出时间轴字幕", "subtitles", "faster-whisper", "\uE8BA")
+        new("subtitles", "为视频生成字幕", "本地识别并输出时间轴字幕", "subtitles", "whisper-large-v3-turbo", "\uE8BA")
     ];
 
     public async Task<AuroraProject> CreateAsync(string feature, string sourcePath, string modelId, CancellationToken cancellationToken = default)
@@ -34,7 +36,7 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
             ModelId = modelId,
             SourceSha256 = await HashSourceAsync(sourcePath, cancellationToken)
         };
-        project.ModelVersion = catalog?.GetStates().FirstOrDefault(x => x.Id.Equals(modelId, StringComparison.OrdinalIgnoreCase))?.Version ?? "";
+        project.ModelVersion = catalog?.GetVersion(modelId) ?? "";
         project.Parameters["appVersion"] = productVersion;
         var safeName = string.Join("-", name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim();
         if (string.IsNullOrWhiteSpace(safeName)) safeName = "Aurora-Project";
@@ -45,6 +47,7 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
 
     public IReadOnlyList<AuroraProject> Recent(int count = 8)
     {
+        EnsureCacheRoot();
         if (!Directory.Exists(settings.Current.ProjectsRoot)) return [];
         // Enumeration already supplies timestamps and lengths; avoid a second filesystem stat per file.
         var directory = new DirectoryInfo(settings.Current.ProjectsRoot);
@@ -62,9 +65,46 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
             .OrderByDescending(x => x.UpdatedAt).Take(count).ToList();
     }
 
+    private void EnsureCacheRoot()
+    {
+        var currentRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.Current.ProjectsRoot));
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        lock (cacheGate)
+        {
+            if (string.Equals(cachedProjectsRoot, currentRoot, cmp)) return;
+            cachedProjectsRoot = currentRoot;
+            documentCache.Clear();
+            idPathIndex.Clear();
+        }
+    }
+
+    private bool IsUnderCurrentProjectsRoot(string filePath)
+    {
+        var currentRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.Current.ProjectsRoot)) + Path.DirectorySeparatorChar;
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return Path.GetFullPath(filePath).StartsWith(currentRoot, cmp);
+    }
+
     // Editing a returned record must not mutate the cached on-disk snapshot before Save succeeds.
-    public AuroraProject? Find(string id) => Recent(int.MaxValue).FirstOrDefault(x => x.Id == id) is { } project
-        ? JsonSerializer.Deserialize<AuroraProject>(JsonSerializer.Serialize(project, json), json) : null;
+    public AuroraProject? Find(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        EnsureCacheRoot();
+        string? indexedPath;
+        lock (cacheGate) idPathIndex.TryGetValue(id, out indexedPath);
+        if (!string.IsNullOrWhiteSpace(indexedPath))
+        {
+            if (IsUnderCurrentProjectsRoot(indexedPath) && File.Exists(indexedPath))
+            {
+                var fast = Load(new FileInfo(indexedPath));
+                if (fast is not null && fast.Id == id)
+                    return JsonSerializer.Deserialize<AuroraProject>(JsonSerializer.Serialize(fast, json), json);
+            }
+            lock (cacheGate) idPathIndex.Remove(id);
+        }
+        return Recent(int.MaxValue).FirstOrDefault(x => x.Id == id) is { } project
+            ? JsonSerializer.Deserialize<AuroraProject>(JsonSerializer.Serialize(project, json), json) : null;
+    }
 
     public void LinkSource(AuroraProject project, string sourcePath)
     {
@@ -120,23 +160,25 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
         finally { writeGate.Release(); }
     }
 
-    public async Task CompleteTaskAsync(string projectId, AuroraTaskRecord task)
+    public async Task<bool> CompleteTaskAsync(string projectId, AuroraTaskRecord task)
     {
         await writeGate.WaitAsync();
         try
         {
-        var project = Find(projectId);
-        if (project is null) return;
-        project.Parameters["preset"] = task.Preset;
-        project.Parameters["trackMode"] = task.TrackMode;
-        project.Parameters["sourceLanguage"] = task.SourceLanguage;
-        project.Parameters["device"] = task.Device;
-        if (task.InputInfo is not null) project.Parameters["inputAudio"] = JsonSerializer.Serialize(task.InputInfo);
-        project.UpdatedAt = DateTimeOffset.Now;
-        foreach (var path in ResolveArtifacts(task))
-            if (!project.Artifacts.Any(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
-                project.Artifacts.Add(new AuroraArtifact { Path = path, SourceTaskId = task.Id, Kind = task.Feature, CreatedAt = task.CompletedAt ?? DateTimeOffset.Now, Info = ArtifactValidator.Inspect(path) });
-        await SaveCoreAsync(project);
+            var project = Find(projectId);
+            if (project is null) return false;
+            var pathCmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            project.Parameters["preset"] = task.Preset;
+            project.Parameters["trackMode"] = task.TrackMode;
+            project.Parameters["sourceLanguage"] = task.SourceLanguage;
+            project.Parameters["device"] = task.Device;
+            if (task.InputInfo is not null) project.Parameters["inputAudio"] = JsonSerializer.Serialize(task.InputInfo);
+            project.UpdatedAt = DateTimeOffset.Now;
+            foreach (var path in ResolveArtifacts(task))
+                if (!project.Artifacts.Any(x => x.Path.Equals(path, pathCmp)))
+                    project.Artifacts.Add(new AuroraArtifact { Path = path, SourceTaskId = task.Id, Kind = task.Feature, CreatedAt = task.CompletedAt ?? DateTimeOffset.Now, Info = ArtifactValidator.Inspect(path) });
+            await SaveCoreAsync(project);
+            return true;
         }
         finally { writeGate.Release(); }
     }
@@ -156,9 +198,10 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
             // Task/result histories are append-only. A saved UI draft must not erase newer completions.
             if (ReadLatest(project) is { } latest)
             {
+                var pathCmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
                 foreach (var id in latest.TaskIds) if (!project.TaskIds.Contains(id)) project.TaskIds.Add(id);
                 foreach (var artifact in latest.Artifacts)
-                    if (!project.Artifacts.Any(a => a.Path.Equals(artifact.Path, StringComparison.Ordinal))) project.Artifacts.Add(artifact);
+                    if (!project.Artifacts.Any(a => a.Path.Equals(artifact.Path, pathCmp))) project.Artifacts.Add(artifact);
             }
             await SaveCoreAsync(project);
         }
@@ -184,7 +227,12 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
         var temp = project.FilePath + ".tmp-" + Guid.NewGuid().ToString("N");
         await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(project, json));
         File.Move(temp, project.FilePath, true);
-        lock (cacheGate) documentCache.Remove(project.FilePath);
+        lock (cacheGate)
+        {
+            documentCache.Remove(project.FilePath);
+            if (IsUnderCurrentProjectsRoot(project.FilePath)) idPathIndex[project.Id] = project.FilePath;
+            else idPathIndex.Remove(project.Id);
+        }
     }
 
     private AuroraProject? Load(FileInfo stamp)
@@ -203,7 +251,11 @@ public sealed class ProjectService(SettingsService settings, ModelCatalogService
                 recoveryPaths.Remove(path);
                 // Bound memory even for unusually large libraries; correctness never relies on caching.
                 if (documentCache.Count >= 12000) documentCache.Clear();
-                if (project is not null) documentCache[path] = (written, length, project);
+                if (project is not null)
+                {
+                    documentCache[path] = (written, length, project);
+                    if (IsUnderCurrentProjectsRoot(path)) idPathIndex[project.Id] = path;
+                }
             }
             return project;
         }

@@ -17,21 +17,29 @@ on:
         required: false
         default: ""
         type: string
+      allow_overwrite:
+        description: "Allow overwriting existing assets on the target GitHub Release (--clobber)"
+        required: false
+        default: false
+        type: boolean
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   build-macos-formal:
     name: Build, sign & notarize Apple Silicon macOS (Formal Only)
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: write
 
     steps:
       - name: Enforce formal-only policy for macOS
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          TAG="${{ inputs.tag }}"
+          TAG="$INPUT_TAG"
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::macOS builds are restricted to formal release tags (vX.Y.Z). Beta/prerelease tags ($TAG) are strictly disallowed."
             exit 1
@@ -40,23 +48,36 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       - name: Check out release tag
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ (!inputs.upload_to_release && inputs.dry_run_ref != '') && inputs.dry_run_ref || inputs.tag }}
           persist-credentials: false
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 10.0.302
+
+      - name: Verify project version matches release tag
+        shell: bash
+        run: |
+          CSPROJ_VERSION="$(dotnet msbuild work/audio-studio/AuroraAudioStudio.Mac/AuroraAudioStudio.Mac.csproj -getProperty:Version -nologo | tr -d '[:space:]')"
+          if [ "$CSPROJ_VERSION" != "$VERSION" ]; then
+            echo "::error::AuroraAudioStudio.Mac.csproj Version ($CSPROJ_VERSION) does not match tag version ($VERSION)."
+            exit 1
+          fi
 
       - name: Install Homebrew native audio toolchain
         run: |
           brew install uv ffmpeg sox git
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
 
-      - name: Run macOS unit tests
-        run: dotnet run --project work/audio-studio/AuroraAudioStudio.MacTests/AuroraAudioStudio.MacTests.csproj -c Release
+      - name: Run macOS unit, Python runtime, and Swift updater tests
+        run: |
+          dotnet run --project work/audio-studio/AuroraAudioStudio.MacTests/AuroraAudioStudio.MacTests.csproj -c Release
+          (cd work/audio-studio/AuroraAudioStudio.Mac/Runtime && python3 -B -m unittest test_source_updates test_result_bridge test_utility)
+          swiftc -DUPDATE_REPLACEMENT_TESTS work/audio-studio/AuroraAudioStudio.Mac/Runtime/install-update.swift -o "$RUNNER_TEMP/test-install-update"
+          "$RUNNER_TEMP/test-install-update" "$RUNNER_TEMP/update-replacement-tests"
 
       - name: Import Apple Developer ID certificate
         env:
@@ -120,17 +141,24 @@ jobs:
         if: ${{ inputs.upload_to_release }}
         env:
           GH_TOKEN: ${{ github.token }}
+          ALLOW_OVERWRITE: ${{ inputs.allow_overwrite }}
         run: |
-          gh release upload "$TAG" \
-            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg" \
-            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg.sha256" \
-            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip" \
-            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip.sha256" \
-            --clobber
+          UPLOAD_ARGS=(
+            "$TAG"
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg"
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-arm64.dmg.sha256"
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip"
+            "$OUT_DIR/Aurora-Audio-Studio-${VERSION}-macOS-Source.zip.sha256"
+          )
+          if [ "$ALLOW_OVERWRITE" = "true" ]; then
+            UPLOAD_ARGS+=(--clobber)
+          fi
+          gh release upload "${UPLOAD_ARGS[@]}"
 
-      - name: Clean up temporary keychain
+      - name: Clean up temporary signing material and keychain
         if: always()
         run: |
+          rm -f "$RUNNER_TEMP/cert.p12" || true
           if [ -n "${KEYCHAIN_PATH:-}" ]; then
             security delete-keychain "$KEYCHAIN_PATH" || true
           fi

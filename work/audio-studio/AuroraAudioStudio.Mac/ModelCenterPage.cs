@@ -12,6 +12,18 @@ public sealed partial class MainWindow
     private string modelFilter = "all";
     private int modelCompleted, modelTotal;
     private string modelActivity = "";
+    private Dictionary<string, MacModelStatus>? cachedMacModelStates;
+    private List<AuroraAudioStudio.Models.ModelState>? cachedMacModelDescriptions;
+    private string? cachedMacModelLanguage;
+    private string? cachedMacModelRoot;
+
+    private void InvalidateModelCenterCache()
+    {
+        cachedMacModelStates = null;
+        cachedMacModelDescriptions = null;
+        cachedMacModelLanguage = null;
+        cachedMacModelRoot = null;
+    }
 
     private string LocalizedModelHealth(string value)
     {
@@ -24,12 +36,19 @@ public sealed partial class MainWindow
     {
         var runtime = workspace.Runtime;
         var definitions = workspace.Catalog.Definitions;
-        var states = definitions.ToDictionary(m => m.Id, m => runtime.ModelStatus(m.Id));
-        var descriptions = workspace.Catalog.GetStates().Select(s => s with { Installed = states[s.Id].Installed }).ToList();
+        var currentLang = workspace.Settings.EffectiveLanguage();
+        var currentRoot = runtime.Root;
+        var hasFreshCache = cachedMacModelStates is not null
+            && cachedMacModelDescriptions is not null
+            && cachedMacModelLanguage == currentLang
+            && cachedMacModelRoot == currentRoot;
+        var states = hasFreshCache ? cachedMacModelStates! : new Dictionary<string, MacModelStatus>(StringComparer.OrdinalIgnoreCase);
+        var descriptions = hasFreshCache ? cachedMacModelDescriptions! : new List<AuroraAudioStudio.Models.ModelState>();
         var metadata = descriptions.ToDictionary(s => s.Id);
-        var pending = runtime.Models.Keys.Where(id => states[id].HasUpdate && states[id].Installed).ToArray();
+        var pending = hasFreshCache ? runtime.Models.Keys.Where(id => states.TryGetValue(id, out var st) && st.HasUpdate && st.Installed).ToArray() : [];
         var root = new Grid { Margin = new Thickness(28, 24), RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 14 };
-        var heading = VStack(Txt(L("创作引擎与模型"), 20, true), Txt(workspace.Catalog.FormatSummary(descriptions), 12)); heading.Spacing = 5;
+        var summaryText = Txt(hasFreshCache ? workspace.Catalog.FormatSummary(descriptions) : L("正在读取本地模型…"), 12);
+        var heading = VStack(Txt(L("创作引擎与模型"), 20, true), summaryText); heading.Spacing = 5;
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 16, RowSpacing = 12 };
         header.Children.Add(heading);
         var filters = new[] { "all", "installed", "default", "optional", "runnable", "managed", "repair", "music", "voice", "singing", "separation", "transcription", "subtitles" };
@@ -64,9 +83,41 @@ public sealed partial class MainWindow
         var scroll = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 2); root.Children.Add(scroll);
         filter.SelectionChanged += (_, _) => { if (filter.SelectedIndex >= 0) { modelFilter = filters[filter.SelectedIndex]; Fill(); } };
+        if (!hasFreshCache)
+        {
+            _ = Task.Run(() =>
+            {
+                var loadedStates = definitions.ToDictionary(m => m.Id, m => runtime.ModelStatus(m.Id), StringComparer.OrdinalIgnoreCase);
+                var loadedDescriptions = definitions.Select(m => workspace.Catalog.GetState(m) with { Installed = loadedStates[m.Id].Installed }).ToList();
+                return (loadedStates, loadedDescriptions);
+            }).ContinueWith(t =>
+            {
+                if (!t.IsCompletedSuccessfully) return;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    cachedMacModelStates = t.Result.loadedStates;
+                    cachedMacModelDescriptions = t.Result.loadedDescriptions;
+                    cachedMacModelLanguage = currentLang;
+                    cachedMacModelRoot = currentRoot;
+                    states = cachedMacModelStates;
+                    descriptions = cachedMacModelDescriptions;
+                    metadata = descriptions.ToDictionary(s => s.Id);
+                    var latestPending = runtime.Models.Keys.Where(id => states.TryGetValue(id, out var st) && st.HasUpdate && st.Installed).ToArray();
+                    summaryText.Text = workspace.Catalog.FormatSummary(descriptions);
+                    updateAll.Content = L("更新全部") + $" ({latestPending.Length})";
+                    updateAll.IsVisible = latestPending.Length > 0;
+                    Fill();
+                });
+            });
+        }
         void Fill()
         {
             list.Children.Clear();
+            if (states.Count == 0)
+            {
+                list.Children.Add(Txt(L("正在读取本地模型…"), 13));
+                return;
+            }
             foreach (var feature in MacWorkspace.Features)
             {
                 var items = definitions.Where(m => m.Feature == feature &&
@@ -110,13 +161,13 @@ public sealed partial class MainWindow
                     var secondary = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
                     rollback.HorizontalAlignment = uninstall.HorizontalAlignment = HorizontalAlignment.Stretch;
                     secondary.Children.Add(rollback); Grid.SetColumn(uninstall, 1); secondary.Children.Add(uninstall);
-                    var buttons = VStack(primary, secondary); buttons.Spacing = 8; buttons.Width = 176; buttons.VerticalAlignment = VerticalAlignment.Center;
-                    var card = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 24, RowSpacing = 12 };
+                    var buttons = VStack(primary, secondary); buttons.Spacing = 8; buttons.Width = 184; buttons.VerticalAlignment = VerticalAlignment.Center;
+                    var card = new Grid { ColumnDefinitions = new ColumnDefinitions("*,184"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 24, RowSpacing = 12 };
                     card.Children.Add(details); Grid.SetColumn(buttons, 1); card.Children.Add(buttons);
                     card.SizeChanged += (_, e) =>
                     {
                         var narrow = e.NewSize.Width < 620;
-                        card.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : GridLength.Auto;
+                        card.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(184);
                         Grid.SetColumnSpan(details, narrow ? 2 : 1); Grid.SetRow(buttons, narrow ? 1 : 0); Grid.SetColumn(buttons, narrow ? 0 : 1);
                         buttons.HorizontalAlignment = HorizontalAlignment.Left;
                     };

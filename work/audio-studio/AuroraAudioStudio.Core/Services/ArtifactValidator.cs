@@ -223,7 +223,7 @@ public static class ArtifactValidator
 
     private static ArtifactInfo ReadSubtitleText(string text)
     {
-        var blocks = Regex.Split(text.Trim().TrimStart('\uFEFF').Replace("\r\n", "\n"), @"\n[\t ]*\n");
+        var blocks = Regex.Split(text.TrimStart('\uFEFF').Trim().Replace("\r\n", "\n"), @"(?:\n[\t ]*){2,}");
         var ids = new HashSet<int>(); var previousStart = -1d; var duration = 0d;
         foreach (var block in blocks)
         {

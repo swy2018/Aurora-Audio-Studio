@@ -133,22 +133,32 @@ do {
     let backup = transaction.appendingPathComponent("previous.app")
     let mount = dmg.deletingLastPathComponent().appendingPathComponent("mount-\(identity)", isDirectory: true)
     try manager.createDirectory(at: mount, withIntermediateDirectories: true)
-    try run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-mountpoint", mount.path, dmg.path])
-    do {
-        let source = mount.appendingPathComponent("Aurora Audio Studio.app")
-        let sourceBuild = try verify(source)
-        if let rollbackBuild {
-            guard sourceBuild == rollbackBuild && sourceBuild < oldBuild else { throw fail("安装包与所选正式版不匹配。") }
-        } else {
-            guard sourceBuild > oldBuild else { throw fail("安装包不是更新的 Aurora 版本。") }
+    var mounted = false
+    defer {
+        if mounted {
+            if (try? run("/usr/bin/hdiutil", ["detach", mount.path])) == nil {
+                _ = try? run("/usr/bin/hdiutil", ["detach", "-force", mount.path])
+            }
         }
-        try run("/usr/bin/ditto", [source.path, staged.path])
-        _ = try verify(staged)
-    } catch {
-        _ = try? run("/usr/bin/hdiutil", ["detach", mount.path])
-        throw error
+        try? manager.removeItem(at: mount)
+        if let contents = try? manager.contentsOfDirectory(atPath: transaction.path), contents.isEmpty {
+            try? manager.removeItem(at: transaction)
+        }
     }
+    try run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-mountpoint", mount.path, dmg.path])
+    mounted = true
+    let source = mount.appendingPathComponent("Aurora Audio Studio.app")
+    let sourceBuild = try verify(source)
+    if let rollbackBuild {
+        guard sourceBuild == rollbackBuild && sourceBuild < oldBuild else { throw fail("安装包与所选正式版不匹配。") }
+    } else {
+        guard sourceBuild > oldBuild else { throw fail("安装包不是更新的 Aurora 版本。") }
+    }
+    try run("/usr/bin/ditto", [source.path, staged.path])
+    _ = try verify(staged)
     try run("/usr/bin/hdiutil", ["detach", mount.path])
+    mounted = false
+    try? manager.removeItem(at: mount)
     try manager.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true)
     try status(result, ["state": "ready"])
     let deadline = Date().addingTimeInterval(120)
@@ -160,7 +170,14 @@ do {
     guard try verify(target) == oldBuild else { throw fail("安装期间应用发生变化，已停止替换。") }
     let cleanupWarning = try replaceBundle(staged: staged, target: target, backup: backup) { _ = try verify($0) }
     try status(result, installedResult(rollback: rollbackBuild != nil, cleanupWarning: cleanupWarning))
-    try run("/usr/bin/open", [target.path])
+    do {
+        try run("/usr/bin/open", [target.path])
+    } catch {
+        var relaunchReport = installedResult(rollback: rollbackBuild != nil, cleanupWarning: cleanupWarning)
+        relaunchReport["state"] = "relaunch_failed"
+        relaunchReport["message"] = "应用已安装，但未能自动重新打开，请从应用程序目录手动启动 Aurora。\(error.localizedDescription)"
+        try? status(result, relaunchReport)
+    }
 } catch {
     if let report { try? status(report, ["state": "failed", "message": error.localizedDescription]) }
     if let originalApp, let originalPid, kill(originalPid, 0) != 0, manager.fileExists(atPath: originalApp.path) {

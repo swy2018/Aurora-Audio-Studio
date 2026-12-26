@@ -73,11 +73,49 @@ public sealed partial class MainWindow : Window
         };
         Closed += async (_, _) =>
         {
-            var maximized = AppWindow.Presenter is OverlappedPresenter current && current.State == OverlappedPresenterState.Maximized;
-            windowState.Save(new WindowState(normalWidth, normalHeight, maximized));
+            SaveWindowState();
+            (Application.Current as App)?.ReleaseSingleInstance();
             if (shutdown is null && RootFrame.Content is MainPage page)
                 try { await page.ShutdownAsync(); } catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
         };
+    }
+
+    public void SaveWindowState()
+    {
+        try
+        {
+            var maximized = AppWindow.Presenter is OverlappedPresenter current && current.State == OverlappedPresenterState.Maximized;
+            windowState.Save(new WindowState(normalWidth, normalHeight, maximized));
+        }
+        catch { }
+    }
+
+    public void ApplyTitleBarTheme(bool dark)
+    {
+        try
+        {
+            var titleBar = AppWindow.TitleBar;
+            if (titleBar is null) return;
+            titleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+            titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+            titleBar.ButtonForegroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 237, 246, 242)
+                : Windows.UI.Color.FromArgb(255, 19, 30, 26);
+            titleBar.ButtonInactiveForegroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 147, 169, 160)
+                : Windows.UI.Color.FromArgb(255, 80, 99, 90);
+            titleBar.ButtonHoverForegroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 255, 255, 255)
+                : Windows.UI.Color.FromArgb(255, 19, 30, 26);
+            titleBar.ButtonHoverBackgroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 34, 49, 44)
+                : Windows.UI.Color.FromArgb(255, 226, 241, 234);
+            titleBar.ButtonPressedForegroundColor = titleBar.ButtonHoverForegroundColor;
+            titleBar.ButtonPressedBackgroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 42, 59, 53)
+                : Windows.UI.Color.FromArgb(255, 213, 225, 218);
+        }
+        catch { }
     }
 
     public void BringToFront()

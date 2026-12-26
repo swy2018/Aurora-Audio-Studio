@@ -3,6 +3,21 @@ using AuroraAudioStudio.Models;
 
 namespace AuroraAudioStudio.Services;
 
+public enum WorkbenchCommitOutcome { Committed, Canceled, StorageFailed }
+
+public sealed record TaskCompletionSnapshot(
+    string Status,
+    string Stage,
+    double Progress,
+    string ProjectId,
+    string Device,
+    List<string> OutputFiles,
+    string OutputPath,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    bool WasCreated,
+    string? PreviousTerminalState);
+
 public sealed class TaskQueueService
 {
     private readonly SettingsService settings;
@@ -13,16 +28,20 @@ public sealed class TaskQueueService
     private readonly JsonSerializerOptions json = new() { WriteIndented = true };
     private DateTimeOffset lastProgressSave = DateTimeOffset.MinValue;
     private List<AuroraTaskRecord> items = [];
+    private Dictionary<string, string> workbenchTerminalStates = new(StringComparer.Ordinal);
     public List<AuroraTaskRecord> Items { get { lock (stateGate) return items.ToList(); } }
     public event EventHandler? Changed;
     public event EventHandler<AuroraTaskRecord>? ProgressChanged;
     private DateTimeOffset lastProgressNotification = DateTimeOffset.MinValue;
     private bool unreadState;
+    private bool terminalStateUnread;
+    private bool terminalStateDirty;
     private bool paused;
     public bool IsPaused { get { lock (stateGate) return paused; } }
     public string? StorageWarning { get; private set; }
     public bool HasPendingOperations { get { lock (stateGate) return cancellations.Count != 0; } }
     private string StatePath => Path.Combine(settings.AppDataRoot, "tasks.json");
+    private string TerminalStatePath => Path.Combine(settings.AppDataRoot, "workbench-terminal.json");
 
     public TaskQueueService(SettingsService settings)
     {
@@ -70,6 +89,11 @@ public sealed class TaskQueueService
     public Task<OperationResult> RetryAsync(AuroraTaskRecord task, Func<IProgress<TaskExecutionProgress>, CancellationToken, Task<OperationResult>> work)
         => RunAttemptAsync(task, work, retry: true);
 
+    private sealed class InlineProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
     private async Task<OperationResult> RunAttemptAsync(AuroraTaskRecord task, Func<IProgress<TaskExecutionProgress>, CancellationToken, Task<OperationResult>> work, bool retry)
     {
         using var cancellation = new CancellationTokenSource();
@@ -86,6 +110,10 @@ public sealed class TaskQueueService
                 task.Progress = 0;
                 task.Stage = "Queued";
                 task.Message = "";
+            }
+            else if (task.Status is AuroraTaskStates.Completed or AuroraTaskStates.Canceled or AuroraTaskStates.Preparing or AuroraTaskStates.Running)
+            {
+                return new(false, task.Status == AuroraTaskStates.Canceled ? "任务已取消。" : "此任务已在处理或已完成。", task.LogPath);
             }
             cancellations[task.Id] = (cancellation, null);
         }
@@ -105,7 +133,7 @@ public sealed class TaskQueueService
             Change(() => { cancellation.Token.ThrowIfCancellationRequested(); task.Status = AuroraTaskStates.Preparing; task.Stage = "正在准备模型与工作区"; task.StartedAt = DateTimeOffset.Now; task.Progress = .02; });
             cancellation.Token.ThrowIfCancellationRequested();
             if (!Change(() => { cancellation.Token.ThrowIfCancellationRequested(); task.Status = AuroraTaskStates.Running; task.Stage = "正在本机处理"; task.Progress = .03; })) throw new IOException(StorageWarning);
-            var progress = new Progress<TaskExecutionProgress>(value => Report(task, cancellation, value));
+            var progress = new InlineProgress<TaskExecutionProgress>(value => Report(task, cancellation, value));
             var result = await work(progress, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             lock (stateGate)
@@ -192,8 +220,13 @@ public sealed class TaskQueueService
         }
     }
 
+    private readonly object logFileGate = new();
+
     private void Report(AuroraTaskRecord task, CancellationTokenSource attempt, TaskExecutionProgress value)
     {
+        string? logPathToAppend = null;
+        string? logEntry = null;
+        bool shouldNotify = false;
         lock (stateGate)
         {
             if (!cancellations.TryGetValue(task.Id, out var current) || !ReferenceEquals(current.Source, attempt) || attempt.IsCancellationRequested) return;
@@ -205,7 +238,8 @@ public sealed class TaskQueueService
                 task.Message = value.LogLine.Length > 240 ? value.LogLine[..240] : value.LogLine;
                 if (!string.IsNullOrWhiteSpace(task.LogPath))
                 {
-                    try { File.AppendAllText(task.LogPath, $"{DateTime.Now:HH:mm:ss}  {value.LogLine}{Environment.NewLine}"); } catch { }
+                    logPathToAppend = task.LogPath;
+                    logEntry = $"{DateTime.Now:HH:mm:ss}  {value.LogLine}{Environment.NewLine}";
                 }
             }
             var now = DateTimeOffset.UtcNow;
@@ -213,10 +247,17 @@ public sealed class TaskQueueService
             if (now - lastProgressNotification >= TimeSpan.FromMilliseconds(250))
             {
                 lastProgressNotification = now;
+                shouldNotify = true;
             }
-            else return;
         }
-        ProgressChanged?.Invoke(this, task);
+        if (logPathToAppend is not null && logEntry is not null)
+        {
+            lock (logFileGate)
+            {
+                try { File.AppendAllText(logPathToAppend, logEntry); } catch { }
+            }
+        }
+        if (shouldNotify) ProgressChanged?.Invoke(this, task);
     }
 
     public Task CancelAsync(string id)
@@ -233,7 +274,11 @@ public sealed class TaskQueueService
             var task = items.FirstOrDefault(x => x.Id == id);
             if (task is not null && task.CanCancel && (task.WorkbenchInstance.Length > 0 || task.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Interrupted))
             {
-                task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now; TrimAndSave(); changed = true;
+                task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now;
+                var terminalOk = task.WorkbenchInstance.Length == 0 || RecordWorkbenchTerminalLocked(task.Id, AuroraTaskStates.Canceled);
+                var saved = TrimAndSave(trim: terminalOk);
+                if (!terminalOk && saved) StorageWarning = "任务终态索引暂时无法保存，请检查目录权限和磁盘空间。";
+                changed = true;
             }
         }
         if (changed) NotifyChanged();
@@ -247,38 +292,216 @@ public sealed class TaskQueueService
         return Task.WhenAll(ids.Select(CancelAsync));
     }
 
-    public void RegisterCompleted(AuroraTaskRecord task, IReadOnlyList<string> outputs)
+    public bool RebindProject(AuroraTaskRecord task, string projectId)
     {
+        if (string.IsNullOrWhiteSpace(projectId)) return false;
         lock (stateGate)
         {
-            if (task.WorkbenchInstance.Length > 0 && task.Status == AuroraTaskStates.Canceled) return;
-            task.Status = AuroraTaskStates.Completed; task.Progress = 1; task.Stage = "处理完成";
-            task.OutputFiles = outputs.ToList(); task.OutputPath = outputs.FirstOrDefault() ?? "";
-            task.StartedAt = task.CreatedAt; task.CompletedAt = DateTimeOffset.Now;
-            TrimAndSave();
+            var previous = task.ProjectId;
+            task.ProjectId = projectId;
+            if (!TrimAndSave())
+            {
+                task.ProjectId = previous;
+                return false;
+            }
         }
+        NotifyChanged();
+        return true;
+    }
+
+    public bool IsWorkbenchTaskCanceled(string taskId)
+    {
+        if (string.IsNullOrWhiteSpace(taskId)) return false;
+        lock (stateGate)
+        {
+            if (workbenchTerminalStates.TryGetValue(taskId, out var terminal) && terminal == AuroraTaskStates.Canceled) return true;
+            return items.FirstOrDefault(x => x.Id == taskId) is { Status: AuroraTaskStates.Canceled };
+        }
+    }
+
+    public WorkbenchCommitOutcome TryBeginWorkbenchCompletion(
+        string? taskId,
+        string projectId,
+        string title,
+        string feature,
+        string modelId,
+        IReadOnlyList<string> outputs,
+        string? device,
+        out AuroraTaskRecord? task,
+        out TaskCompletionSnapshot? snapshot)
+    {
+        task = null;
+        snapshot = null;
+        var logFolder = Path.Combine(settings.AppDataRoot, "TaskLogs");
+        try { Directory.CreateDirectory(logFolder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StorageWarning = "任务日志目录不可用，请检查保存位置后重试。";
+            NotifyChanged();
+            return WorkbenchCommitOutcome.StorageFailed;
+        }
+        lock (stateGate)
+        {
+            if (taskId is not null && workbenchTerminalStates.TryGetValue(taskId, out var persistedTerminal) && persistedTerminal == AuroraTaskStates.Canceled)
+                return WorkbenchCommitOutcome.Canceled;
+            var existing = items.FirstOrDefault(x => taskId is not null ? x.Id == taskId : x.ProjectId == projectId);
+            if (existing is not null && existing.Status == AuroraTaskStates.Canceled)
+            {
+                if (existing.WorkbenchInstance.Length > 0 || taskId is not null)
+                    RecordWorkbenchTerminalLocked(existing.Id, AuroraTaskStates.Canceled);
+                return WorkbenchCommitOutcome.Canceled;
+            }
+            if (existing is not null && (existing.Feature != feature || existing.ModelId != modelId))
+                return WorkbenchCommitOutcome.Canceled;
+            var created = existing is null;
+            var target = existing ?? new AuroraTaskRecord
+            {
+                Id = taskId ?? Guid.NewGuid().ToString("N"),
+                ProjectId = projectId,
+                Title = title,
+                Feature = feature,
+                InputPath = "",
+                ModelId = modelId,
+                LogPath = Path.Combine(logFolder, $"task-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log")
+            };
+            workbenchTerminalStates.TryGetValue(target.Id, out var prevTerminal);
+            snapshot = new TaskCompletionSnapshot(
+                target.Status,
+                target.Stage,
+                target.Progress,
+                target.ProjectId,
+                target.Device,
+                target.OutputFiles.ToList(),
+                target.OutputPath,
+                target.StartedAt,
+                target.CompletedAt,
+                created,
+                prevTerminal);
+            if (created) items.Insert(0, target);
+            target.ProjectId = projectId;
+            if (!string.IsNullOrWhiteSpace(device)) target.Device = device;
+            target.Status = AuroraTaskStates.Completed;
+            target.Progress = 1;
+            target.Stage = "处理完成";
+            target.OutputFiles = outputs.ToList();
+            target.OutputPath = outputs.FirstOrDefault() ?? "";
+            target.StartedAt ??= target.CreatedAt;
+            target.CompletedAt = DateTimeOffset.Now;
+            // Save without trimming history yet so a rollback never loses an evicted record or leaves target detached.
+            if (!TrimAndSave(trim: false))
+            {
+                RestoreSnapshotLocked(target, snapshot, persistTerminal: false);
+                snapshot = null;
+                return WorkbenchCommitOutcome.StorageFailed;
+            }
+            if ((target.WorkbenchInstance.Length > 0 || taskId is not null)
+                && !RecordWorkbenchTerminalLocked(target.Id, AuroraTaskStates.Completed))
+            {
+                RestoreSnapshotLocked(target, snapshot, persistTerminal: false);
+                TrimAndSave(trim: false);
+                snapshot = null;
+                return WorkbenchCommitOutcome.StorageFailed;
+            }
+            task = target;
+        }
+        NotifyChanged();
+        return WorkbenchCommitOutcome.Committed;
+    }
+
+    public void FinalizeWorkbenchCompletion()
+    {
+        lock (stateGate) TrimAndSave(trim: true);
         NotifyChanged();
     }
 
-    public bool ObserveWorkbench(string id, string feature, string model, int pid, string instance, long sequence, string status, string message)
+    public bool RollbackWorkbenchCompletion(AuroraTaskRecord task, TaskCompletionSnapshot snapshot)
+    {
+        bool saved;
+        lock (stateGate)
+        {
+            var terminalOk = RestoreSnapshotLocked(task, snapshot, persistTerminal: true);
+            var tasksOk = TrimAndSave(trim: false);
+            if (!terminalOk && tasksOk) StorageWarning = "任务终态索引暂时无法保存，请检查目录权限和磁盘空间。";
+            saved = terminalOk && tasksOk;
+        }
+        NotifyChanged();
+        return saved;
+    }
+
+    private bool RestoreSnapshotLocked(AuroraTaskRecord task, TaskCompletionSnapshot snapshot, bool persistTerminal)
+    {
+        if (snapshot.WasCreated)
+        {
+            items.Remove(task);
+        }
+        else
+        {
+            if (!items.Contains(task)) items.Insert(0, task);
+            task.Status = snapshot.Status;
+            task.Stage = snapshot.Stage;
+            task.Progress = snapshot.Progress;
+            task.ProjectId = snapshot.ProjectId;
+            task.Device = snapshot.Device;
+            task.OutputFiles = snapshot.OutputFiles.ToList();
+            task.OutputPath = snapshot.OutputPath;
+            task.StartedAt = snapshot.StartedAt;
+            task.CompletedAt = snapshot.CompletedAt;
+        }
+        if (snapshot.PreviousTerminalState is null) workbenchTerminalStates.Remove(task.Id);
+        else workbenchTerminalStates[task.Id] = snapshot.PreviousTerminalState;
+        return !persistTerminal || SaveTerminalStatesLocked();
+    }
+
+    public bool RegisterCompleted(AuroraTaskRecord task, IReadOnlyList<string> outputs, string? projectId = null, string? device = null)
+    {
+        lock (stateGate)
+        {
+            if (task.Status == AuroraTaskStates.Canceled) return false;
+            workbenchTerminalStates.TryGetValue(task.Id, out var prevTerminal);
+            var snapshot = new TaskCompletionSnapshot(
+                task.Status, task.Stage, task.Progress, task.ProjectId, task.Device,
+                task.OutputFiles.ToList(), task.OutputPath, task.StartedAt, task.CompletedAt, false, prevTerminal);
+            if (!string.IsNullOrWhiteSpace(projectId)) task.ProjectId = projectId;
+            if (!string.IsNullOrWhiteSpace(device)) task.Device = device;
+            task.Status = AuroraTaskStates.Completed; task.Progress = 1; task.Stage = "处理完成";
+            task.OutputFiles = outputs.ToList(); task.OutputPath = outputs.FirstOrDefault() ?? "";
+            task.StartedAt ??= task.CreatedAt; task.CompletedAt = DateTimeOffset.Now;
+            if (!TrimAndSave())
+            {
+                RestoreSnapshotLocked(task, snapshot, persistTerminal: false);
+                return false;
+            }
+            if (task.WorkbenchInstance.Length > 0) RecordWorkbenchTerminalLocked(task.Id, AuroraTaskStates.Completed);
+        }
+        NotifyChanged();
+        return true;
+    }
+
+    public bool ObserveWorkbench(string id, string feature, string model, int pid, string instance, long sequence, string status, string message, string? logPath = null)
     {
         lock (stateGate)
         {
             var task = items.FirstOrDefault(x => x.Id == id);
             if (task is null)
             {
+                if (workbenchTerminalStates.ContainsKey(id)) return false;
                 task = new AuroraTaskRecord { Id = id, Feature = feature, ModelId = model, Title = model,
                     WorkbenchPid = pid, WorkbenchInstance = instance, StartedAt = DateTimeOffset.Now,
-                    LogPath = Path.Combine(settings.LogsRoot, feature + ".log") };
+                    LogPath = !string.IsNullOrWhiteSpace(logPath) ? logPath : Path.Combine(settings.LogsRoot, feature + ".log") };
                 items.Insert(0, task);
             }
             if (task.WorkbenchInstance != instance || sequence <= task.WorkbenchSequence
                 || task.Status is AuroraTaskStates.Completed or AuroraTaskStates.Canceled or AuroraTaskStates.Interrupted) return false;
+            if (!string.IsNullOrWhiteSpace(logPath)) task.LogPath = logPath;
             task.WorkbenchSequence = sequence;
             task.Status = status == "failed" ? AuroraTaskStates.Failed : AuroraTaskStates.Running;
             task.Stage = status == "saving" ? "正在收录成品" : status == "failed" ? "需要处理" : "正在本机处理";
             task.Message = message;
-            if (status == "failed") task.CompletedAt = DateTimeOffset.Now;
+            if (status == "failed")
+            {
+                task.CompletedAt = DateTimeOffset.Now;
+                RecordWorkbenchTerminalLocked(task.Id, AuroraTaskStates.Failed);
+            }
             TrimAndSave();
         }
         NotifyChanged();
@@ -289,14 +512,75 @@ public sealed class TaskQueueService
     {
         lock (stateGate)
         {
+            var terminalOk = true;
             foreach (var task in items.Where(x => x.WorkbenchPid == pid && x.WorkbenchInstance.Length > 0 && x.CanCancel
                 && (instance is null || x.WorkbenchInstance == instance)))
             {
                 task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.CompletedAt = DateTimeOffset.Now;
+                if (!RecordWorkbenchTerminalLocked(task.Id, AuroraTaskStates.Canceled)) terminalOk = false;
             }
-            TrimAndSave();
+            var saved = TrimAndSave(trim: terminalOk);
+            if (!terminalOk && saved) StorageWarning = "任务终态索引暂时无法保存，请检查目录权限和磁盘空间。";
         }
         NotifyChanged();
+    }
+
+    private bool RecordWorkbenchTerminalLocked(string taskId, string status)
+    {
+        if (string.IsNullOrWhiteSpace(taskId)) return true;
+        workbenchTerminalStates[taskId] = status;
+        // Never evict Canceled entries; prune only excess non-canceled terminal records.
+        var nonCanceled = workbenchTerminalStates.Where(x => x.Value != AuroraTaskStates.Canceled).Select(x => x.Key).ToArray();
+        if (nonCanceled.Length > 2000)
+        {
+            foreach (var oldKey in nonCanceled.Take(nonCanceled.Length - 1500))
+                workbenchTerminalStates.Remove(oldKey);
+        }
+        return SaveTerminalStatesLocked();
+    }
+
+    private void LoadTerminalStatesLocked()
+    {
+        terminalStateUnread = false;
+        try
+        {
+            if (File.Exists(TerminalStatePath))
+            {
+                var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(TerminalStatePath));
+                if (loaded is null) throw new JsonException("Invalid terminal state file.");
+                workbenchTerminalStates = new Dictionary<string, string>(loaded, StringComparer.Ordinal);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            terminalStateUnread = true;
+            StorageWarning ??= "任务终态索引无法读取，原文件已保留。请检查保存目录权限。";
+        }
+    }
+
+    private bool SaveTerminalStatesLocked()
+    {
+        if (terminalStateUnread)
+        {
+            terminalStateDirty = true;
+            StorageWarning = "任务终态索引无法读取，为避免覆盖原记录已跳过写入。";
+            return false;
+        }
+        try
+        {
+            Directory.CreateDirectory(settings.AppDataRoot);
+            var temp = TerminalStatePath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(workbenchTerminalStates));
+            File.Move(temp, TerminalStatePath, true);
+            terminalStateDirty = false;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            terminalStateDirty = true;
+            StorageWarning = "任务终态索引暂时无法保存，请检查目录权限和磁盘空间。";
+            return false;
+        }
     }
 
     private static TaskCompletionSource CompletedSignal()
@@ -309,6 +593,8 @@ public sealed class TaskQueueService
     private void Load()
     {
         unreadState = false;
+        // Always load terminal states independently first so a tasks.json read failure can never overwrite them.
+        LoadTerminalStatesLocked();
         try
         {
             if (File.Exists(StatePath)) items = JsonSerializer.Deserialize<List<AuroraTaskRecord>>(File.ReadAllText(StatePath), json) ?? [];
@@ -326,6 +612,8 @@ public sealed class TaskQueueService
             }
             items = [];
         }
+        foreach (var task in items.Where(x => x.WorkbenchInstance.Length > 0 && x.Status is AuroraTaskStates.Completed or AuroraTaskStates.Canceled or AuroraTaskStates.Failed))
+            if (workbenchTerminalStates.TryAdd(task.Id, task.Status)) terminalStateDirty = true;
         foreach (var task in items.Where(x => x.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Preparing or AuroraTaskStates.Running))
         {
             task.Status = AuroraTaskStates.Interrupted;
@@ -358,19 +646,23 @@ public sealed class TaskQueueService
         Changed?.Invoke(this, EventArgs.Empty);
         return saved;
     }
-    private bool TrimAndSave()
+    private bool TrimAndSave(bool trim = true)
     {
         if (unreadState) return false;
-        var retained = items.Where(x => !x.CanCancel).OrderByDescending(x => x.CreatedAt)
-            .Take(Math.Clamp(settings.Current.TaskHistoryLimit, 20, 500));
-        items = items.Where(x => x.CanCancel).Concat(retained).OrderByDescending(x => x.CreatedAt).ToList();
+        if (terminalStateDirty && !terminalStateUnread) SaveTerminalStatesLocked();
+        if (trim && !terminalStateDirty && !terminalStateUnread)
+        {
+            var retained = items.Where(x => !x.CanCancel).OrderByDescending(x => x.CreatedAt)
+                .Take(Math.Clamp(settings.Current.TaskHistoryLimit, 20, 500));
+            items = items.Where(x => x.CanCancel).Concat(retained).OrderByDescending(x => x.CreatedAt).ToList();
+        }
         try
         {
             Directory.CreateDirectory(settings.AppDataRoot);
             var temp = StatePath + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(items, json));
             File.Move(temp, StatePath, true);
-            StorageWarning = null;
+            if (!terminalStateUnread && !terminalStateDirty) StorageWarning = null;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

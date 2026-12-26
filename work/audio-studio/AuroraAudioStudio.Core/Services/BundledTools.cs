@@ -65,7 +65,7 @@ public static class BundledTools
     private static void SetGitConfig(ProcessStartInfo info, string key, string value)
     {
         info.Environment.TryGetValue("GIT_CONFIG_COUNT", out var existing);
-        var count = string.IsNullOrEmpty(existing) ? 0 : int.Parse(existing, System.Globalization.CultureInfo.InvariantCulture);
+        var count = int.TryParse(existing, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : 0;
         for (var index = count - 1; index >= 0; index--)
             if (info.Environment.TryGetValue("GIT_CONFIG_KEY_" + index, out var configured) && string.Equals(configured, key, StringComparison.OrdinalIgnoreCase))
             {

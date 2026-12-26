@@ -53,15 +53,30 @@ public sealed partial class MainWindow
             taskActions.Children.Add(openFolder);
             taskActions.Children.Add(ActionButton(L("查看日志"), () => File.Exists(task.LogPath)
                 ? OpenPathAsync(task.LogPath) : MessageAsync(task.Title, task.Message)));
-            if (task.CanRetry && workspace.Engines.IsAvailable(task.ModelId)) taskActions.Children.Add(ActionButton("重试", async () =>
+            if (task.CanRetry && workspace.Engines.IsAvailable(task.ModelId)) taskActions.Children.Add(ActionButton(L("重试"), async () =>
             {
-                if (modelOperation is not null) throw new InvalidOperationException("请先等待模型维护完成。");
+                if (modelOperation is not null) throw new InvalidOperationException(L("请先等待模型维护完成。"));
                 RequireIdleStudios();
                 var result = await workspace.RetryTaskAsync(task);
                 if (!result.Success) status.Text = workspace.Localization.Translate(result.Message);
                 RenderPage();
             }));
-            if (task.CanCancel) taskActions.Children.Add(ActionButton(workspace.Localization.Translate("取消"), () => workspace.Queue.CancelAsync(task.Id)));
+            if (task.CanCancel) taskActions.Children.Add(ActionButton(workspace.Localization.Translate("取消"), async () =>
+            {
+                if (!string.IsNullOrEmpty(task.WorkbenchInstance))
+                {
+                    if (!await ConfirmAsync(L("cancelWorkbenchTask"), L("cancelWorkbenchTaskBody"), L("cancelWorkbenchTask"))) return;
+                    if (modelStudios.TryGetValue(task.Feature, out var studio) && studio.Connection?.Instance == task.WorkbenchInstance)
+                    {
+                        studio.Dispose();
+                        studio.Reset();
+                    }
+                    workspace.Queue.CancelWorkbench(task.WorkbenchPid, task.WorkbenchInstance);
+                    RenderPage();
+                    return;
+                }
+                await workspace.Queue.CancelAsync(task.Id);
+            }));
             if (taskActions.Children.Count > 0) item.Children.Add(taskActions);
             content.Children.Add(Panel(item));
         }
@@ -117,19 +132,23 @@ public sealed partial class MainWindow
     {
         ArtifactValidator.Validate(source);
         if (new FileInfo(source).Length > 2 * 1024 * 1024) throw new InvalidDataException(L("字幕超过 2 MB，请使用外部编辑器打开。"));
-        var editor = new TextBox { Text = await File.ReadAllTextAsync(source), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 320 };
+        var originalText = await File.ReadAllTextAsync(source);
+        var editor = new TextBox { Text = originalText, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 320 };
         var dialog = new Window { Title = L("编辑字幕"), Width = 820, Height = 650, Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var message = Txt(L("subtitleEditHelp"), 12);
+        async Task<string?> SaveCopyAsync()
+        {
+            ArtifactExport.ValidateSubtitleEdit(source, editor.Text ?? "");
+            var folders = await dialog.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = L("保存副本"), AllowMultiple = false });
+            if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return null;
+            var destination = await ArtifactExport.CopyAsync(source, folder, editor.Text);
+            message.Text = workspace.Localization.Format("artifactExported", destination);
+            originalText = editor.Text ?? "";
+            return destination;
+        }
         var save = ActionButton(L("保存副本"), async () =>
         {
-            try
-            {
-                ArtifactExport.ValidateSubtitleEdit(source, editor.Text ?? "");
-                var folders = await dialog.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = L("保存副本"), AllowMultiple = false });
-                if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
-                var destination = await ArtifactExport.CopyAsync(source, folder, editor.Text);
-                message.Text = workspace.Localization.Format("artifactExported", destination);
-            }
+            try { await SaveCopyAsync(); }
             catch (Exception ex) { message.Text = L(ex.Message); }
         });
         var layout = new Grid { Margin = new Thickness(20), RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"), RowSpacing = 12 };
@@ -137,11 +156,55 @@ public sealed partial class MainWindow
         var actions = Row(save);
         if (workspace.Runtime.IsInstalled("subtitle-edit")) actions.Children.Add(ActionButton("Subtitle Edit", async () =>
         {
-            await OpenSubtitleEditAsync(source);
+            var target = source;
+            if (!string.Equals(editor.Text ?? "", originalText, StringComparison.Ordinal))
+            {
+                var decision = await ShowThreeChoiceDialogAsync(
+                    dialog,
+                    "Subtitle Edit",
+                    L("字幕已修改，打开 Subtitle Edit 前是否先保存副本？"),
+                    L("保存副本并打开"),
+                    L("直接打开原文件"),
+                    text["cancel"]);
+                if (decision == 0) return;
+                if (decision == 1)
+                {
+                    try
+                    {
+                        var savedCopy = await SaveCopyAsync();
+                        if (savedCopy is null) return;
+                        target = savedCopy;
+                    }
+                    catch (Exception ex) { message.Text = L(ex.Message); return; }
+                }
+            }
+            await OpenSubtitleEditAsync(target);
             dialog.Close();
         }));
         Grid.SetRow(message, 2); layout.Children.Add(message); Grid.SetRow(actions, 3); layout.Children.Add(actions);
         dialog.Content = layout; await dialog.ShowDialog(this);
+    }
+
+    private async Task<int> ShowThreeChoiceDialogAsync(Window owner, string title, string body, string primary, string secondary, string cancel)
+    {
+        var result = 0;
+        var prompt = new Window
+        {
+            Title = title, Width = 460, SizeToContent = SizeToContent.Height, CanResize = false,
+            Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var primaryBtn = new Button { Content = primary, Background = Accent, Foreground = Brushes.White };
+        primaryBtn.Click += (_, _) => { result = 1; prompt.Close(); };
+        var secondaryBtn = new Button { Content = secondary };
+        secondaryBtn.Click += (_, _) => { result = 2; prompt.Close(); };
+        var cancelBtn = new Button { Content = cancel };
+        cancelBtn.Click += (_, _) => { result = 0; prompt.Close(); };
+        var stack = new StackPanel { Margin = new Thickness(20), Spacing = 14 };
+        stack.Children.Add(Txt(body, 14));
+        stack.Children.Add(Row(primaryBtn, secondaryBtn, cancelBtn));
+        prompt.Content = stack;
+        await prompt.ShowDialog(owner);
+        return result;
     }
 
     private async Task OpenSubtitleEditAsync(string source)
@@ -171,7 +234,7 @@ public sealed partial class MainWindow
         var tracks = stems.Select(p => new StemTrack(Path.GetFileNameWithoutExtension(p), server.AddFile(p, StemMixerHtml.MimeType(p)))).ToArray();
         var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
         var title = Path.GetFileName(Path.GetDirectoryName(path) ?? path);
-        var pageUri = server.AddPage(StemMixerHtml.Render(title, tracks, dark, workspace.Settings.Current.Language));
+        var pageUri = server.AddPage(StemMixerHtml.Render(title, tracks, dark, workspace.Settings.EffectiveLanguage()));
         var view = new StudioWebView();
         view.NavigationStarted += (_, e) => e.Cancel = !server.Owns(e.Request);
         view.NewWindowRequested += (_, e) => e.Handled = true;
@@ -188,7 +251,7 @@ public sealed partial class MainWindow
         { await EditSubtitlesAsync(path); return; }
         if (Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi")
         {
-            var midiDialog = new Window { Title = text["previewFile"], Width = 560, Height = 280, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            var midiDialog = new Window { Title = text["previewFile"], Width = 560, Height = 280, Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var close = ActionButton(text["ok"], () => { midiDialog.Close(); return Task.CompletedTask; });
             midiDialog.Content = new StackPanel { Margin = new Thickness(24), Spacing = 18, Children = {
                 Txt(Path.GetFileName(path), 20, true),
@@ -201,12 +264,12 @@ public sealed partial class MainWindow
             return;
         }
         using var server = new LocalWorkbenchServer();
-        var audio = server.AddFile(path, "audio/wav");
-        var html = "<!doctype html><meta charset='utf-8'><style>body{font:16px system-ui;padding:26px;color:#17241f}h3{overflow-wrap:anywhere}audio{width:100%}</style><h3>" + WebUtility.HtmlEncode(displayName ?? Path.GetFileName(path)) + "</h3><audio controls src='" + audio.AbsoluteUri + "'></audio>";
+        var audio = server.AddFile(path, StemMixerHtml.MimeType(path));
+        var html = "<!doctype html><meta charset='utf-8'><style>body{margin:0;font:16px system-ui;padding:26px;background:" + CssColor(Surface) + ";color:" + CssColor(Ink) + "}h3{overflow-wrap:anywhere}audio{width:100%}</style><h3>" + WebUtility.HtmlEncode(displayName ?? Path.GetFileName(path)) + "</h3><audio controls src='" + audio.AbsoluteUri + "'></audio>";
         var view = new StudioWebView { Source = server.AddPage(html) };
         view.NavigationStarted += (_, e) => e.Cancel = !server.Owns(e.Request);
         view.NewWindowRequested += (_, e) => e.Handled = true;
-        var dialog = new Window { Title = text["previewFile"], Width = 580, Height = 250, Content = view, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Window { Title = text["previewFile"], Width = 580, Height = 250, Background = Surface, Foreground = Ink, Content = view, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         await dialog.ShowDialog(this);
     }
 
@@ -217,8 +280,8 @@ public sealed partial class MainWindow
             Txt(".NET " + Environment.Version), Txt(text["healthEngines"] + " · " + workspace.Runtime.Models.Keys.Count(workspace.Runtime.IsReady)), Txt(workspace.Settings.AppDataRoot, 12))));
         content.Children.Add(Panel(VStack(Txt(text["workbenchCheck"], 20, true), Txt(text["checkHint"]),
             ActionButton(text["checkOpen"], () => { Navigate("workbench"); return Task.CompletedTask; }, "workbench-check"))));
-        content.Children.Add(Row(ActionButton("打开引擎日志", () => OpenPathAsync(Path.Combine(workspace.Settings.AppDataRoot, "EngineLogs"))),
-        ActionButton("检查全部已安装模型", async () =>
+        content.Children.Add(Row(ActionButton(L("打开引擎日志"), () => OpenPathAsync(Path.Combine(workspace.Settings.AppDataRoot, "EngineLogs"))),
+        ActionButton(L("检查全部已安装模型"), async () =>
         {
             await ModelBatchAsync("check");
         }), ActionButton(text["diagnostics"], ExportDiagnosticsAsync)));
@@ -243,12 +306,46 @@ public sealed partial class MainWindow
         status.Text = workspace.Localization.Format("artifactExported", file.Name);
     }
 
-    private Control AboutPage() => Scroll(Panel(VStack(Txt("Aurora Audio Studio", 30, true), Txt(CurrentMacVersion + " · Apple Silicon", 14),
-        Txt(text["aboutBody"]), Rule(), Txt(text["aboutScope"]), Txt("GPL-3.0-only · Noto Sans JP / SIL OFL 1.1", 12),
-        ActionButton(L("检查程序更新"), () => CheckAppUpdateAsync(true)),
-        ActionButton(L("rollbackApp"), () => CheckAppUpdateAsync(true, rollback: true), "rollback-app"),
-        Txt(L("rollbackHint"), 12),
-        ActionButton(text["openFolder"] + " · Licenses", () => OpenPathAsync(Path.Combine(AppContext.BaseDirectory, "Licenses"))))));
+    private Control AboutPage()
+    {
+        var summary = ReleaseNotesCatalog.CurrentAndRecent(CurrentMacVersion, workspace.Settings.EffectiveLanguage(), 1).FirstOrDefault()?.Body ?? "";
+        var actions = Row(
+            ActionButton(L("检查程序更新"), () => CheckAppUpdateAsync(true)),
+            ActionButton(L("更新日志"), ShowReleaseNotesAsync),
+            ActionButton(L("反馈问题 / 建议"), () =>
+            {
+                var info = new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+                info.ArgumentList.Add("https://github.com/swy2018/Aurora-Audio-Studio/issues/new/choose");
+                System.Diagnostics.Process.Start(info)?.Dispose();
+                return Task.CompletedTask;
+            }),
+            ActionButton(text["openFolder"] + " · Licenses", () => OpenPathAsync(Path.Combine(AppContext.BaseDirectory, "Licenses"))));
+        return Scroll(Panel(VStack(Txt("Aurora Audio Studio", 30, true), Txt(CurrentMacVersion + " · Apple Silicon", 14),
+            Txt(text["aboutBody"]), Rule(), Txt(L("更新日志"), 18, true), Txt(summary, 13), Rule(), Txt(text["aboutScope"]),
+            Txt("GPL-3.0-only · Noto Sans JP / SIL OFL 1.1", 12),
+            actions,
+            ActionButton(L("rollbackApp"), () => CheckAppUpdateAsync(true, rollback: true), "rollback-app"),
+            Txt(L("rollbackHint"), 12))));
+    }
+
+    private async Task ShowReleaseNotesAsync()
+    {
+        var notes = ReleaseNotesCatalog.CurrentAndRecent(CurrentMacVersion, workspace.Settings.EffectiveLanguage());
+        var list = VStack();
+        list.Spacing = 16;
+        foreach (var note in notes)
+        {
+            var head = Row(Txt($"Aurora {note.Version}", 18, true), Txt(note.Date, 12));
+            if (note.IsCurrent)
+                head.Children.Add(new Border { Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(7), Background = AccentSoft, Child = Txt(L("currentVersion"), 11, true) });
+            list.Children.Add(VStack(head, Txt(note.Body, 13)));
+        }
+        var dialog = new Window { Title = L("releaseNotesTitle"), Width = 620, Height = 560, MinWidth = 420, Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var close = ActionButton(L("close"), () => { dialog.Close(); return Task.CompletedTask; });
+        dialog.Content = new Grid { Margin = new Thickness(24), RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 16,
+            Children = { new ScrollViewer { Content = list }, new Border { [Grid.RowProperty] = 1, HorizontalAlignment = HorizontalAlignment.Right, Child = close } } };
+        await dialog.ShowDialog(this);
+    }
 
     private void ShowWorkbench()
     {
@@ -260,7 +357,7 @@ public sealed partial class MainWindow
         var html = """
             <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
-            @font-face{font-family:Noto;src:url('FONT_URI')}*{box-sizing:border-box}body{margin:0;padding:32px;color:#17241f;background:#fff;font:15px -apple-system,'PingFang SC',sans-serif}html:lang(ja-JP) body{font-family:Noto,sans-serif}h1{font-size:25px;margin:0 0 12px}p{color:#5f7169;line-height:1.7}label{display:block;margin:22px 0 9px;font-weight:600}textarea{width:100%;min-height:145px;border:1px solid #cfe0d8;border-radius:9px;padding:14px;font:inherit;resize:vertical}button{padding:12px 20px;background:#165f4d;color:white;border:0;border-radius:8px;font:inherit;margin:14px 0}audio{display:block;width:100%;margin:20px 0}input{font:inherit}#reply{padding:16px;background:#eaf6f1;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+            @font-face{font-family:Noto;src:url('FONT_URI')}*{box-sizing:border-box}body{margin:0;padding:32px;color:INK_COLOR;background:SURFACE_COLOR;font:15px -apple-system,'PingFang SC',sans-serif}html:lang(ja-JP) body{font-family:Noto,sans-serif}h1{font-size:25px;margin:0 0 12px}p{color:MUTED_COLOR;line-height:1.7}label{display:block;margin:22px 0 9px;font-weight:600}textarea{width:100%;min-height:145px;border:1px solid LINE_COLOR;border-radius:9px;padding:14px;background:CANVAS_COLOR;color:INK_COLOR;font:inherit;resize:vertical}button{padding:12px 20px;background:ACCENT_COLOR;color:ON_ACCENT_COLOR;border:0;border-radius:8px;font:inherit;margin:14px 0}audio{display:block;width:100%;margin:20px 0}input{font:inherit}#reply{padding:16px;background:ACCENT_SOFT_COLOR;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
             </style></head><body><h1 id="heading"></h1><p id="hint"></p><label id="inputLabel" for="draft"></label><textarea id="draft"></textarea><button id="send"></button><div id="reply" role="status"></div><label id="audioLabel" for="file"></label><button id="file"></button><span id="fileName"></span><audio id="audio" controls></audio>
             <script>
             window.setLanguage=function(t){document.documentElement.lang=t.language;heading.textContent=t.heading;hint.textContent=t.hint;inputLabel.textContent=t.input;send.textContent=t.send;audioLabel.textContent=t.audio;file.textContent=t.choose};
@@ -269,7 +366,15 @@ public sealed partial class MainWindow
             window.receive=function(value){reply.textContent=value};
             file.onclick=()=>invokeCSharpAction(JSON.stringify({kind:'pick-audio'}));window.loadAudio=function(url,name){audio.pause();audio.src=url;fileName.textContent=name};
             </script></body></html>
-            """.Replace("FONT_URI", fontUri.AbsoluteUri, StringComparison.Ordinal);
+            """.Replace("FONT_URI", fontUri.AbsoluteUri, StringComparison.Ordinal)
+            .Replace("INK_COLOR", CssColor(Ink), StringComparison.Ordinal)
+            .Replace("SURFACE_COLOR", CssColor(Surface), StringComparison.Ordinal)
+            .Replace("MUTED_COLOR", CssColor(Muted), StringComparison.Ordinal)
+            .Replace("LINE_COLOR", CssColor(Line), StringComparison.Ordinal)
+            .Replace("CANVAS_COLOR", CssColor(Canvas), StringComparison.Ordinal)
+            .Replace("ACCENT_COLOR", CssColor(Accent), StringComparison.Ordinal)
+            .Replace("ON_ACCENT_COLOR", CssColor(OnAccent), StringComparison.Ordinal)
+            .Replace("ACCENT_SOFT_COLOR", CssColor(AccentSoft), StringComparison.Ordinal);
         workbench = new NativeWebView();
         var hostStatus = Txt(text["webLoading"], 12);
         Uri? previousAudio = null;

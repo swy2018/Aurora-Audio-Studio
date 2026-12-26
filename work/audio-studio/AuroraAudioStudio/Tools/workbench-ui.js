@@ -23,9 +23,13 @@
   for (const [source, translations] of Object.entries(data)) {
     lookup.set(source.trim(), translations[index]);
     for (const text of translations) if (text) lookup.set(text.trim(), translations[index]);
-    for (const text of [source, ...translations]) if (text.includes('{0}')) {
-      const escape = part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      patterns.push([new RegExp('^' + text.trim().split('{0}').map(escape).join('(.+?)') + '$'), translations[index]]);
+    for (const text of [source, ...translations]) {
+      const placeholder = text.includes('{0}') ? '{0}' : text.includes('{n}') ? '{n}' : null;
+      if (placeholder) {
+        const escape = part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const target = translations[index].replaceAll('{n}', '{0}');
+        patterns.push([new RegExp('^' + text.trim().split(placeholder).map(escape).join('(.+?)') + '$'), target]);
+      }
     }
   }
   function translate(text) {

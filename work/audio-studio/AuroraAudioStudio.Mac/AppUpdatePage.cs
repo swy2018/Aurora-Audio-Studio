@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         try
         {
             status.Text = workspace.Localization.Get("updateChecking");
-            var updater = new MacAppUpdater(appUpdateClient, workspace.Settings.UpdatesRoot, CurrentMacVersion, L, workspace.Settings.Current.AppUpdateChannel);
+            var updater = new MacAppUpdater(appUpdateClient, workspace.Settings.UpdatesRoot, CurrentMacVersion, L, "stable");
             var update = await updater.CheckAsync(cancellation.Token, rollback);
             status.Text = update.Message;
             if (!update.UpdateAvailable || update.InstallerUrl is null || update.ChecksumUrl is null)
@@ -64,8 +64,9 @@ public sealed partial class MainWindow
                     if (File.Exists(report))
                     {
                         using var result = JsonDocument.Parse(await File.ReadAllTextAsync(report, preparing.Token));
-                        var state = result.RootElement.GetProperty("state").GetString();
-                        if (state == "failed") throw new IOException(result.RootElement.GetProperty("message").GetString());
+                        var state = result.RootElement.TryGetProperty("state", out var stateEl) ? stateEl.GetString() : null;
+                        if (state == "failed")
+                            throw new IOException(result.RootElement.TryGetProperty("message", out var msgEl) ? msgEl.GetString() ?? L("更新失败") : L("更新失败"));
                         if (state == "ready")
                         {
                             if (modelOperation is not null || utilityRunning.Count > 0 || workspace.Queue.Items.Any(t => t.CanCancel)
@@ -103,15 +104,28 @@ public sealed partial class MainWindow
     {
         var pointer = Path.Combine(workspace.Settings.UpdatesRoot, "pending-install.txt");
         if (!File.Exists(pointer)) return;
-        var report = Path.GetFullPath((await File.ReadAllTextAsync(pointer)).Trim());
-        if (!report.StartsWith(Path.GetFullPath(workspace.Settings.UpdatesRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(report))
-            throw new IOException("更新结果记录无效，请检查 Updates 目录。");
+        var rawReport = (await File.ReadAllTextAsync(pointer)).Trim();
+        var updatesRootFull = Path.GetFullPath(workspace.Settings.UpdatesRoot) + Path.DirectorySeparatorChar;
+        string report;
+        try { report = Path.GetFullPath(rawReport); }
+        catch
+        {
+            File.Move(pointer, pointer + ".invalid-" + Guid.NewGuid().ToString("N"));
+            return;
+        }
+        if (!report.StartsWith(updatesRootFull, StringComparison.Ordinal) || !File.Exists(report))
+        {
+            File.Move(pointer, pointer + ".stale-" + Guid.NewGuid().ToString("N"));
+            return;
+        }
         using var result = JsonDocument.Parse(await File.ReadAllTextAsync(report));
-        var state = result.RootElement.GetProperty("state").GetString();
+        var state = result.RootElement.TryGetProperty("state", out var stateEl) ? stateEl.GetString() : null;
         if (state == "ready") return;
         File.Move(pointer, pointer + ".handled-" + Guid.NewGuid().ToString("N"));
-        await MessageAsync(L("程序更新"), state == "installed"
-            ? workspace.Localization.Get("appInstallComplete") + (result.RootElement.TryGetProperty("cleanupWarning", out var warning) ? "\n" + warning.GetString() : "")
-            : L("更新未完成：") + result.RootElement.GetProperty("message").GetString());
+        var msg = result.RootElement.TryGetProperty("message", out var msgEl) ? msgEl.GetString() ?? "" : "";
+        var warningText = result.RootElement.TryGetProperty("cleanupWarning", out var warning) ? "\n" + warning.GetString() : "";
+        await MessageAsync(L("程序更新"), state is "installed" or "relaunch_failed"
+            ? workspace.Localization.Get("appInstallComplete") + (string.IsNullOrWhiteSpace(msg) ? "" : "\n" + msg) + warningText
+            : L("更新未完成：") + (string.IsNullOrWhiteSpace(msg) ? state ?? "" : msg));
     }
 }

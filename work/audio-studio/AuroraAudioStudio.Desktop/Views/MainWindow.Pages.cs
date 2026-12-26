@@ -104,8 +104,10 @@ public sealed partial class MainWindow
     {
         var langs = new[] { "zh-CN", "zh-TW", "en-US", "ja-JP" };
         var langBox = new ComboBox { ItemsSource = langs, SelectedIndex = Math.Max(0, Array.IndexOf(langs, workspace.Settings.Current.Language)), Width = 220 };
-        var themes = new[] { "System", "Light", "Dark" };
-        var themeBox = new ComboBox { ItemsSource = themes, SelectedIndex = Math.Max(0, Array.IndexOf(themes, workspace.Settings.Current.Theme)), Width = 220 };
+        var themes = new[] { "system", "light", "dark" };
+        var themeLabels = new[] { workspace.L("跟随系统"), workspace.L("浅色"), workspace.L("深色") };
+        var currentTheme = (workspace.Settings.Current.Theme ?? "system").ToLowerInvariant();
+        var themeBox = new ComboBox { ItemsSource = themeLabels, SelectedIndex = Math.Max(0, Array.IndexOf(themes, currentTheme)), Width = 220 };
         var localAiBox = new TextBox { Text = workspace.Settings.Current.LocalAiRoot, Width = 460 };
         var outputBox = new TextBox { Text = workspace.Settings.Current.OutputRoot, Width = 460 };
         var safeModeBox = new CheckBox { Content = workspace.L("安全模式"), IsChecked = workspace.Settings.Current.SafeMode };

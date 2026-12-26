@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
+import time
 import uuid
 
 
@@ -14,7 +15,26 @@ def is_result_audio(label, streaming=False):
     if streaming:
         return False
     label = (label or "").lower()
-    return any(word in label for word in ("output audio", "generated", "synthesized", "生成音乐", "生成音樂", "生成的音乐", "生成的音樂", "生成音频", "生成結果", "生成结果", "合成结果", "完整输出"))
+    return any(word in label for word in (
+        "output audio",
+        "generated",
+        "synthesized",
+        "生成音乐",
+        "生成音樂",
+        "生成的音乐",
+        "生成的音樂",
+        "生成音频",
+        "生成結果",
+        "生成结果",
+        "合成结果",
+        "完整输出",
+        "生成された音楽",
+        "生成された音声",
+        "生成音声",
+        "合成音声",
+        "生成オーディオ",
+        "出力音声",
+    ))
 
 
 def install_identity_bridge(gr):
@@ -56,8 +76,17 @@ def install_bridge():
         receipts = Path(os.environ["AURORA_RESULT_RECEIPTS"])
         receipts.mkdir(parents=True, exist_ok=True)
         pending = receipts / (receipt["id"] + ".tmp")
+        target = receipts / (receipt["id"] + ".json")
         pending.write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
-        pending.replace(receipts / (receipt["id"] + ".json"))
+        for attempt in range(5):
+            try:
+                pending.replace(target)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+
     if os.environ.get("AURORA_MODEL_ID") == "seed-vc":
         original_interface = gr.Interface.__init__
 

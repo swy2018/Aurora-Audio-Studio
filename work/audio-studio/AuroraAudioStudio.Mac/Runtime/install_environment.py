@@ -84,9 +84,10 @@ def install(root, family, repair=False, update_source=False):
             if family == "ace":
                 args += [str(root / "sources/ace-step"), "torch==2.10.0", "torchaudio==2.10.0", "torchvision==0.25.0"]
             elif family == "seed":
-                requirements = (root / "sources/seed-vc/requirements-mac.txt").read_text().splitlines()
-                # The upstream Mac file still includes CUDA indexes and nightly torch.
-                args += [r for r in requirements if r and not r.startswith(("--", "torch", "resemblyzer"))]
+                requirements = (root / "sources/seed-vc/requirements-mac.txt").read_text(encoding="utf-8").splitlines()
+                # The upstream Mac file still includes CUDA indexes, comments, flags and nightly torch.
+                cleaned = [line.split("#", 1)[0].strip() for line in requirements]
+                args += [r for r in cleaned if r and not r.startswith(("-", "torch", "resemblyzer"))]
                 args += ["torch==2.5.1", "torchaudio==2.5.1", "torchvision==0.20.1", "setuptools<81", "gradio_client"]
             else:
                 dependencies = list(PACKAGES[family])

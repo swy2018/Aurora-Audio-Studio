@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net;
@@ -15,7 +16,11 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
 #else
     private const string LatestReleaseApi = WindowsReleasePolicy.ReleasesApi;
 #endif
-    private readonly HttpClient client = clientOverride ?? CreateClient();
+    private static readonly HttpClient SharedClient = CreateClient();
+    private static readonly TimeSpan ReleasesCacheTtl = TimeSpan.FromMinutes(5);
+    private static (DateTimeOffset At, string Payload)? CachedReleases;
+    private readonly HttpClient client = clientOverride ?? SharedClient;
+    private readonly bool useReleasesCache = clientOverride is null;
 
     public async Task<AppUpdateInfo> CheckAsync(CancellationToken cancellationToken = default, bool rollback = false)
     {
@@ -23,12 +28,21 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
         try
         {
             string payload;
-            using (var response = await client.GetAsync(LatestReleaseApi, cancellationToken))
+            var cached = CachedReleases;
+            if (useReleasesCache && cached is { } hit && DateTimeOffset.UtcNow - hit.At < ReleasesCacheTtl)
             {
+                payload = hit.Payload;
+            }
+            else
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApi);
+                AttachOptionalGitHubAuth(request);
+                using var response = await client.SendAsync(request, cancellationToken);
                 if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
                 {
                     using var fallback = await client.GetAsync(WindowsReleasePolicy.ReleasesSnapshotUrl, cancellationToken);
-                    fallback.EnsureSuccessStatusCode();
+                    if (!fallback.IsSuccessStatusCode)
+                        throw new HttpRequestException(localization.Translate("GitHub 接口请求次数受限，请稍后重试。"));
                     payload = await fallback.Content.ReadAsStringAsync(cancellationToken);
                 }
                 else
@@ -36,6 +50,7 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
                     response.EnsureSuccessStatusCode();
                     payload = await response.Content.ReadAsStringAsync(cancellationToken);
                 }
+                if (useReleasesCache) CachedReleases = (DateTimeOffset.UtcNow, payload);
             }
             var release = WindowsReleasePolicy.Select(payload,
                 rollback ? "stable" : settings.Current.AppUpdateChannel, rollback ? current : null);
@@ -65,12 +80,27 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
     {
         if (!update.UpdateAvailable || update.InstallerUrl is null || update.ChecksumUrl is null)
             return new(false, localization.Get("updateUnavailable"));
-        if (update.IsRollback && !AppReleaseVersion.IsPreviousStable(update.LatestVersion, false, update.CurrentVersion))
-            return new(false, localization.Get("rollbackUnavailable"));
+        var parsedLatest = AppReleaseVersion.Parse(update.LatestVersion);
+        var parsedCurrent = AppReleaseVersion.Parse(update.CurrentVersion);
+        if (parsedLatest is null)
+            return new(false, localization.Get("updateUnavailable"));
+        if (update.IsRollback)
+        {
+            if (!AppReleaseVersion.IsPreviousStable(update.LatestVersion, false, update.CurrentVersion))
+                return new(false, localization.Get("rollbackUnavailable"));
+        }
+        else if (parsedCurrent is not null && parsedLatest <= parsedCurrent)
+        {
+            return new(false, localization.Get("updateUpToDate"));
+        }
+        var installerName = WindowsReleasePolicy.InstallerName(update.LatestVersion);
         string? clientLogPath = null;
         try
         {
-            var updateRoot = Path.Combine(settings.UpdatesRoot, update.LatestVersion);
+            WindowsReleasePolicy.ValidateAssetUrl(update.InstallerUrl, installerName);
+            WindowsReleasePolicy.ValidateChecksumUrl(update.ChecksumUrl, installerName);
+            var safeVersionDir = update.LatestVersion.Trim().TrimStart('v', 'V');
+            var updateRoot = Path.Combine(settings.UpdatesRoot, safeVersionDir);
             Directory.CreateDirectory(updateRoot);
             var installerPath = Path.Combine(updateRoot, "Aurora-Audio-Studio-Setup-x64.exe");
             clientLogPath = Path.Combine(settings.LogsRoot, $"update-client-{DateTime.Now:yyyyMMdd-HHmmss}.log");
@@ -78,7 +108,7 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
             progress?.Report(new(2, localization.Get("updateChecking"), true));
             var checksumText = await GetStringWithRetryAsync(update.ChecksumUrl, clientLogPath, cancellationToken);
             var expected = WindowsReleasePolicy.ReadChecksum(checksumText,
-                WindowsReleasePolicy.InstallerName(update.LatestVersion),
+                installerName,
                 new Uri(update.ChecksumUrl).AbsolutePath.EndsWith(".exe.sha256", StringComparison.Ordinal));
 
             progress?.Report(new(8, localization.Format("updateDownloading", update.LatestVersion)));
@@ -106,7 +136,7 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
                 // Let Setup request its own elevation so Inno retains the original user.
                 UseShellExecute = true
             }) ?? throw new InvalidOperationException("The verified installer process could not be started.");
-            await Task.Delay(500, cancellationToken);
+            await Task.Delay(500, CancellationToken.None);
             if (installer.HasExited && installer.ExitCode != 0)
                 throw new InvalidOperationException($"The installer exited before handoff with code {installer.ExitCode}.");
             progress?.Report(new(100, localization.Get("updateInstallerHandoff")));
@@ -178,6 +208,12 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
                 response.EnsureSuccessStatusCode();
 
                 var isResume = existingLength > 0 && response.StatusCode == HttpStatusCode.PartialContent;
+                if (isResume && response.Content.Headers.ContentRange?.From != existingLength)
+                {
+                    DeleteIfExists(installerPath);
+                    WriteLog(logPath, $"Server returned mismatched 206 range offset ({response.Content.Headers.ContentRange?.From?.ToString() ?? "null"} != {existingLength}); restarting clean.");
+                    continue;
+                }
                 if (!isResume) existingLength = 0;
                 var total = response.Content.Headers.ContentRange?.Length
                     ?? (response.Content.Headers.ContentLength is long remaining ? existingLength + remaining : null);
@@ -191,15 +227,19 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
                     FileShare.Read,
                     1024 * 128,
                     FileOptions.Asynchronous | FileOptions.SequentialScan);
-                var buffer = new byte[1024 * 128];
+                var buffer = ArrayPool<byte>.Shared.Rent(1024 * 128);
                 var received = existingLength;
-                int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+                try
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    received += read;
-                    if (total > 0) progress?.Report(new(8 + (double)received / total.Value * 76, localization.Format("updateDownloading", version)));
+                    int read;
+                    while ((read = await input.ReadAsync(buffer.AsMemory(0, 1024 * 128), cancellationToken)) > 0)
+                    {
+                        await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                        received += read;
+                        if (total > 0) progress?.Report(new(8 + (double)received / total.Value * 76, localization.Format("updateDownloading", version)));
+                    }
                 }
+                finally { ArrayPool<byte>.Shared.Return(buffer); }
                 await output.FlushAsync(cancellationToken);
                 if (total is null || received >= total.Value) return;
                 throw new EndOfStreamException($"The update stream ended at {received} of {total.Value} bytes.");
@@ -216,15 +256,24 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
         throw lastError ?? new IOException("The update download could not be completed.");
     }
 
+    private static void AttachOptionalGitHubAuth(HttpRequestMessage request)
+    {
+        if (request.RequestUri is not { } uri || !uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)) return;
+        var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+        if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("GH_TOKEN");
+        if (!string.IsNullOrWhiteSpace(token) && AuthenticationHeaderValue.TryParse("Bearer " + token.Trim(), out var auth))
+            request.Headers.Authorization = auth;
+    }
+
     private static HttpClient CreateClient()
     {
-        var value = new HttpClient
+        var value = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
         {
             Timeout = TimeSpan.FromMinutes(30),
             DefaultRequestVersion = HttpVersion.Version11,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
         };
-        value.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Aurora-Audio-Studio", Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.8.1"));
+        value.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Aurora-Audio-Studio", Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "2.3.1"));
         value.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return value;
     }

@@ -30,6 +30,24 @@ public static class WindowsReleasePolicy
 
     public static string InstallerName(string tag) => $"Aurora-Audio-Studio-{tag.TrimStart('v', 'V')}-Setup-x64.exe";
 
+    public static void ValidateAssetUrl(string url, string expectedName)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com"
+            || uri.UserInfo.Length != 0 || !uri.AbsolutePath.StartsWith("/swy2018/Aurora-Audio-Studio/releases/download/", StringComparison.Ordinal)
+            || Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)) != expectedName)
+            throw new InvalidDataException("更新文件不属于 Aurora 官方发布地址。");
+    }
+
+    public static void ValidateChecksumUrl(string url, string installerName)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            throw new InvalidDataException("Windows 校验文件地址无效。");
+        var name = Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath));
+        if (name != installerName + ".sha256" && name != "SHA256SUMS.txt")
+            throw new InvalidDataException("Windows 校验文件名无效。");
+        ValidateAssetUrl(url, name);
+    }
+
     public static string ReadChecksum(string text, string filename, bool singleFile)
     {
         foreach (var line in text.Split('\n'))

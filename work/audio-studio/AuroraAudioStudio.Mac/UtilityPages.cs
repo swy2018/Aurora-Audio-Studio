@@ -2,6 +2,7 @@ using System.Net;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -39,8 +40,15 @@ public sealed partial class MainWindow
             utilityPreviewServer?.Dispose(); utilityPreviewServer = null;
             preview.Children.Clear();
             if (path is null || !File.Exists(path)) { preview.Children.Add(emptyPreview); return; }
-            var mime = Path.GetExtension(path).ToLowerInvariant() switch
-            { ".wav" => "audio/wav", ".mp3" => "audio/mpeg", ".m4a" => "audio/mp4", ".mp4" => "video/mp4", ".mov" => "video/quicktime", _ => "" };
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            var mime = ext switch
+            {
+                ".wav" or ".mp3" or ".m4a" or ".flac" or ".aac" or ".ogg" => StemMixerHtml.MimeType(path),
+                ".mp4" => "video/mp4",
+                ".mov" => "video/quicktime",
+                ".webm" => "video/webm",
+                _ => ""
+            };
             if (mime.Length == 0) { preview.Children.Add(Txt(text["previewUnsupported"], 12)); return; }
             utilityPreviewServer = new LocalWorkbenchServer();
             var server = utilityPreviewServer;
@@ -86,12 +94,24 @@ public sealed partial class MainWindow
             draft.Source = draft.Sources[0]; logs.Add((DateTime.Now, "sourcesAddedActivity", [added]));
             workspace.SaveDrafts(); RenderPage();
         }, "utility-add-sources");
+        var removeSelected = ActionButton(L("移除选中"), () =>
+        {
+            if (sourceList.SelectedIndex < 0 || sourceList.SelectedIndex >= draft.Sources.Count) return Task.CompletedTask;
+            draft.Sources.RemoveAt(sourceList.SelectedIndex);
+            draft.Source = draft.Sources.FirstOrDefault() ?? "";
+            if (draft.Sources.Count == 0) utilitySelection.Remove(feature);
+            else utilitySelection[feature] = draft.Source;
+            workspace.SaveDrafts(); RenderPage(); return Task.CompletedTask;
+        }, "utility-remove-source");
+        removeSelected.IsEnabled = false;
+        sourceList.SelectionChanged += (_, _) => removeSelected.IsEnabled = sourceList.SelectedIndex >= 0 && sourceList.SelectedIndex < draft.Sources.Count;
         var clear = ActionButton(L("清空"), () => { draft.Sources.Clear(); draft.Source = ""; utilitySelection.Remove(feature); workspace.SaveDrafts(); RenderPage(); return Task.CompletedTask; }, "utility-clear-sources");
-        var sourceHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 10, MinHeight = 40 };
+        var sourceHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"), ColumnSpacing = 8, MinHeight = 40 };
         var sourceTitle = Txt(L("源文件与批处理"), 15, true); sourceTitle.VerticalAlignment = VerticalAlignment.Center;
         sourceHeading.Children.Add(sourceTitle);
-        add.VerticalAlignment = VerticalAlignment.Center; clear.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(add, 1); Grid.SetColumn(clear, 2); sourceHeading.Children.Add(add); sourceHeading.Children.Add(clear);
+        add.VerticalAlignment = VerticalAlignment.Center; removeSelected.VerticalAlignment = VerticalAlignment.Center; clear.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(add, 1); Grid.SetColumn(removeSelected, 2); Grid.SetColumn(clear, 3);
+        sourceHeading.Children.Add(add); sourceHeading.Children.Add(removeSelected); sourceHeading.Children.Add(clear);
         var sources = VStack(sourceHeading, sourceList, Txt(text["batchSourcesHint"], 12));
         var sourceGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,2*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 18, RowSpacing = 12 };
         sourceGrid.Children.Add(sources);
@@ -183,17 +203,61 @@ public sealed partial class MainWindow
         }
         model.SelectionChanged += (_, _) => UpdateRun(); UpdateRun();
         AutomationProperties.SetAutomationId(run, "utility-run");
+        var cancelBatch = ActionButton(L("取消本批任务"), async () =>
+        {
+            if (utilityBatchTaskIds.TryGetValue(feature, out var ids))
+                await Task.WhenAll(ids.ToArray().Select(workspace.Queue.CancelAsync));
+        }, "utility-cancel-batch");
+        cancelBatch.IsVisible = utilityRunning.Contains(feature);
         var buttons = new WrapPanel();
-        foreach (var item in new Control[] { run, ActionButton(L("打开成品目录"), () => OpenPathAsync(workspace.Settings.Current.OutputRoot)), ActionButton(text["saveProject"], async () => { await workspace.SaveProjectAsync(draft); status.Text = text["saved"]; }, "save-utility-project") })
+        foreach (var item in new Control[] { run, cancelBatch, ActionButton(L("打开成品目录"), () => OpenPathAsync(workspace.Settings.Current.OutputRoot)), ActionButton(text["saveProject"], async () => { await workspace.SaveProjectAsync(draft); status.Text = text["saved"]; }, "save-utility-project") })
         { item.Margin = new Thickness(0, 0, 10, 6); buttons.Children.Add(item); }
         form.Children.Add(buttons);
         form.Children.Add(installModel);
         var logPanel = VStack(Txt(L("任务动态"), 18, true), Txt(L("当前会话的状态与处理记录"), 12),
-            Panel(VStack(Txt(L("当前状态"), 12), Txt(utilityRunning.Contains(feature) ? "正在处理 · 可在任务中心查看进度或取消" : draft.Sources.Count == 0 ? L("等待添加素材") : text["waitingForModel"], 15, true))),
-            Txt(L("输出位置"), 14, true), Txt(workspace.Settings.Current.OutputRoot, 12), Rule());
+            Panel(VStack(Txt(L("当前状态"), 12), Txt(utilityRunning.Contains(feature) ? L("正在处理 · 可在任务中心查看进度或取消") : draft.Sources.Count == 0 ? L("等待添加素材") : text["waitingForModel"], 15, true))));
+        if (lastUtilityOutputs.TryGetValue(feature, out var lastOut) && (File.Exists(lastOut.Path) || Directory.Exists(lastOut.Path)))
+        {
+            var handoffActions = Row(
+                ActionButton(L("预览"), () => feature == "separation" && StemMixerHtml.DiscoverSiblingStems(lastOut.Path).Count >= 2 ? OpenStemMixerAsync(lastOut.Path) : File.Exists(lastOut.Path) ? PreviewAsync(lastOut.Path) : OpenPathAsync(lastOut.Path)),
+                ActionButton(L("打开位置"), () => OpenPathAsync(File.Exists(lastOut.Path) ? Path.GetDirectoryName(lastOut.Path)! : lastOut.Path)));
+            if (feature == "separation" && !string.IsNullOrWhiteSpace(lastOut.ProjectId))
+                handoffActions.Children.Add(ActionButton(L("sendStemsToMidi"), () => StageMidiAsync(workspace.Projects.TranscriptionSources(lastOut.ProjectId))));
+            logPanel.Children.Add(Panel(VStack(Txt(Path.GetFileName(lastOut.Path), 13, true), handoffActions)));
+        }
+        logPanel.Children.Add(Txt(L("输出位置"), 14, true));
+        logPanel.Children.Add(Txt(workspace.Settings.Current.OutputRoot, 12));
+        logPanel.Children.Add(Rule());
         logPanel.Children.Add(Txt(logs.Count == 0 ? text["utilityReady"] : string.Join(Environment.NewLine, logs.TakeLast(200).Select(entry => $"{entry.At:HH:mm:ss}  " + workspace.Localization.Format(entry.Key, entry.Args))), 12));
         logPanel.Children.Add(ActionButton(L("清空记录"), () => { logs.Clear(); RenderPage(); return Task.CompletedTask; }));
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,2*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 14, RowSpacing = 14 };
+        DragDrop.SetAllowDrop(layout, true);
+        layout.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            e.DragEffects = e.DataTransfer.TryGetFiles() is { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        });
+        layout.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            var dropped = e.DataTransfer.TryGetFiles();
+            if (dropped is null || dropped.Length == 0) return;
+            var addedCount = 0;
+            foreach (var item in dropped)
+            {
+                var p = item.TryGetLocalPath();
+                if (p is null || !MediaInputPolicy.IsSupported(feature, p) || draft.Sources.Contains(p, StringComparer.Ordinal)) continue;
+                draft.Sources.Add(p);
+                addedCount++;
+            }
+            if (addedCount > 0)
+            {
+                draft.Source = draft.Sources[0];
+                logs.Add((DateTime.Now, "sourcesAddedActivity", [addedCount]));
+                workspace.SaveDrafts();
+                RenderPage();
+            }
+            e.Handled = true;
+        });
         var main = Panel(form); var side = Panel(logPanel, "#EFF7F3");
         layout.Children.Add(main); Grid.SetColumn(side, 1); layout.Children.Add(side);
         layout.SizeChanged += (_, e) =>

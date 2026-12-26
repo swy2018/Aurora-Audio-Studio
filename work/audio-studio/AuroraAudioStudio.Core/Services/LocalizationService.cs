@@ -588,6 +588,8 @@ public sealed class LocalizationService(SettingsService settings)
         ["快速识别"] = ["快速识别", "快速辨識", "Fast recognition", "高速認識"],
         ["高质量识别"] = ["高质量识别", "高品質辨識", "High-quality recognition", "高品質認識"],
         ["词级时间轴"] = ["词级时间轴", "詞級時間軸", "Word-level alignment", "単語単位の時刻合わせ"],
+        ["精确时间轴"] = ["精确时间轴", "精確時間軸", "Word-level alignment", "単語単位の時刻合わせ"],
+        ["新一代默认引擎"] = ["新一代默认引擎", "新一代預設引擎", "Next-gen default engine", "次世代標準エンジン"],
         ["Task completed."] = ["任务已完成。", "任務已完成。", "Task completed.", "タスクが完了しました。"],
         ["AI 分轨"] = ["AI 分轨", "AI 分軌", "Stem separation", "音源分離"],
         ["AI 扒谱"] = ["AI 扒谱", "AI 扒譜", "MIDI transcription", "MIDI 採譜"],
@@ -618,7 +620,40 @@ public sealed class LocalizationService(SettingsService settings)
         ["请先安装可打开 MIDI 的音乐软件。"] = ["请先安装可打开 MIDI 的音乐软件。", "請先安裝可開啟 MIDI 的音樂軟體。", "Install a music app that opens MIDI files first.", "MIDI に対応する音楽ソフトをインストールしてください。"],
         ["字幕超过 2 MB，请使用外部编辑器打开。"] = ["字幕超过 2 MB，请使用外部编辑器打开。", "字幕超過 2 MB，請使用外部編輯器開啟。", "Subtitles exceed 2 MB. Use an external editor.", "字幕が 2 MB を超えています。外部エディターを使用してください。"],
         ["待恢复"] = ["待恢复", "待恢復", "Ready to retry", "再実行可能"],
-        ["上次未完成的任务已保留，可继续处理或取消。"] = ["上次未完成的任务已保留，可继续处理或取消。", "上次未完成的任務已保留，可繼續處理或取消。", "The unfinished task was retained. Retry it or cancel.", "未完了タスクを保持しました。再実行または中止できます。"]
+        ["上次未完成的任务已保留，可继续处理或取消。"] = ["上次未完成的任务已保留，可继续处理或取消。", "上次未完成的任務已保留，可繼續處理或取消。", "The unfinished task was retained. Retry it or cancel.", "未完了タスクを保持しました。再実行または中止できます。"],
+        ["多轨混音试听"] = ["多轨混音试听", "多軌混音試聽", "Multi-stem mixer", "マルチステム試聴"],
+        ["乐谱预览"] = ["乐谱预览", "樂譜預覽", "Score preview", "楽譜プレビュー"],
+        ["恢复模型版本"] = ["恢复模型版本", "還原模型版本", "Restore model version", "モデルバージョンを復元"],
+        ["恢复"] = ["恢复", "還原", "Restore", "復元"],
+        ["卸载模型"] = ["卸载模型", "解除安裝模型", "Uninstall model", "モデルをアンインストール"],
+        ["移到回收站"] = ["移到回收站", "移至資源回收筒", "Move to Recycle Bin", "ごみ箱へ移動"],
+        ["添加到 Aurora 批处理"] = ["添加到 Aurora 批处理", "加入 Aurora 批次處理", "Add to Aurora batch", "Aurora の一括処理に追加"],
+        ["此模型当前未安装。"] = ["此模型当前未安装。", "此模型目前未安裝。", "This model is not currently installed.", "このモデルは現在インストールされていません。"],
+        ["已请求安全取消任务。"] = ["已请求安全取消任务。", "已請求安全取消任務。", "Requested safe task cancellation.", "タスクの安全なキャンセルを要求しました。"],
+        ["队列已继续。"] = ["队列已继续。", "佇列已繼續。", "Queue resumed.", "キューを再開しました。"],
+        ["安全模式已关闭，创作引擎可以启动。"] = ["安全模式已关闭，创作引擎可以启动。", "安全模式已關閉，創作引擎可以啟動。", "Safe mode disabled. Creative engines can start.", "セーフモードを無効にしました。創作エンジンを起動できます。"],
+        ["GitHub 接口请求次数受限，请稍后重试。"] = ["GitHub 接口请求次数受限，请稍后重试。", "GitHub 介面請求次數受限，請稍後重試。", "GitHub API rate limit reached. Please try again shortly.", "GitHub API のリクエスト上限に達しました。しばらくしてから再試行してください。"],
+        ["将按顺序更新所有已发现的新版本，并保留可回退版本。是否继续？"] = ["将按顺序更新所有已发现的新版本，并保留可回退版本。是否继续？", "將依序更新所有已發現的新版本，並保留可回復版本。是否繼續？", "All detected updates will be installed sequentially while retaining rollback versions. Continue?", "検出された更新を順番にインストールし、復元用バージョンを保持します。続行しますか？"],
+        ["将重新校验并部署此模型的运行环境，可能重新下载文件。是否继续修复？"] = ["将重新校验并部署此模型的运行环境，可能重新下载文件。是否继续修复？", "將重新驗證並部署此模型的執行環境，可能重新下載檔案。是否繼續修復？", "This will re-verify and repair the model runtime, which may re-download files. Continue?", "モデルの実行環境を再検証・修復します。ファイルが再ダウンロードされる場合があります。続行しますか？"],
+        ["发现新版本。Aurora 会保留可恢复的版本信息，是否现在更新？"] = ["发现新版本。Aurora 会保留可恢复的版本信息，是否现在更新？", "發現新版本。Aurora 會保留可回復的版本資訊，是否現在更新？", "A new version is available. Aurora keeps rollback information. Update now?", "新しいバージョンがあります。復元用情報を保持したまま更新しますか？"],
+        ["此模型尚未安装。Aurora 将从官方来源下载并校验文件，是否继续？"] = ["此模型尚未安装。Aurora 将从官方来源下载并校验文件，是否继续？", "此模型尚未安裝。Aurora 將從官方來源下載並驗證檔案，是否繼續？", "This model is not installed yet. Aurora will download and verify files from official sources. Continue?", "このモデルは未インストールです。公式ソースからダウンロードして検証します。続行しますか？"],
+        ["此运行环境仍被 BS-RoFormer 人声二轨模型依赖，卸载后二者均需重新安装。是否仍移到回收站？"] = ["此运行环境仍被 BS-RoFormer 人声二轨模型依赖，卸载后二者均需重新安装。是否仍移到回收站？", "此執行環境仍被 BS-RoFormer 人聲二軌模型依賴，解除安裝後兩者均需重新安裝。是否仍移至資源回收筒？", "BS-RoFormer two-stem vocals still depends on this runtime; uninstalling requires reinstalling both. Move to Recycle Bin anyway?", "この実行環境は BS-RoFormer 2 ステム分離でも使用されています。削除すると両方の再インストールが必要です。続行しますか？"],
+        ["字幕已修改，打开 Subtitle Edit 前是否先保存副本？"] = ["字幕已修改，打开 Subtitle Edit 前是否先保存副本？", "字幕已修改，開啟 Subtitle Edit 前是否先儲存副本？", "Subtitles have unsaved edits. Save a copy before opening Subtitle Edit?", "字幕が変更されています。Subtitle Edit で開く前にコピーを保存しますか？"],
+        ["保存副本并打开"] = ["保存副本并打开", "儲存副本並開啟", "Save copy and open", "コピーを保存して開く"],
+        ["直接打开原文件"] = ["直接打开原文件", "直接開啟原檔案", "Open original file", "元のファイルを開く"],
+        ["部分已选素材已移动或删除，已跳过不存在的文件。"] = ["部分已选素材已移动或删除，已跳过不存在的文件。", "部分已選素材已移動或刪除，已略過不存在的檔案。", "Some selected sources were moved or deleted and were skipped.", "選択した素材の一部が見つからないためスキップしました。"],
+        ["原素材文件已不存在，请重新选择后再处理。"] = ["原素材文件已不存在，请重新选择后再处理。", "原素材檔案已不存在，請重新選擇後再處理。", "The original source file no longer exists. Select a file again.", "元の素材ファイルが見つかりません。再度選択してください。"],
+        ["所选分轨模式与当前模型不匹配，请切换匹配的分轨模型。"] = ["所选分轨模式与当前模型不匹配，请切换匹配的分轨模型。", "所選分軌模式與目前模型不符，請切換相符的分軌模型。", "The selected stem mode does not match this model. Choose a compatible separation model.", "選択した分離モードとモデルが一致しません。対応するモデルを選択してください。"],
+        ["请先结束正在运行的创作引擎后再卸载此模型。"] = ["请先结束正在运行的创作引擎后再卸载此模型。", "請先結束正在執行的創作引擎後再解除安裝此模型。", "Stop the running creative engine before uninstalling this model.", "実行中の創作エンジンを終了してからモデルをアンインストールしてください。"],
+        ["当前无运行中的创作引擎。"] = ["当前无运行中的创作引擎。", "目前沒有執行中的創作引擎。", "No creative engine is currently running.", "現在実行中の創作エンジンはありません。"],
+        ["安装并开始处理"] = ["安装并开始处理", "安裝並開始處理", "Install and run", "インストールして開始"],
+        ["移除选中"] = ["移除选中", "移除選取", "Remove selected", "選択項目を削除"],
+        ["全部音频与视频已就绪"] = ["全部音频与视频已就绪", "全部音訊與影片已就緒", "All audio and video ready", "音声と動画の準備完了"],
+        ["确认卸载"] = ["确认卸载", "確認解除安裝", "Confirm uninstall", "アンインストールの確認"],
+        ["模型卸载未完成"] = ["模型卸载未完成", "模型解除安裝未完成", "Model uninstall did not complete", "モデルのアンインストールが完了しませんでした"],
+        ["已取消卸载模型。"] = ["已取消卸载模型。", "已取消解除安裝模型。", "Model uninstall canceled.", "モデルのアンインストールをキャンセルしました。"],
+        ["目录未能移到回收站，请确认文件未被占用后重试。"] = ["目录未能移到回收站，请确认文件未被占用后重试。", "目錄未能移至資源回收筒，請確認檔案未被佔用後重試。", "Could not move the folder to the Recycle Bin. Make sure no files are in use and retry.", "フォルダーをごみ箱へ移動できませんでした。ファイルが使用中でないことを確認して再試行してください。"],
+        ["上一个版本配对的运行环境已缺失，已保留当前可用版本与运行环境。"] = ["上一个版本配对的运行环境已缺失，已保留当前可用版本与运行环境。", "上一個版本配對的執行環境已缺失，已保留目前可用版本與執行環境。", "The runtime environment paired with the previous version is missing; keeping the current version and runtime.", "以前のバージョンに紐づく実行環境が見つからないため、現在のバージョンと実行環境を維持しました。"]
     };
 
     public string Get(string key)
@@ -686,7 +721,16 @@ public sealed class LocalizationService(SettingsService settings)
         ["{0} 已恢复到上一个可用版本。", "{0} 已回復至上一個可用版本。", "{0} restored to the retained version.", "{0} を保持したバージョンに戻しました。"],
         ["请先结束 {0} 再回退模型。", "請先結束 {0} 再回復模型。", "Stop {0} before rolling back the model.", "モデルを戻す前に {0} を終了してください。"],
         ["当前可用空间：{0}", "目前可用空間：{0}", "Available disk space: {0}", "空き容量：{0}"],
-        ["任务失败：{0}", "任務失敗：{0}", "Task failed: {0}", "タスクが失敗しました：{0}"]
+        ["任务失败：{0}", "任務失敗：{0}", "Task failed: {0}", "タスクが失敗しました：{0}"],
+        ["将 {0} 恢复到上一个已记录版本。处理记录和成品不会受影响。", "將 {0} 還原到上一個已記錄版本。處理記錄與成果不受影響。", "Restore {0} to the previously recorded version. Processing history and outputs are unaffected.", "{0} を前回記録したバージョンに戻します。処理履歴と成果には影響しません。"],
+        ["将 {0} 移到 Windows 回收站。Aurora、处理记录和成品会保留。", "將 {0} 移至 Windows 資源回收筒。Aurora、處理記錄與成果會保留。", "Move {0} to the Windows Recycle Bin. Aurora, processing history, and outputs will be kept.", "{0} をごみ箱へ移動します。Aurora・処理履歴・成果は保持されます。"],
+        ["{0} 已移到回收站。", "{0} 已移至資源回收筒。", "Moved {0} to the Recycle Bin.", "{0} をごみ箱へ移動しました。"],
+        ["卸载未完成：{0}", "解除安裝未完成：{0}", "Uninstall did not complete: {0}", "アンインストールが完了しませんでした：{0}"],
+        ["正在更新 {0}…", "正在更新 {0}…", "Updating {0}…", "{0} を更新中…"],
+        ["已更新 {0} 个组件。", "已更新 {0} 個元件。", "Updated {0} components.", "{0} 個のコンポーネントを更新しました。"],
+        ["已更新 {0} 个组件，{1} 个未完成。可再次检查后重试。", "已更新 {0} 個元件，{1} 個未完成。可再次檢查後重試。", "Updated {0} components; {1} did not complete. Check again to retry.", "{0} 個を更新し、{1} 個は未完了です。再確認してからお試しください。"],
+        ["已安全结束 {0}，显存已释放。", "已安全結束 {0}，顯存已釋放。", "Safely stopped {0} and released VRAM.", "{0} を安全に終了し、VRAM を解放しました。"],
+        ["将 {0} 移到废纸篓？Aurora、处理记录和成品会保留。", "將 {0} 移至垃圾桶？Aurora、處理記錄與成果會保留。", "Move {0} to the Trash? Aurora, processing history, and outputs will be kept.", "{0} をゴミ箱へ移動しますか？Aurora・処理履歴・成果は保持されます。"]
     ];
 
     private static readonly Lazy<Dictionary<string, string[]>> ReverseLookup = new(() =>

@@ -16,17 +16,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
       - name: Install test dependencies only
-        run: python -m pip install filelock==4.0.7 huggingface_hub==1.33.0 tqdm==4.70.1
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+          python -m pip install filelock==4.0.7 huggingface_hub==1.33.0 tqdm==4.70.1
       - name: Environment and model lifecycle regression
         working-directory: work/audio-studio/AuroraAudioStudio.Mac/Runtime
-        run: python -B -m unittest test_environment test_lifecycle test_source_updates
+        run: python -B -m unittest test_environment test_lifecycle test_source_updates test_result_bridge test_utility test_subtitle_edit
 
   build:
     name: Build unsigned Windows installer
@@ -35,10 +38,12 @@ jobs:
 
     steps:
       - name: Check out source
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 10.0.302
 
@@ -117,7 +122,7 @@ jobs:
           & ./work/audio-studio/tools/Test-UninstallRetention.ps1 -AcceptanceRoot "$env:RUNNER_TEMP/Aurora-installed-acceptance"
 
       - name: Verify stable installer upgrades published 2.0.1 in place
-        if: github.event_name == 'workflow_dispatch' && env.AURORA_VERSION == '2.1.0'
+        if: github.event_name == 'workflow_dispatch' && !contains(env.AURORA_VERSION, '-beta.')
         shell: pwsh
         run: |
           & ./work/audio-studio/tools/Test-HostedStableUpgrade.ps1 -Installer "publish/ci-installer/Aurora-Audio-Studio-$env:AURORA_VERSION-Setup-x64.exe" -Version $env:AURORA_VERSION
@@ -134,7 +139,7 @@ jobs:
 
       - name: Upload unsigned build artifact
         id: upload-unsigned-artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Aurora-Audio-Studio-${{ steps.version.outputs.version }}-unsigned
           path: |
@@ -145,4 +150,3 @@ jobs:
 
       # After the SignPath Foundation application is approved, the signing
       # request action will consume upload-unsigned-artifact.outputs.artifact-id.
-

@@ -56,6 +56,7 @@ public sealed partial class MainPage
             SetStatus("正在载入 " + item.Content + " 工作台…");
             if (backend.WorkbenchReadyScript(launchFeature) is not { } readyScript)
             {
+                StopNewEngine();
                 ShowWorkbenchFailure(localization.Get("workbenchStoppedBeforeReady"));
                 return;
             }
@@ -129,6 +130,17 @@ public sealed partial class MainPage
             wvSettings.IsZoomControlEnabled = false;
             wvSettings.IsSwipeNavigationEnabled = false;
             Workbench.CoreWebView2.SetVirtualHostNameToFolderMapping("aurora-fonts.local", Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts"), CoreWebView2HostResourceAccessKind.Allow);
+            Workbench.CoreWebView2.NavigationStarting += (_, args) =>
+            {
+                if (IsAllowedWorkbenchNavigation(args.Uri)) return;
+                args.Cancel = true;
+                OpenExternalHttpUri(args.Uri);
+            };
+            Workbench.CoreWebView2.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+                OpenExternalHttpUri(args.Uri);
+            };
             Workbench.CoreWebView2.DOMContentLoaded += (_, _) => DispatcherQueue.TryEnqueue(() => _ = LocalizeWorkbenchAsync());
             Workbench.CoreWebView2.ProcessFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
@@ -179,6 +191,20 @@ public sealed partial class MainPage
             await Workbench.CoreWebView2.ExecuteScriptAsync(WorkbenchLocalization.Script(localization, settings.EffectiveLanguage(), ActualTheme == ElementTheme.Dark));
         }
         catch { }
+    }
+
+    private static bool IsAllowedWorkbenchNavigation(string? rawUri)
+    {
+        if (string.IsNullOrWhiteSpace(rawUri) || rawUri.Equals("about:blank", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme.Equals("blob", StringComparison.OrdinalIgnoreCase) || uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase)) return true;
+        return uri.Scheme is "http" or "https" && (uri.IsLoopback || uri.Host.Equals("aurora-fonts.local", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void OpenExternalHttpUri(string? rawUri)
+    {
+        if (!Uri.TryCreate(rawUri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.IsLoopback) return;
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
     }
 
     private void ResetWebViewSurface()
@@ -235,7 +261,7 @@ public sealed partial class MainPage
         while (true)
         {
             var plan = ModelInstallPlanner.Create(model, modelRoot);
-            var details = new StackPanel { Spacing = 10, Width = 560 };
+            var details = new StackPanel { Spacing = 10, MaxWidth = 460 };
             details.Children.Add(new TextBlock { Text = catalog.DisplayName(model), FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             details.Children.Add(new TextBlock { Text = $"{localization.Get("modelInstallLocation")}\n{plan.TargetPath}", TextWrapping = TextWrapping.Wrap });
             details.Children.Add(new TextBlock { Text = $"{localization.Get("modelDownloadSize")}：{plan.EstimatedDownload}\n{localization.Get("modelFreeSpace")}：{plan.RecommendedFreeSpace}\n当前可用空间：{plan.AvailableSpace}" });
@@ -264,21 +290,33 @@ public sealed partial class MainPage
                 continue;
             }
 
-            var previousRoot = settings.Current.LocalAiRoot;
-            settings.Current.LocalAiRoot = modelRoot;
-            if (!settings.TrySave(settings.Current, out var saveError))
+            if (modelBatchUpdating || !await TryBeginMaintenanceAsync())
             {
-                settings.Current.LocalAiRoot = previousRoot;
-                SetStatus(saveError);
+                SetStatus("已有维护操作正在进行，请等待完成或取消后再试。");
                 return false;
             }
-            ModelRootBox.Text = modelRoot;
+            var previousRoot = settings.Current.LocalAiRoot;
+            var rootChanged = !string.Equals(previousRoot, modelRoot, StringComparison.OrdinalIgnoreCase);
+            if (rootChanged)
+            {
+                settings.Current.LocalAiRoot = modelRoot;
+                if (!settings.TrySave(settings.Current, out var saveError))
+                {
+                    settings.Current.LocalAiRoot = previousRoot;
+                    updateFlow.End();
+                    SetStatus(saveError);
+                    return false;
+                }
+                ModelRootBox.Text = modelRoot;
+                modelUpdateChecks.Clear();
+                cachedModelStates = null;
+            }
             OpenWorkbenchButton.IsEnabled = false;
             InstallWorkbenchModelButton.IsEnabled = false;
             WorkbenchProgress.Visibility = Visibility.Visible;
             WorkbenchProgress.IsActive = true;
             SetStatus(localization.Format("modelInstalling", model.Name));
-            var result = await RunModelInstallAsync(model);
+            var result = await RunModelInstallAsync(model, maintenanceAcquired: true);
             WorkbenchProgress.IsActive = false;
             WorkbenchProgress.Visibility = Visibility.Collapsed;
             RefreshModels();

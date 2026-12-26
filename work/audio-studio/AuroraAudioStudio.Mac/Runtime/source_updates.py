@@ -111,28 +111,30 @@ def _tag_commit_via_git_ls_remote(repo, tag):
     return dict(repository=url, commit=sha, tag=tag, date="", version=tag)
 
 
+def _latest_formal_tag_via_redirect(repo):
+    url = f"https://github.com/{repo}/releases/latest"
+    request = urllib.request.Request(url, headers={"User-Agent": "Aurora-Audio-Studio"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        final_url = response.geturl()
+    tag_match = re.search(r"/releases/tag/([^/?#]+)$", final_url)
+    if tag_match:
+        return urllib.parse.unquote(tag_match.group(1)), False
+    if re.search(r"/releases/?$", final_url):
+        return "", True
+    raise ValueError("Unable to confirm formal release from GitHub redirect")
+
+
 def _release_via_git_ls_remote(repo):
     url = "https://github.com/" + repo + ".git"
-    output = subprocess.check_output(["git", "ls-remote", "--tags", url], text=True, timeout=30)
-    tags = {}
-    for line in output.splitlines():
-        parts = line.split("\t", 1)
-        if len(parts) != 2 or not parts[1].startswith("refs/tags/"):
-            continue
-        sha, ref = parts[0].strip(), parts[1][len("refs/tags/"):].strip()
-        deref = ref.endswith("^{}")
-        tag = ref[:-3] if deref else ref
-        if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
-            continue
-        if tag not in tags or deref:
-            tags[tag] = sha
-    if not tags:
-        raise ValueError("Unable to resolve formal release tag via git ls-remote")
-    best_tag = max(tags.keys(), key=lambda t: tuple(int(p) for p in t.lstrip("vV").split(".")))
-    sha = tags[best_tag]
-    if not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise ValueError("Invalid upstream source revision")
-    return dict(repository=url, commit=sha, tag=best_tag, date="", version=best_tag)
+    formal_tag, confirmed_no_release = _latest_formal_tag_via_redirect(repo)
+    if formal_tag:
+        return _tag_commit_via_git_ls_remote(repo, formal_tag)
+    if confirmed_no_release:
+        sha = _head_via_git_ls_remote(repo)
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ValueError("Invalid upstream source revision")
+        return dict(repository=url, commit=sha, tag="", date="", version=sha[:8])
+    raise ValueError("Unable to resolve formal release tag via git ls-remote")
 
 
 def release(family):

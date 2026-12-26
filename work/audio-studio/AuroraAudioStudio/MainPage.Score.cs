@@ -87,6 +87,7 @@ public sealed partial class MainPage
         AutomationProperties.SetAutomationId(open, "scoreOpenFolder");
         form.Children.Add(open);
         ScoreExport? result = null;
+        string? exportedOptionsKey = null;
         CancellationTokenSource? processing = null;
         var scroller = new ScrollViewer { Content = form, MaxHeight = 540, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = localization.Get("scorePrepare"),
@@ -94,6 +95,8 @@ public sealed partial class MainPage
             PrimaryButtonText = localization.Get("scoreExport"), SecondaryButtonText = localization.Get("scoreOpenXml"),
             IsSecondaryButtonEnabled = false, CloseButtonText = localization.Get("close") };
         ScoreOptions Options() => new(Choice(grid), double.IsFinite(beats.Value) && beats.Value == Math.Truncate(beats.Value) ? (int)beats.Value : throw new ArgumentException("scoreInvalidOptions"), Choice(unit), originalTempo.IsChecked == true ? null : tempo.Value, Choice(key), offset.Value);
+        string OptionsKey(ScoreOptions o) => $"{o.Grid}|{o.Beats}|{o.BeatType}|{o.Tempo}|{o.Fifths}|{o.OffsetSeconds}|"
+            + string.Join(";", document.Parts.Select(p => $"{p.Name}:{p.Instrument.Program}:{p.Simplify}"));
         var check = new Button { Content = localization.Get("scoreCheck") };
         AutomationProperties.SetAutomationId(check, "scoreCheck");
         var previewScore = new Button { Content = localization.Translate("乐谱预览") };
@@ -110,7 +113,8 @@ public sealed partial class MainPage
                 var options = Options();
                 var prepared = await Task.Run(() => MidiScore.Prepare(document, options));
                 summary.Text = localization.Format("scoreSummary", prepared.Parts.Count, prepared.Parts.Sum(part => part.Removed), prepared.Parts.Sum(part => part.OutOfRange));
-                await ShowScorePreviewDialogAsync(prepared, result?.Audio);
+                var matchingAudio = result is not null && exportedOptionsKey == OptionsKey(options) ? result.Audio : null;
+                await ShowScorePreviewDialogAsync(prepared, matchingAudio);
             }
             catch (Exception ex) { feedback.Message = localization.Translate(ex.Message); feedback.Severity = InfoBarSeverity.Error; feedback.IsOpen = true; }
             finally { busy = false; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = true; }
@@ -153,6 +157,7 @@ public sealed partial class MainPage
                 feedback.Message = localization.Get("scoreExporting"); feedback.Severity = InfoBarSeverity.Informational; feedback.IsOpen = true;
                 using var cancellation = new CancellationTokenSource(); processing = cancellation; dialog.CloseButtonText = localization.Get("cancel");
                 result = await Task.Run(() => MidiScore.Export(document, options, folder.Path, cancellation.Token));
+                exportedOptionsKey = OptionsKey(options);
                 var previous = player.Source as MediaSource; player.Source = null; previous?.Dispose();
                 player.Source = MediaSource.CreateFromStorageFile(await StorageFile.GetFileFromPathAsync(result.Audio));
                 player.Visibility = Visibility.Visible; open.IsEnabled = true; dialog.IsSecondaryButtonEnabled = true;
@@ -180,9 +185,15 @@ public sealed partial class MainPage
         Uri? audioUri = !string.IsNullOrWhiteSpace(reviewAudioPath) && File.Exists(reviewAudioPath)
             ? server.AddFile(reviewAudioPath, "audio/wav") : null;
         var dark = ActualTheme == ElementTheme.Dark;
-        var pageUri = server.AddPage(ScorePreviewHtml.Render(arrangement, audioUri, dark, settings.Current.Language));
-        var webView = new WebView2();
+        var pageUri = server.AddPage(ScorePreviewHtml.Render(arrangement, audioUri, dark, settings.EffectiveLanguage()));
+        var webView = new WebView2
+        {
+            DefaultBackgroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 15, 22, 20)
+                : Windows.UI.Color.FromArgb(255, 247, 250, 248)
+        };
         var window = new Window { Title = localization.Translate("乐谱预览"), Content = webView };
+        TrackSecondaryWindow(window);
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(960, 520));
         window.Closed += (_, _) => { try { webView.Close(); } catch { } server.Dispose(); };
         window.Activate();

@@ -62,6 +62,18 @@ guard.End();
 
 Require(DownloadResumeGuard.CanPromotePartial(HttpStatusCode.RequestedRangeNotSatisfiable, 109_471_580, 109_471_580), "A complete saved package rejected with HTTP 416 must proceed to the caller's integrity check.");
 Require(!DownloadResumeGuard.CanPromotePartial(HttpStatusCode.RequestedRangeNotSatisfiable, 109_471_579, 109_471_580), "A partial package whose size differs from the official asset must restart instead of being promoted.");
+Require(!DownloadResumeGuard.CanPromotePartial(HttpStatusCode.RequestedRangeNotSatisfiable, 109_471_580, null)
+    && !DownloadResumeGuard.CanPromotePartial(HttpStatusCode.RequestedRangeNotSatisfiable, 109_471_580, 0), "A partial package without a positive official size must never be promoted on HTTP 416.");
+WindowsReleasePolicy.ValidateAssetUrl("https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/Aurora-Audio-Studio-2.3.1-Setup-x64.exe", "Aurora-Audio-Studio-2.3.1-Setup-x64.exe");
+WindowsReleasePolicy.ValidateChecksumUrl("https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/Aurora-Audio-Studio-2.3.1-Setup-x64.exe.sha256", "Aurora-Audio-Studio-2.3.1-Setup-x64.exe");
+var badAssetUrlRejected = false;
+try { WindowsReleasePolicy.ValidateAssetUrl("https://evil.example/Aurora-Audio-Studio-2.3.1-Setup-x64.exe", "Aurora-Audio-Studio-2.3.1-Setup-x64.exe"); }
+catch (InvalidDataException) { badAssetUrlRejected = true; }
+Require(badAssetUrlRejected, "Untrusted installer URLs must be rejected before download.");
+var badChecksumUrlRejected = false;
+try { WindowsReleasePolicy.ValidateChecksumUrl("https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.3.1/other.sha256", "Aurora-Audio-Studio-2.3.1-Setup-x64.exe"); }
+catch (InvalidDataException) { badChecksumUrlRejected = true; }
+Require(badChecksumUrlRejected, "Mismatched checksum URLs must be rejected before download.");
 
 var instanceName = @"Local\AuroraAudioStudio.Tests." + Guid.NewGuid().ToString("N");
 using (var primary = new SingleInstanceGuard(instanceName))
@@ -125,7 +137,7 @@ Require(installerScript.Contains("if HasWebView2Runtime() then Exit;", StringCom
     && installerScript.Contains("RegQueryStringValue(HKLM32, Key, 'pv'", StringComparison.Ordinal)
     && installerScript.Contains("RegQueryStringValue(HKCU, Key, 'pv'", StringComparison.Ordinal)
     && installerScript.Contains("(Version > 0)", StringComparison.Ordinal)
-    && installerScript.Contains("else if (Code <> 0) or not HasWebView2Runtime() then", StringComparison.Ordinal),
+    && installerScript.Contains("else if not HasWebView2Runtime() then", StringComparison.Ordinal),
     "WebView2 must use machine/user runtime registration, skip existing installs and verify the post-install state.");
 Require(!installerScript.Contains("UninstallString", StringComparison.Ordinal), "The installer must not parse and execute a registry uninstall command during an upgrade.");
 Require(installerScript.Contains("Parameters: \"--after-update\"; Flags: nowait runasoriginaluser; Check: IsAutomaticUpdate", StringComparison.Ordinal), "Setup must request original-user relaunch with the legacy elevated-client startup guard.");
@@ -344,7 +356,7 @@ Require(mainPageSource.Contains("new OperationResult(false, result.Message, \"av
 Require(modelUpdateSource.Contains("RunningProcessGuard.FindInRoot", StringComparison.Ordinal), "Model updates must detect a running component before replacing its files.");
 Require(modelUpdateSource.Contains("CheckGitHubRepositoryReleaseAsync", StringComparison.Ordinal)
     && modelUpdateSource.Contains("/releases/latest", StringComparison.Ordinal)
-    && modelUpdateSource.Contains("checkout --detach refs/tags/", StringComparison.Ordinal), "ACE updates must follow GitHub formal releases instead of the development branch.");
+    && modelUpdateSource.Contains("\"checkout\", \"--detach\", tagRef", StringComparison.Ordinal), "ACE updates must follow GitHub formal releases instead of the development branch.");
 Require(modelUpdateSource.Contains("default_branch", StringComparison.Ordinal)
     && modelUpdateSource.Contains("/commits/", StringComparison.Ordinal)
     && modelUpdateSource.Contains("refs/heads/", StringComparison.Ordinal)

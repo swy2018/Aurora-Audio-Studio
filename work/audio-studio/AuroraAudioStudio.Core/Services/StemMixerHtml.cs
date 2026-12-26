@@ -15,11 +15,22 @@ public static class StemMixerHtml
         var full = Path.GetFullPath(audioPath);
         var directory = Directory.Exists(full) ? full : Path.GetDirectoryName(full);
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return [];
-        return Directory.EnumerateFiles(directory)
+        var files = Directory.EnumerateFiles(directory)
             .Where(path => AudioExtensions.Contains(Path.GetExtension(path)))
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
             .Take(12)
             .ToArray();
+        return FilterPlaybackStems(files);
+    }
+
+    public static IReadOnlyList<string> FilterPlaybackStems(IReadOnlyList<string> paths)
+    {
+        static bool IsAggregateMix(string path) =>
+            Path.GetFileNameWithoutExtension(path).EndsWith("_instrumental", StringComparison.OrdinalIgnoreCase);
+        // Six-stem separation emits an extra _instrumental aggregate mix alongside drums/bass/guitar/piano/other.
+        // Keep both files in two-stem mode, but exclude the aggregate mix when multiple independent stems exist.
+        var nonMix = paths.Where(p => !IsAggregateMix(p)).ToArray();
+        return nonMix.Length > 1 ? nonMix : paths;
     }
 
     public static string MimeType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
@@ -36,12 +47,13 @@ public static class StemMixerHtml
     {
         var isEn = language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
         var isJa = language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
-        var playLabel = isEn ? "Play" : isJa ? "再生" : "播放";
-        var pauseLabel = isEn ? "Pause" : isJa ? "一時停止" : "暂停";
-        var stopLabel = isEn ? "Stop" : isJa ? "停止" : "停止";
-        var loadingLabel = isEn ? "Decoding stems..." : isJa ? "ステムを読み込み中..." : "正在解码音轨波形…";
-        var readyLabel = isEn ? "Click any waveform to seek · Space to play/pause" : isJa ? "波形クリックでシーク · Spaceで再生/一時停止" : "点击任意波形跳转 · 空格键播放/暂停";
-        var resetLabel = isEn ? "Reset Mix" : isJa ? "ミックス初期化" : "重置混音";
+        var isTw = language.Equals("zh-TW", StringComparison.OrdinalIgnoreCase) || language.StartsWith("zh-Hant", StringComparison.OrdinalIgnoreCase);
+        var playLabel = isEn ? "Play" : isJa ? "再生" : isTw ? "播放" : "播放";
+        var pauseLabel = isEn ? "Pause" : isJa ? "一時停止" : isTw ? "暫停" : "暂停";
+        var stopLabel = isEn ? "Stop" : isJa ? "停止" : isTw ? "停止" : "停止";
+        var loadingLabel = isEn ? "Decoding stems..." : isJa ? "ステムを読み込み中..." : isTw ? "正在解碼音軌波形…" : "正在解码音轨波形…";
+        var readyLabel = isEn ? "Click any waveform to seek · Space to play/pause" : isJa ? "波形クリックでシーク · Spaceで再生/一時停止" : isTw ? "點擊任意波形跳轉 · 空白鍵播放/暫停" : "点击任意波形跳转 · 空格键播放/暂停";
+        var resetLabel = isEn ? "Reset Mix" : isJa ? "ミックス初期化" : isTw ? "重置混音" : "重置混音";
 
         var bg = darkTheme ? "#0F1614" : "#F7FAF8";
         var surface = darkTheme ? "#1B2723" : "#FFFFFF";
@@ -59,7 +71,7 @@ public static class StemMixerHtml
 
         return $$"""
 <!doctype html>
-<html lang="{{(isEn ? "en" : isJa ? "ja" : "zh-CN")}}">
+<html lang="{{(isEn ? "en" : isJa ? "ja" : isTw ? "zh-TW" : "zh-CN")}}">
 <head>
 <meta charset="utf-8">
 <title>{{WebUtility.HtmlEncode(title)}}</title>
@@ -216,22 +228,27 @@ function drawTrack(t, posRatio) {
   g.restore();
 }
 
-function renderFrame() {
+function drawAll() {
   const pos = currentPos();
   const ratio = duration > 0 ? pos / duration : 0;
   timeEl.textContent = fmt(pos) + ' / ' + fmt(duration);
   for (const t of state) drawTrack(t, ratio);
-  if (playing) {
-    if (pos >= duration) {
-      stopPlayback(0);
-      return;
-    }
-    rafId = requestAnimationFrame(renderFrame);
+  return pos;
+}
+
+function tick() {
+  rafId = 0;
+  if (!playing) return;
+  const pos = drawAll();
+  if (pos >= duration) {
+    stopPlayback(0);
+    return;
   }
+  rafId = requestAnimationFrame(tick);
 }
 
 function stopSources() {
-  cancelAnimationFrame(rafId);
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
   for (const t of state) {
     if (t.source) {
       try { t.source.stop(); } catch {}
@@ -261,7 +278,7 @@ function startPlayback(fromSec) {
   }
   playing = true;
   playBtn.textContent = PAUSE_LABEL;
-  renderFrame();
+  tick();
 }
 
 function pausePlayback() {
@@ -269,7 +286,7 @@ function pausePlayback() {
   playing = false;
   stopSources();
   playBtn.textContent = PLAY_LABEL;
-  renderFrame();
+  drawAll();
 }
 
 function stopPlayback(pos = 0) {
@@ -277,7 +294,7 @@ function stopPlayback(pos = 0) {
   offset = pos;
   stopSources();
   playBtn.textContent = PLAY_LABEL;
-  renderFrame();
+  drawAll();
 }
 
 for (const t of state) {
@@ -299,8 +316,8 @@ for (const t of state) {
   soloBtn.textContent = 'S';
   const slider = document.createElement('input');
   slider.type = 'range'; slider.min = '0'; slider.max = '1.5'; slider.step = '0.05'; slider.value = '1';
-  muteBtn.onclick = () => { t.muted = !t.muted; muteBtn.classList.toggle('on', t.muted); updateGains(); renderFrame(); };
-  soloBtn.onclick = () => { t.solo = !t.solo; soloBtn.classList.toggle('on', t.solo); updateGains(); renderFrame(); };
+  muteBtn.onclick = () => { t.muted = !t.muted; muteBtn.classList.toggle('on', t.muted); updateGains(); drawAll(); };
+  soloBtn.onclick = () => { t.solo = !t.solo; soloBtn.classList.toggle('on', t.solo); updateGains(); drawAll(); };
   slider.oninput = () => { t.gain = parseFloat(slider.value); updateGains(); };
   ctrl.append(muteBtn, soloBtn, slider);
   meta.append(name, ctrl);
@@ -312,7 +329,7 @@ for (const t of state) {
     if (duration <= 0) return;
     const rect = wrap.getBoundingClientRect();
     const target = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) * duration;
-    if (playing) startPlayback(target); else { offset = target; renderFrame(); }
+    if (playing) startPlayback(target); else { offset = target; drawAll(); }
   };
   row.append(meta, wrap);
   tracksEl.append(row);
@@ -326,17 +343,17 @@ resetBtn.onclick = () => {
     t.muted = false; t.solo = false; t.gain = 1.0;
     t.muteBtn.classList.remove('on'); t.soloBtn.classList.remove('on'); t.slider.value = '1';
   }
-  updateGains(); renderFrame();
+  updateGains(); drawAll();
 };
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !playBtn.disabled) { e.preventDefault(); playBtn.click(); }
 });
-window.addEventListener('resize', () => renderFrame());
+window.addEventListener('resize', () => drawAll());
 
 async function init() {
   try {
     ctx = new AudioCtx();
-    await Promise.all(state.map(async (t) => {
+    const results = await Promise.allSettled(state.map(async (t) => {
       const resp = await fetch(t.url);
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const arr = await resp.arrayBuffer();
@@ -344,9 +361,11 @@ async function init() {
       t.peaks = computePeaks(t.buffer, 240);
       if (t.buffer.duration > duration) duration = t.buffer.duration;
     }));
+    const loaded = results.filter(r => r.status === 'fulfilled').length;
+    if (loaded === 0) throw new Error(results[0]?.reason || 'No decodable tracks');
     playBtn.disabled = false; stopBtn.disabled = false; resetBtn.disabled = false;
-    statusEl.textContent = READY_LABEL;
-    renderFrame();
+    statusEl.textContent = loaded < state.length ? `${READY_LABEL} (${loaded}/${state.length})` : READY_LABEL;
+    drawAll();
   } catch (err) {
     statusEl.textContent = String(err);
   }

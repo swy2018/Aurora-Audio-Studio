@@ -13,6 +13,14 @@ public sealed record MacModelStatus(bool Installed, string Version, string Healt
 
 public sealed class MacRuntime : IDisposable
 {
+    private const string NativeReadyScript = "(() => document.readyState === 'complete' && !!document.body && document.body.children.length > 0)()";
+    private static readonly HttpClient SharedProbeClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    })
+    { Timeout = TimeSpan.FromSeconds(3) };
+
     private readonly SettingsService settings;
     public string Scripts { get; }
     public Dictionary<string, MacModelInfo> Models { get; } = [];
@@ -139,10 +147,32 @@ public sealed class MacRuntime : IDisposable
         string version = "—", health = installed ? (id == "ace-music-flash" && !File.Exists(Path.Combine(Current(id), "receipt.json")) ? "已检测到本机独立安装 · 可直接运行" : "文件齐全 · 待运行验证") : "未安装或需要修复", message = "";
         if (installed && downloadOnly) health = id == "subtitle-edit" ? "外部字幕编辑器" : "仅模型管理 · 尚未接入工作台";
         var available = false;
+        if (id == "ace-music-flash" && installed && !File.Exists(Path.Combine(Current(id), "receipt.json")))
+        {
+            var bin = FindAceMusicFlashBinary();
+            if (bin is not null)
+            {
+                try { version = "external · " + File.GetLastWriteTime(bin).ToString("yyyy.MM.dd"); } catch { version = "external"; }
+            }
+            var runFile = Path.Combine(settings.AppDataRoot, "ModelVerification", "mac-ace-music-flash.json");
+            if (File.Exists(runFile))
+            {
+                try
+                {
+                    using var run = JsonDocument.Parse(File.ReadAllText(runFile));
+                    if (run.RootElement.GetProperty("signature").GetString() == VerificationSignature(id))
+                        health = "短任务已验证 · " + run.RootElement.GetProperty("device").GetString() + " · " + run.RootElement.GetProperty("at").GetString();
+                }
+                catch { }
+            }
+            return new(installed, version, health, false, "本机独立安装（非 Aurora 托管），请通过官方工具更新或点击安装迁入托管目录。");
+        }
         try
         {
             using var receipt = JsonDocument.Parse(File.ReadAllText(Path.Combine(Current(id), "receipt.json")));
             version = string.Join(" / ", receipt.RootElement.GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("revision").GetString()!).Distinct().Select(r => r[..Math.Min(8, r.Length)]));
+            if (version.Length == 0 && receipt.RootElement.TryGetProperty("version", out var verProp) && verProp.ValueKind == JsonValueKind.String)
+                version = verProp.GetString() ?? "";
             if (version.Length == 0) version = DateTimeOffset.FromUnixTimeSeconds((long)receipt.RootElement.GetProperty("installed_at").GetDouble()).ToLocalTime().ToString("yyyy.MM.dd");
             var healthFile = Path.Combine(Current(id), "health.json");
             if (installed && File.Exists(healthFile))
@@ -172,6 +202,14 @@ public sealed class MacRuntime : IDisposable
 
     private string VerificationSignature(string id)
     {
+        if (id == "ace-music-flash")
+        {
+            var bin = FindAceMusicFlashBinary() ?? "";
+            var receiptPath = Path.Combine(Current(id), "receipt.json");
+            var receiptText = File.Exists(receiptPath) ? File.ReadAllText(receiptPath) : "";
+            var stamp = File.Exists(bin) ? $"{bin}|{new FileInfo(bin).Length}|{File.GetLastWriteTimeUtc(bin).Ticks}" : bin;
+            return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("acemusic|" + stamp + "|" + receiptText)));
+        }
         var receipt = File.ReadAllText(Path.Combine(Current(id), "receipt.json"));
         var environment = File.ReadAllText(Path.Combine(EnvironmentRoot(Models[id].Family), "aurora-runtime.json"));
         return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(receipt + environment)));
@@ -180,8 +218,15 @@ public sealed class MacRuntime : IDisposable
     public void RecordSuccessfulRun(string id, string device, string? expectedSignature = null)
     {
         if (!IsInstalled(id) || Models[id].DownloadOnly) return;
-        if (expectedSignature is not null && expectedSignature != VerificationSignature(id)) return;
-        File.WriteAllText(Path.Combine(Current(id), "run-verification.json"), JsonSerializer.Serialize(new { signature = VerificationSignature(id), device, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm") }));
+        var sig = VerificationSignature(id);
+        if (expectedSignature is not null && expectedSignature != sig) return;
+        var target = id == "ace-music-flash" && !File.Exists(Path.Combine(Current(id), "receipt.json"))
+            ? Path.Combine(settings.AppDataRoot, "ModelVerification", "mac-ace-music-flash.json")
+            : Path.Combine(Current(id), "run-verification.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temp = target + ".tmp-" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(temp, JsonSerializer.Serialize(new { signature = sig, device, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm") }));
+        File.Move(temp, target, true);
     }
 
     public async Task ManageAsync(string id, string action, IProgress<string> progress, CancellationToken token)
@@ -265,7 +310,15 @@ public sealed class MacRuntime : IDisposable
 
     public void Stop(Process process)
     {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                if (!process.WaitForExit(3000) && !process.HasExited) return;
+            }
+        }
+        catch (InvalidOperationException) { }
         catch (System.ComponentModel.Win32Exception ex) { Report(ex.Message); return; }
         lock (processes) processes.Remove(process);
     }
@@ -297,37 +350,109 @@ public sealed class MacRuntime : IDisposable
         Log?.Invoke(line);
     }
 
+    private string AttachProcessLogs(Process process, string id)
+    {
+        var logDir = Path.Combine(settings.AppDataRoot, "EngineLogs");
+        Directory.CreateDirectory(logDir);
+        var logfile = Path.Combine(logDir, id + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
+        var localization = new LocalizationService(settings);
+        try { File.AppendAllText(logfile, $"[Aurora] {DateTimeOffset.Now:O} {localization.Format("logEngineStarting", id)}\n[Aurora] {localization.Get("logEngineOutput")}\n"); }
+        catch (Exception ex) { Report(localization.Format("logWriteFailed", ex.Message)); }
+        var logGate = new object();
+        async Task Read(StreamReader reader)
+        {
+            try
+            {
+                while (await reader.ReadLineAsync() is { } line)
+                {
+                    lock (logGate) { try { File.AppendAllText(logfile, line + Environment.NewLine); } catch { } }
+                    Report(line);
+                }
+            }
+            catch (Exception ex) { Report(ex.Message); }
+        }
+        _ = Read(process.StandardOutput);
+        _ = Read(process.StandardError);
+        return logfile;
+    }
+
     public async Task<ModelWorkbenchConnection> OpenWorkbenchAsync(string id, string language, CancellationToken token)
     {
         if (settings.Current.SafeMode) throw new InvalidOperationException("安全模式已启用。");
         if (!IsReady(id)) throw new InvalidOperationException("模型或运行环境未完整安装，请先安装或修复。");
+        using var startupDeadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        startupDeadline.CancelAfter(TimeSpan.FromMinutes(5));
+        var ct = startupDeadline.Token;
         if (id == "ace-music-flash")
         {
             var bin = FindAceMusicFlashBinary() ?? throw new IOException("未找到 acemusic 可执行文件。");
             var modelsDir = FindAceMusicFlashModelsDir() ?? throw new IOException("未找到 ACE Music V1 Flash 模型权重目录。");
-            var outDir = Path.Combine(settings.Current.OutputRoot, "AI音乐");
+            var baseOutDir = Path.Combine(settings.Current.OutputRoot, "AI音乐");
+            var outDir = Path.Combine(baseOutDir, $"ace-flash-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}");
             Directory.CreateDirectory(outDir);
-            var flashListener = new TcpListener(IPAddress.Loopback, 0); flashListener.Start();
-            var flashPort = ((IPEndPoint)flashListener.LocalEndpoint).Port; flashListener.Stop();
-            var flashProc = Start(bin, ["serve", "--model", "flash", "--port", flashPort.ToString(), "--models", modelsDir, "--out", outDir]);
-            using var flashCanceled = token.Register(() => Stop(flashProc));
-            var baseUri = new Uri($"http://127.0.0.1:{flashPort}/");
-            var uiUri = new Uri($"http://127.0.0.1:{flashPort}/?lang={(language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh")}");
-            using var flashClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            Process? flashProc = null;
+            NativeWorkbenchOutputWatcher? watcher = null;
             try
             {
+                var flashListener = new TcpListener(IPAddress.Loopback, 0); flashListener.Start();
+                var flashPort = ((IPEndPoint)flashListener.LocalEndpoint).Port; flashListener.Stop();
+                flashProc = Start(bin, ["serve", "--model", "flash", "--port", flashPort.ToString(), "--models", modelsDir, "--out", outDir]);
+                var flashLog = AttachProcessLogs(flashProc, id);
+                var ownedProc = flashProc;
+                using var flashCanceled = ct.Register(() => Stop(ownedProc));
+                var baseUri = new Uri($"http://127.0.0.1:{flashPort}/");
+                var uiUri = new Uri($"http://127.0.0.1:{flashPort}/?lang={(language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh")}");
+                var status = ModelStatus(id);
+                var sig = VerificationSignature(id);
                 while (true)
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (flashProc.HasExited) throw new IOException("ACE Music V1 Flash 启动失败：" + LastMessage);
-                    try { using var r = await flashClient.GetAsync(baseUri, token); if (r.IsSuccessStatusCode) break; }
+                    ct.ThrowIfCancellationRequested();
+                    if (flashProc.HasExited) throw new IOException(new LocalizationService(settings).Format("engineLogFailure", flashLog, LastMessage));
+                    try { using var r = await SharedProbeClient.GetAsync(baseUri, ct); if (r.IsSuccessStatusCode) break; }
                     catch (HttpRequestException) { }
-                    catch (TaskCanceledException) when (!token.IsCancellationRequested) { }
-                    await Task.Delay(700, token);
+                    catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
+                    await Task.Delay(700, ct);
                 }
-                return new ModelWorkbenchConnection(uiUri, () => { Stop(flashProc); lock (processes) { if (!processes.Contains(flashProc)) flashProc.Dispose(); } }, Guid.NewGuid().ToString("N"));
+                watcher = new NativeWorkbenchOutputWatcher(
+                    outDir,
+                    Path.Combine(settings.AppDataRoot, "WorkbenchReceipts"),
+                    "music",
+                    id,
+                    "Apple Silicon / Local",
+                    status.Version,
+                    sig);
+                var capturedWatcher = watcher;
+                return new ModelWorkbenchConnection(
+                    uiUri,
+                    () =>
+                    {
+                        // Confirm producer process exit before disposing watcher so late-flushed WAVs are captured.
+                        Stop(ownedProc);
+                        bool exited;
+                        lock (processes) { exited = !processes.Contains(ownedProc); if (exited) ownedProc.Dispose(); }
+                        if (!exited) return;
+                        try { capturedWatcher.Dispose(); } catch { }
+                        try { if (Directory.Exists(outDir) && !Directory.EnumerateFileSystemEntries(outDir).Any()) Directory.Delete(outDir); } catch { }
+                    },
+                    Guid.NewGuid().ToString("N"),
+                    NativeReadyScript,
+                    flashLog);
             }
-            catch { Stop(flashProc); throw; }
+            catch
+            {
+                var exited = true;
+                if (flashProc is not null)
+                {
+                    Stop(flashProc);
+                    lock (processes) { exited = !processes.Contains(flashProc); if (exited) try { flashProc.Dispose(); } catch { } }
+                }
+                if (exited)
+                {
+                    try { watcher?.Dispose(); } catch { }
+                    try { if (Directory.Exists(outDir) && !Directory.EnumerateFileSystemEntries(outDir).Any()) Directory.Delete(outDir); } catch { }
+                }
+                throw;
+            }
         }
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
@@ -340,45 +465,41 @@ public sealed class MacRuntime : IDisposable
                 ["AURORA_MODEL_VERSION"] = ModelStatus(id).Version,
                 ["AURORA_RUNTIME_SIGNATURE"] = VerificationSignature(id)
             });
-        var logDir = Path.Combine(settings.AppDataRoot, "EngineLogs"); Directory.CreateDirectory(logDir);
-        var logfile = Path.Combine(logDir, id + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
         var localization = new LocalizationService(settings);
-        try { File.AppendAllText(logfile, $"[Aurora] {DateTimeOffset.Now:O} {localization.Format("logEngineStarting", id)}\n[Aurora] {localization.Get("logEngineOutput")}\n"); }
-        catch (Exception ex) { Report(localization.Format("logWriteFailed", ex.Message)); }
-        var logGate = new object();
-        async Task Read(StreamReader reader)
-        {
-            try
-            {
-                while (await reader.ReadLineAsync() is { } line)
-                {
-                    lock (logGate) File.AppendAllText(logfile, line + Environment.NewLine);
-                    Report(line);
-                }
-            }
-            catch (Exception ex) { Report(ex.Message); }
-        }
-        _ = Read(process.StandardOutput); _ = Read(process.StandardError);
-        using var canceled = token.Register(() => Stop(process));
         var uri = new Uri($"http://127.0.0.1:{port}/");
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
         try
         {
+            var logfile = AttachProcessLogs(process, id);
+            using var canceled = ct.Register(() => Stop(process));
             while (true)
             {
-                token.ThrowIfCancellationRequested();
+                ct.ThrowIfCancellationRequested();
                 if (process.HasExited) throw new IOException(localization.Format("engineLogFailure", logfile, LastMessage));
-                try { using var response = await client.GetAsync(new Uri(uri, "config"), token); if (response.IsSuccessStatusCode && WorkbenchReadiness.IsReady(await response.Content.ReadAsStringAsync(token), instance)) break; }
+                try { using var response = await SharedProbeClient.GetAsync(new Uri(uri, "config"), ct); if (response.IsSuccessStatusCode && WorkbenchReadiness.IsReady(await response.Content.ReadAsStringAsync(ct), instance)) break; }
                 catch (HttpRequestException) { }
-                catch (TaskCanceledException) when (!token.IsCancellationRequested) { }
-                await Task.Delay(700, token);
+                catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
+                await Task.Delay(700, ct);
             }
-            return new ModelWorkbenchConnection(uri, () => { Stop(process); lock (processes) { if (!processes.Contains(process)) process.Dispose(); } }, instance);
+            return new ModelWorkbenchConnection(uri, () => { Stop(process); lock (processes) { if (!processes.Contains(process)) process.Dispose(); } }, instance, logPath: logfile);
         }
-        catch { Stop(process); throw; }
+        catch
+        {
+            Stop(process);
+            lock (processes) { if (!processes.Contains(process)) try { process.Dispose(); } catch { } }
+            throw;
+        }
     }
 
-    public void Dispose() { Process[] running; lock (processes) running = processes.ToArray(); foreach (var process in running) Stop(process); }
+    public void Dispose()
+    {
+        Process[] running;
+        lock (processes) running = processes.ToArray();
+        foreach (var process in running)
+        {
+            Stop(process);
+            lock (processes) { if (!processes.Contains(process)) try { process.Dispose(); } catch { } }
+        }
+    }
 }
 
 public sealed class MacWorkbenchAdapter(MacRuntime runtime, string id) : IModelWorkbench

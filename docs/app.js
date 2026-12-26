@@ -131,6 +131,7 @@ function renderDownloads() {
     checksum.hidden = false;
     status.textContent = (selected.beta ? 'Beta · ' : t('正式版 · ', 'Stable · '))
       + selected.name
+      + (platform === 'mac' && channel === 'beta' ? t(' · macOS 仅随正式版发布', ' · macOS ships on Stable only') : '')
       + (releaseSource === 'snapshot' ? t(' · 官网已核验清单', ' · Verified snapshot') : '');
   }
 }

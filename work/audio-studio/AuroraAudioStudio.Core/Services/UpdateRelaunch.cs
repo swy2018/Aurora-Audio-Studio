@@ -17,7 +17,11 @@ public static class UpdateRelaunch
     {
         var args = Environment.GetCommandLineArgs();
         var dispatched = args.Contains("--after-update-desktop", StringComparer.Ordinal);
-        if (!dispatched && !args.Contains(Argument, StringComparer.Ordinal)) return;
+        var fromUpdate = args.Contains(Argument, StringComparer.Ordinal);
+        var restricted = OperatingSystem.IsWindows()
+            && !string.Equals(Environment.GetEnvironmentVariable("AURORA_NO_ACTIVATE"), "1", StringComparison.Ordinal)
+            && HasRedirectionTrustEnforced();
+        if (!dispatched && !fromUpdate && !restricted) return;
         try
         {
             if (!OpenProcessToken(Process.GetCurrentProcess().Handle, 0x0008, out var current)) throw new Win32Exception();
@@ -26,14 +30,18 @@ public static class UpdateRelaunch
             // Inno Setup 6.4+ enables RedirectionGuard (ProcessRedirectionTrustPolicy) on Setup.exe,
             // which is inherited by --after-update children even under runasoriginaluser and breaks
             // NTFS junctions used by uv/acemusic (os error 448). Re-dispatch through Explorer.
-            var restricted = HasRedirectionTrustEnforced();
             if (!elevated && !restricted) return;
-            if (dispatched) throw new IOException("Explorer did not start an ordinary-user process without RedirectionGuard.");
+            if (dispatched)
+            {
+                if (!elevated) return;
+                throw new IOException("Explorer did not start an ordinary-user process without RedirectionGuard.");
+            }
             StartAsDesktopUser(Environment.ProcessPath ?? throw new IOException("Application path is unavailable."));
             Environment.Exit(0);
         }
         catch (Exception ex)
         {
+            if (!fromUpdate && !dispatched) return;
             // Do not load settings under the administrator's profile just to localize this recovery prompt.
             MessageBox(IntPtr.Zero,
                 "Aurora 已更新，但无法以桌面用户身份自动重启。请从开始菜单重新打开 Aurora。\n\nAurora was updated but could not restart as the desktop user. Open it again from the Start menu.\n\n" + ex.Message,

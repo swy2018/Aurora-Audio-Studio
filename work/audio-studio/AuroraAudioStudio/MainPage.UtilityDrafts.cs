@@ -57,6 +57,8 @@ public sealed partial class MainPage
         InputPathBox.Text = draft.SelectedPath;
         UtilitySourcesList.SelectedIndex = draft.Sources.IndexOf(draft.SelectedPath);
         UtilityStatusText.Text = utilitySources.Count == 0 ? localization.Translate("等待添加素材") : localization.Format("sourcesAdded", utilitySources.Count);
-        RunUtilityButton.Content = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
+        var runLabel = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
+        RunUtilityButton.Content = runLabel;
+        StickyRunButton.Content = runLabel;
     }
 }

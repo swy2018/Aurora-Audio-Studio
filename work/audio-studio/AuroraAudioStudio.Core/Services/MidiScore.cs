@@ -265,9 +265,17 @@ public static class MidiScore
                 assigned.Count(note => !source.Instrument.Percussion && (note.Pitch < source.Instrument.Low || note.Pitch > source.Instrument.High))));
         }
         if (parts.All(part => part.Notes.Count == 0)) throw new InvalidDataException("scoreNoNotes");
-        if (parts.SelectMany(part => part.Notes).Max(note => note.End) > Division * 400 * 60) throw new InvalidDataException("scoreTooLarge");
-        return new(parts.Where(part => part.Notes.Count > 0).ToArray(), tempos, options);
+        var maxEnd = parts.SelectMany(part => part.Notes).Max(note => note.End);
+        if (maxEnd > Division * 400 * 60) throw new InvalidDataException("scoreTooLarge");
+        var boundedTempos = tempos
+            .Where(t => t.Beat >= 0 && t.Beat * Division <= maxEnd)
+            .OrderBy(t => t.Beat)
+            .ToArray();
+        if (boundedTempos.Length == 0) boundedTempos = [tempos[0] with { Beat = 0 }];
+        return new(parts.Where(part => part.Notes.Count > 0).ToArray(), boundedTempos, options);
     }
+
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     public static ScoreExport Export(ScoreDocument document, ScoreOptions options, string folder, CancellationToken token = default)
     {
@@ -289,7 +297,7 @@ public static class MidiScore
             parts = score.Parts.Select(part => new { part.Name, part.Instrument, notes = part.Notes.Count, part.Removed, part.OutOfRange }),
             document.MeterChanges, document.ExpressiveControls, document.ClosedAtTrackEnd, document.SkippedAtTrackEnd,
             note = "Notation draft for review, not a verified transcription. Playback uses synthesized reference tones, not sampled instruments. Pitch bends, pedals and other expressive MIDI controls remain in the original sources only."
-        }, new JsonSerializerOptions { WriteIndented = true }));
+        }, IndentedJson));
         token.ThrowIfCancellationRequested();
         Directory.Move(staging, output);
         return result;
@@ -391,11 +399,21 @@ public static class MidiScore
             new XElement("sign", sign), sign == "percussion" ? null : new XElement("line", sign == "F" ? 4 : sign == "C" ? 3 : 2));
     }
     private sealed record Duration(int Ticks, string Type, bool Dot = false, bool Triplet = false);
+    private static readonly Duration[] DurationChoices =
+    [
+        new(1920,"whole"), new(1440,"half",true), new(960,"half"), new(720,"quarter",true), new(480,"quarter"),
+        new(360,"eighth",true), new(320,"quarter",Triplet:true), new(240,"eighth"), new(180,"16th",true), new(160,"eighth",Triplet:true),
+        new(120,"16th"), new(80,"16th",Triplet:true), new(60,"32nd"), new(40,"32nd",Triplet:true), new(30,"64th"), new(20,"64th",Triplet:true)
+    ];
+    private static readonly Dictionary<string, int> BaseStepSemitones = new(StringComparer.Ordinal) { ["C"] = 0, ["D"] = 2, ["E"] = 4, ["F"] = 5, ["G"] = 7, ["A"] = 9, ["B"] = 11 };
+    private static readonly string[] FlatSteps = ["C","D","D","E","E","F","G","G","A","A","B","B"];
+    private static readonly string[] SharpSteps = ["C","C","D","D","E","F","F","G","G","A","A","B"];
+    private static readonly int[] FlatAlters = [0,-1,0,-1,0,0,-1,0,-1,0,-1,0];
+    private static readonly int[] SharpAlters = [0,1,0,1,0,0,1,0,1,0,1,0];
+
     private static IEnumerable<Duration> Durations(int remaining, int position, int quantum)
     {
-        Duration[] choices = [new(1920,"whole"), new(1440,"half",true), new(960,"half"), new(720,"quarter",true), new(480,"quarter"),
-            new(360,"eighth",true), new(320,"quarter",Triplet:true), new(240,"eighth"), new(180,"16th",true), new(160,"eighth",Triplet:true),
-            new(120,"16th"), new(80,"16th",Triplet:true), new(60,"32nd"), new(40,"32nd",Triplet:true), new(30,"64th"), new(20,"64th",Triplet:true)];
+        var choices = DurationChoices;
         while (remaining > 0)
         {
             if (quantum is 80 or 160)
@@ -435,13 +453,12 @@ public static class MidiScore
     private static (string Step, int Alter, int Octave) Spelling(int pitch, int fifths)
     {
         var key = KeyAlterations(fifths);
-        var bases = new Dictionary<string, int> { ["C"] = 0, ["D"] = 2, ["E"] = 4, ["F"] = 5, ["G"] = 7, ["A"] = 9, ["B"] = 11 };
-        foreach (var step in bases.Keys)
-            if ((bases[step] + key[step] + 12) % 12 == pitch % 12) return (step, key[step], (pitch - bases[step] - key[step]) / 12 - 1);
-        string[] steps = fifths < 0 ? ["C","D","D","E","E","F","G","G","A","A","B","B"] : ["C","C","D","D","E","F","F","G","G","A","A","B"];
-        int[] alterations = fifths < 0 ? [0,-1,0,-1,0,0,-1,0,-1,0,-1,0] : [0,1,0,1,0,0,1,0,1,0,1,0];
+        foreach (var (step, semitone) in BaseStepSemitones)
+            if ((semitone + key[step] + 12) % 12 == pitch % 12) return (step, key[step], (pitch - semitone - key[step]) / 12 - 1);
+        var steps = fifths < 0 ? FlatSteps : SharpSteps;
+        var alterations = fifths < 0 ? FlatAlters : SharpAlters;
         var selected = steps[pitch % 12]; var alter = alterations[pitch % 12];
-        return (selected, alter, (pitch - bases[selected] - alter) / 12 - 1);
+        return (selected, alter, (pitch - BaseStepSemitones[selected] - alter) / 12 - 1);
     }
     private static HashSet<(int, int, int)> Accidentals(IReadOnlyList<ArrangedNote> notes, bool percussion, int start, int end, int fifths)
     {
@@ -537,9 +554,10 @@ public static class MidiScore
             Span<byte> bytes = stackalloc byte[4];
             foreach (var item in events.OrderBy(item => item.At).ThenBy(item => item.Order))
             {
-                var delta = item.At - previous; var i = 3; bytes[i] = (byte)(delta & 127);
-                while ((delta >>= 7) > 0) bytes[--i] = (byte)((delta & 127) | 128);
-                memory.Write(bytes[i..]); memory.Write(item.Bytes); previous = item.At;
+                var delta = Math.Clamp(item.At - previous, 0, 0x0FFFFFFF);
+                var i = 3; bytes[i] = (byte)(delta & 127);
+                while ((delta >>= 7) > 0 && i > 0) bytes[--i] = (byte)((delta & 127) | 128);
+                memory.Write(bytes[i..]); memory.Write(item.Bytes); previous = Math.Max(previous, item.At);
             }
             memory.Write([0,255,47,0]); writer.Write(Encoding.ASCII.GetBytes("MTrk")); Big32(checked((int)memory.Length)); writer.Write(memory.ToArray());
         }

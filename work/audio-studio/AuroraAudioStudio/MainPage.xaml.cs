@@ -58,6 +58,7 @@ public sealed partial class MainPage : Page
     private Task? silentModelCheck;
     private readonly Queue<string> modelInstallLog = new();
     private readonly Dictionary<string, OperationResult> modelUpdateChecks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Window> secondaryWindows = [];
     private string feature = "music";
 
     public MainPage()
@@ -85,7 +86,7 @@ public sealed partial class MainPage : Page
         });
         taskQueue.Changed += (_, _) => DispatcherQueue.TryEnqueue(RefreshWorkspace);
         taskQueue.ProgressChanged += (_, task) => DispatcherQueue.TryEnqueue(() => RefreshTaskProgress(task));
-        ActualThemeChanged += (_, _) => { SyncWorkbenchSurfaceTheme(); RefreshWorkspace(); };
+        ActualThemeChanged += (_, _) => { App.MainWindow?.ApplyTitleBarTheme(ActualTheme == ElementTheme.Dark); SyncWorkbenchSurfaceTheme(); RefreshWorkspace(); };
         Loaded += MainPage_Loaded;
     }
 
@@ -411,17 +412,36 @@ public sealed partial class MainPage : Page
             LocalizeAfterLayout(target);
         }
     }
-    public Task ShutdownAsync()
+    private void TrackSecondaryWindow(Window window)
+    {
+        secondaryWindows.Add(window);
+        window.Closed += (_, _) => secondaryWindows.Remove(window);
+    }
+
+    public async Task ShutdownAsync()
     {
         SaveUtilityDraft();
         ClearMediaPreview();
+        resultImportDebounceTimer?.Stop();
         activityWatcher?.Dispose();
         resultWatcher?.Dispose();
         inputInspection?.Cancel();
         healthScanCancellation?.Cancel();
         healthScanCancellation?.Dispose();
+        silentModelCheckCancellation?.Cancel();
+        modelCheckCancellation?.Cancel();
+        modelInstallCancellation?.Cancel();
+        foreach (var child in secondaryWindows.ToArray())
+        {
+            try { child.Close(); } catch { }
+        }
+        secondaryWindows.Clear();
         try { Workbench.Close(); } catch { }
-        return CancelUtilitiesAndStopEnginesAsync();
+        if (silentModelCheck is { } checkTask)
+        {
+            try { await checkTask.WaitAsync(TimeSpan.FromSeconds(3)); } catch { }
+        }
+        await CancelUtilitiesAndStopEnginesAsync();
     }
 
     private async Task<OperationResult> RunAndRecordUtilityAsync(AuroraTaskRecord job, bool retry = false)
@@ -431,7 +451,15 @@ public sealed partial class MainPage : Page
         async Task<OperationResult> Run()
         {
             var result = await (retry ? taskQueue.RetryAsync(job, Execute) : taskQueue.RunAsync(job, Execute));
-            await projects.CompleteTaskAsync(job.ProjectId, job);
+            var completed = await projects.CompleteTaskAsync(job.ProjectId, job);
+            if (!completed && result.Success)
+            {
+                var recovered = await projects.CreateAsync(job.Feature, job.InputPath, job.ModelId);
+                if (!taskQueue.RebindProject(job, recovered.Id))
+                    result = result with { Message = result.Message + "\n" + (taskQueue.StorageWarning ?? "任务记录暂时无法保存。") };
+                await projects.AddTaskAsync(recovered, job);
+                await projects.CompleteTaskAsync(recovered.Id, job);
+            }
             if (result.Success) catalog.RecordSuccessfulRun(job.ModelId, job.Device);
             DispatcherQueue.TryEnqueue(RefreshWorkspace);
             return result;

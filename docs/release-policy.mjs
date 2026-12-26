@@ -7,8 +7,9 @@ export function compareVersions(a,b) {
   return 0;
 }
 export function chooseDownload(releases,platform,channel) {
+  const effectiveChannel = platform === 'mac' ? 'stable' : channel;
   const candidates = releases.filter(r => !r.draft && releaseVersion(r.tag_name)
-    && (channel === 'beta' ? r.prerelease === r.tag_name.includes('-beta.') : !r.prerelease && !r.tag_name.includes('-beta.')))
+    && (effectiveChannel === 'beta' ? r.prerelease === r.tag_name.includes('-beta.') : !r.prerelease && !r.tag_name.includes('-beta.')))
     .sort((a,b) => compareVersions(releaseVersion(b.tag_name),releaseVersion(a.tag_name)));
   for (const release of candidates) {
     const version = release.tag_name.replace(/^v/,'');

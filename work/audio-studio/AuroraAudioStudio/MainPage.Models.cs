@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using AuroraAudioStudio.Models;
 using AuroraAudioStudio.Services;
 using Windows.ApplicationModel.DataTransfer;
@@ -60,6 +61,7 @@ public sealed partial class MainPage
                 cachedModelRoot = rootAtStart;
                 RenderModelStates(rawStates);
                 if (feature is "music" or "voice" or "singing") UpdateSelectedModelState();
+                else if (feature is "separation" or "transcription" or "subtitles") UpdateUtilityRunState();
             } while (modelsRefreshPending);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -67,14 +69,28 @@ public sealed partial class MainPage
         finally { refreshingModels = false; }
     }
 
+    private static string CompactModelHealth(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return raw;
+        var lines = raw.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length <= 2 && raw.Length <= 220) return raw;
+        var key = lines.FirstOrDefault(l => l.Contains("error:", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("cause:", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("403", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("失败", StringComparison.Ordinal)
+            || l.Contains("未完成", StringComparison.Ordinal)) ?? lines[0];
+        return key.Length > 200 ? key[..197] + "…" : key;
+    }
+
     private void RenderModelStates(IReadOnlyList<ModelState> rawStates)
     {
         var states = rawStates.Select(state =>
         {
             if (!modelUpdateChecks.TryGetValue(state.Id, out var check)) return state;
+            var health = CompactModelHealth(localization.Translate(check.Message));
             if (check.Path == "available")
-                return state with { Status = localization.Translate("有更新"), Health = localization.Translate(check.Message), PrimaryAction = localization.Translate("更新") };
-            return state with { Health = localization.Translate(check.Message) };
+                return state with { Status = localization.Translate("有更新"), Health = health, PrimaryAction = localization.Translate("更新") };
+            return state with { Health = health };
         }).ToList();
         var availableUpdates = modelUpdateChecks.Count(x => x.Value.Path == "available");
         UpdateAllModelsButton.Content = localization.Translate("更新全部") + $" ({availableUpdates})";
@@ -182,7 +198,9 @@ public sealed partial class MainPage
             if (runningTask is not null)
             {
                 HomePipelineProgress.Value = runningTask.IsIndeterminate ? 66 : Math.Clamp(runningTask.ProgressPercent, 40, 92);
-                HomePipelineMetric.Text = $"{runningTask.DisplayStage} · {runningTask.DisplayProgress}";
+                HomePipelineMetric.Text = string.IsNullOrWhiteSpace(runningTask.DisplayProgress)
+                    ? runningTask.DisplayStage
+                    : $"{runningTask.DisplayStage} · {runningTask.DisplayProgress}";
                 HomeStageDot3.BorderBrush = accentBrush;
             }
             else if (active.Count > 0)
@@ -255,7 +273,7 @@ public sealed partial class MainPage
     {
         try
         {
-            var changed = workbenchActivities.Import();
+            var changed = await Task.Run(() => workbenchActivities.Import());
             var imported = await workbenchResults.ImportAsync();
             if (changed > 0 || imported > 0) RefreshWorkspace();
             if (imported > 0) RefreshModels();
@@ -471,7 +489,9 @@ public sealed partial class MainPage
         {
             var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "恢复模型版本", Content = $"将 {model.Name} 恢复到上一个已记录版本。处理记录和成品不会受影响。", PrimaryButtonText = "恢复", CloseButtonText = "取消" };
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-            var result = await modelUpdater.RollbackAsync(model); SetStatus(result.Message); RefreshModels();
+            var result = await modelUpdater.RollbackAsync(model);
+            modelUpdateChecks.Remove(id);
+            SetStatus(result.Message); RefreshModels();
         }
         finally { updateFlow.End(); }
     }
@@ -483,15 +503,70 @@ public sealed partial class MainPage
         try
         {
             var path = Path.Combine(settings.Current.LocalAiRoot, model.RelativeRoot);
-            if (!Directory.Exists(path)) { SetStatus("此模型当前未安装。 "); return; }
-            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "卸载模型", Content = $"将 {model.Name} 移到 Windows 回收站。Aurora、处理记录和成品会保留。", PrimaryButtonText = "移到回收站", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close };
+            if (!Directory.Exists(path)) { SetStatus("此模型当前未安装。"); return; }
+            if (backend.ActiveWorkbenchFeature is { } activeFeat && string.Equals(backend.ActiveWorkbenchModel(activeFeat), model.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                SetStatus("请先结束正在运行的创作引擎后再卸载此模型。");
+                return;
+            }
+            if (modelUpdater.FindRunningProcess(model) is { } runningProcess)
+            {
+                await ShowModelInUseDialogAsync(runningProcess);
+                SetStatus(string.Format(localization.Translate("请先保存并关闭 {0}，然后重新点击更新。Aurora 不会强制关闭它，以免丢失未保存内容。"), runningProcess));
+                return;
+            }
+            var content = $"将 {model.Name} 移到 Windows 回收站。Aurora、处理记录和成品会保留。";
+            if (model.Id.Equals("roformer", StringComparison.OrdinalIgnoreCase)
+                && catalog.Find("roformer-vocals") is { } vocals && catalog.IsInstalled(vocals))
+                content = "此运行环境仍被 BS-RoFormer 人声二轨模型依赖，卸载后二者均需重新安装。是否仍移到回收站？";
+            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "卸载模型", Content = content, PrimaryButtonText = "移到回收站", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close };
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-            try { await Task.Run(() => Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)); SetStatus(model.Name + " 已移到回收站。 "); }
-            catch (Exception ex) { SetStatus("卸载未完成：" + ex.Message); }
+            try
+            {
+                var hwnd = App.MainWindow is not null ? WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow) : IntPtr.Zero;
+                await Task.Run(() => MoveDirectoryToRecycleBin(path, hwnd));
+                modelUpdateChecks.Remove(id);
+                if (model.Id.Equals("roformer", StringComparison.OrdinalIgnoreCase)) modelUpdateChecks.Remove("roformer-vocals");
+                SetStatus($"{model.Name} 已移到回收站。");
+            }
+            catch (OperationCanceledException) { SetStatus("已取消卸载模型。"); }
+            catch (Exception ex) { SetStatus($"卸载未完成：{ex.Message}"); }
             RefreshModels();
         }
         finally { updateFlow.End(); }
     }
+
+    private static void MoveDirectoryToRecycleBin(string path, IntPtr hwnd)
+    {
+        var op = new SHFILEOPSTRUCT
+        {
+            hwnd = hwnd,
+            wFunc = 0x0003, // FO_DELETE
+            pFrom = path.TrimEnd('\\') + "\0\0",
+            // FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING (never silently permanently delete if Recycle Bin cannot hold the folder)
+            fFlags = 0x0040 | 0x0010 | 0x4000
+        };
+        var result = SHFileOperation(ref op);
+        if (op.fAnyOperationsAborted || result == 0x4C7 || result == 0x75) throw new OperationCanceledException();
+        if (result != 0) throw new IOException($"SHFileOperation failed with code 0x{result:X}.");
+        if (Directory.Exists(path)) throw new IOException("目录未能移到回收站，请确认文件未被占用后重试。");
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHFILEOPSTRUCT
+    {
+        public IntPtr hwnd;
+        public uint wFunc;
+        [MarshalAs(UnmanagedType.LPWStr)] public string pFrom;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? pTo;
+        public ushort fFlags;
+        [MarshalAs(UnmanagedType.Bool)] public bool fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszProgressTitle;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHFileOperation(ref SHFILEOPSTRUCT FileOp);
 
     private async void CheckAppUpdateButton_Click(object sender, RoutedEventArgs e) => await RunAppUpdateFlowAsync(true);
     private async void RollbackAppButton_Click(object sender, RoutedEventArgs e) => await RunAppUpdateFlowAsync(true, rollback: true);

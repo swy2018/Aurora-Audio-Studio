@@ -51,13 +51,8 @@ def environment(root, family, repair=False, update_source=False):
     marker = active / "aurora-runtime.json"
     needs_source_rebuild = False
     if update_source and not repair and family in source_updates.PACKAGES and marker.exists():
-        installed = source_updates.installed_source(active)
-        target = source_updates.release(family)
-        needs_source_rebuild = not (
-            installed
-            and installed.get("repository") == target["repository"]
-            and installed.get("commit") == target["commit"]
-        )
+        check_info = source_updates.check(active, family)
+        needs_source_rebuild = bool(check_info.get("available")) and not bool(check_info.get("newer_local"))
     if repair or not marker.exists() or needs_source_rebuild:
         emit("progress", stage="安装 Mac 运行环境", model=family)
         install(root, family, repair=repair or needs_source_rebuild, update_source=update_source)
@@ -157,15 +152,24 @@ def _import_external_acemusic(base, ext_bin, ext_models):
         version = _detect_acemusic_version(exe)
         write_atomic(staging / "receipt.json", json.dumps(dict(
             model="ace-music-flash",
+            origin="external",
             installed_at=time.time(),
             assets=[dict(revision=version)],
             files=[dict(path="acemusic", size=exe.stat().st_size, sha256=digest(exe))]
         )))
         write_atomic(staging / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
         current = base / "current"
+        previous = base / "previous"
         if current.exists():
-            shutil.rmtree(current)
-        staging.rename(current)
+            if previous.exists():
+                shutil.rmtree(previous)
+            current.rename(previous)
+        try:
+            staging.rename(current)
+        except BaseException:
+            if previous.exists() and not current.exists():
+                previous.rename(current)
+            raise
         emit("completed", model="ace-music-flash", message=f"已零拷贝导入本机 ACE Music V1 Flash ({version})，无需重复下载权重。")
     except BaseException:
         if staging.exists():
@@ -226,35 +230,56 @@ def _install_acemusic_flash(base, update=False):
     emit("progress", model="ace-music-flash", stage=f"正在下载 ACE Music V1 Flash {tag}")
     with urllib.request.urlopen(urllib.request.Request(download_url, headers={"User-Agent": "Aurora-Audio-Studio"}), timeout=120) as r, pending.open("wb") as out:
         shutil.copyfileobj(r, out)
-    if expected and digest(pending) != expected:
+    if expected and digest(pending).lower() != expected.lower():
         pending.unlink(missing_ok=True)
         raise ValueError("ACE Music V1 Flash SHA-256 校验失败。")
     pending.replace(archive)
-    current.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive, "r:gz") as tf:
-        member = next((m for m in tf.getmembers() if Path(m.name).name == "acemusic" and m.isfile()), None)
-        if not member:
-            raise RuntimeError("压缩包中未找到 acemusic 可执行文件。")
-        exe = current / "acemusic"
-        with tf.extractfile(member) as src, exe.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
-        exe.chmod(0o755)
-    models_dir = current / "models"
-    if not _has_acemusic_weights(models_dir) and ext_models:
-        emit("progress", model="ace-music-flash", stage="正在零拷贝复用本机已有 ACE Music 权重")
-        if models_dir.exists():
-            shutil.rmtree(models_dir)
-        _cow_copy_tree(ext_models, models_dir)
-    else:
-        models_dir.mkdir(parents=True, exist_ok=True)
-    emit("progress", model="ace-music-flash", stage="正在自动配置 ACE Music V1 Flash 运行环境")
-    subprocess.run([str(current / "acemusic"), "setup", "--model", "flash", "--models", str(models_dir)], check=True)
-    emit("progress", model="ace-music-flash", stage="正在自动下载适配 Apple Silicon 的 ACE Music V1 Flash 权重")
-    subprocess.run([str(current / "acemusic"), "download", "--model", "flash", "--models", str(models_dir), "--source", "auto"], check=True)
-    write_atomic(current / "receipt.json", json.dumps(dict(model="ace-music-flash", installed_at=time.time(),
-                 assets=[dict(revision=tag)], files=[dict(path="acemusic", size=(current / "acemusic").stat().st_size, sha256=digest(current / "acemusic"))])))
-    write_atomic(current / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
-    emit("completed", model="ace-music-flash", message=f"ACE Music V1 Flash {tag} 已安装并配置完成。")
+    staging = base / ("staging-" + uuid.uuid4().hex)
+    staging.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(archive, "r:gz") as tf:
+            member = next((m for m in tf.getmembers() if Path(m.name).name == "acemusic" and m.isfile()), None)
+            if not member:
+                raise RuntimeError("压缩包中未找到 acemusic 可执行文件。")
+            exe = staging / "acemusic"
+            with tf.extractfile(member) as src, exe.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            exe.chmod(0o755)
+        models_dir = staging / "models"
+        existing_models = current / "models"
+        if _has_acemusic_weights(existing_models):
+            emit("progress", model="ace-music-flash", stage="正在零拷贝复用现有 ACE Music 权重")
+            _cow_copy_tree(existing_models, models_dir)
+        elif ext_models:
+            emit("progress", model="ace-music-flash", stage="正在零拷贝复用本机已有 ACE Music 权重")
+            _cow_copy_tree(ext_models, models_dir)
+        else:
+            models_dir.mkdir(parents=True, exist_ok=True)
+        emit("progress", model="ace-music-flash", stage="正在自动配置 ACE Music V1 Flash 运行环境")
+        subprocess.run([str(exe), "setup", "--model", "flash", "--models", str(models_dir)], check=True)
+        emit("progress", model="ace-music-flash", stage="正在自动下载适配 Apple Silicon 的 ACE Music V1 Flash 权重")
+        subprocess.run([str(exe), "download", "--model", "flash", "--models", str(models_dir), "--source", "auto"], check=True)
+        if not _has_acemusic_weights(models_dir):
+            raise RuntimeError("ACE Music V1 Flash 权重未通过完整性检查，现有版本未被修改。")
+        write_atomic(staging / "receipt.json", json.dumps(dict(model="ace-music-flash", installed_at=time.time(),
+                     assets=[dict(revision=tag)], files=[dict(path="acemusic", size=exe.stat().st_size, sha256=digest(exe))])))
+        write_atomic(staging / "health.json", json.dumps(dict(at=time.time(), files=True, imports=True, inference=False)))
+        previous = base / "previous"
+        if current.exists():
+            if previous.exists():
+                shutil.rmtree(previous)
+            current.rename(previous)
+        try:
+            staging.rename(current)
+        except BaseException:
+            if previous.exists() and not current.exists():
+                previous.rename(current)
+            raise
+        emit("completed", model="ace-music-flash", message=f"ACE Music V1 Flash {tag} 已安装并配置完成。")
+    except BaseException:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
 
 
 def _check(root, model, deep=True):
@@ -325,6 +350,8 @@ def action(root, model, command):
         from subtitle_edit import require_closed
         require_closed(base)
     if command in ("install", "repair", "update"):
+        env_pointer = root / "envs" / (family + ".active")
+        previous_env_name = env_pointer.read_text(encoding="utf-8").strip() if env_pointer.is_file() else None
         try:
             if family == "acemusic-flash":
                 with FileLock(str(base / ".lock"), timeout=0):
@@ -345,6 +372,11 @@ def action(root, model, command):
             if command == "update":
                 write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=False, message="模型更新完成。", updates=[])))
         except Exception as error:
+            if previous_env_name and (root / "envs" / previous_env_name).is_dir():
+                try:
+                    write_atomic(env_pointer, previous_env_name)
+                except Exception:
+                    pass
             if command == "update" and (base / "current").exists():
                 write_atomic(base / "current/update-status.json", json.dumps(dict(at=time.time(), available=True, message="更新未完成，可重试：" + str(error)), ensure_ascii=False))
             raise

@@ -14,25 +14,25 @@
     "version": "1.3.275.13"
   },
   "uv": {
-    "url": "https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-pc-windows-msvc.zip",
-    "sha256": "75d05de6762778c31ee183398de7dd15093fad0ed90b1f236d8205ea5ec00c90",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+    "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f",
     "prefix": "",
     "executable": "uv.exe",
     "licenses": [
-      { "name": "LICENSE-APACHE", "url": "https://raw.githubusercontent.com/astral-sh/uv/0.12.23/LICENSE-APACHE", "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
-      { "name": "LICENSE-MIT", "url": "https://raw.githubusercontent.com/astral-sh/uv/0.12.23/LICENSE-MIT", "sha256": "860e3d7a86b84e6a7012c7a635fc64df475cebc6cce34dfeb73a5982ec58176c" }
+      { "name": "LICENSE-APACHE", "url": "https://raw.githubusercontent.com/astral-sh/uv/0.14.0/LICENSE-APACHE", "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+      { "name": "LICENSE-MIT", "url": "https://raw.githubusercontent.com/astral-sh/uv/0.14.0/LICENSE-MIT", "sha256": "1cc45f0d9906624c92d834f7890c75f1f6fc6e5216743a8a26cb089dd0ca72b3" }
     ]
   },
   "git": {
-    "url": "https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.2/MinGit-2.56.0.2-64-bit.zip",
-    "sha256": "da35e72aa21c005a5a0d298cfbae110bc1609a815730ea0dde84b01a1b3cd3be",
+    "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+    "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
     "prefix": "",
     "executable": "cmd/git.exe"
   },
   "ffmpeg": {
-    "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip",
-    "sha256": "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba",
-    "prefix": "ffmpeg-9.0.2-essentials_build/",
+    "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+    "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+    "prefix": "ffmpeg-9.1-essentials_build/",
     "executable": "bin/ffmpeg.exe"
   },
   "sox": {

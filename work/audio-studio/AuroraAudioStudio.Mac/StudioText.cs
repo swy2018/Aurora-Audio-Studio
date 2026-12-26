@@ -137,6 +137,13 @@ public sealed class StudioText(MacWorkspace workspace)
         ["separationDesc"] = ["把混音拆分成人声、伴奏与独立音轨。", "把混音拆分成人聲、伴奏與獨立音軌。", "Separate a mix into vocals, accompaniment, and stems.", "ミックスをボーカル・伴奏・ステムへ。"],
         ["transcriptionDesc"] = ["将演奏录音转换为 MIDI。", "將演奏錄音轉換為 MIDI。", "Convert performance recordings to MIDI.", "演奏の録音を MIDI に変換します。"],
         ["subtitlesDesc"] = ["从音频或视频生成带时间轴的字幕。", "從音訊或影片產生帶時間軸的字幕。", "Generate timed subtitles from audio or video.", "音声や動画からタイムコード付き字幕を生成します。"],
+        ["请先等待模型维护完成。"] = ["请先等待模型维护完成。", "請先等待模型維護完成。", "Wait for model maintenance to finish first.", "モデルメンテナンスの完了をお待ちください。"],
+        ["请先等待当前处理或模型维护完成，再启动创作工作台。"] = ["请先等待当前处理或模型维护完成，再启动创作工作台。", "請先等待目前處理或模型維護完成，再啟動創作工作台。", "Wait for current processing or model maintenance to finish before starting a studio workbench.", "現在の処理またはモデルメンテナンスが完了してからワークベンチを起動してください。"],
+        ["正在处理 · 可在任务中心查看进度或取消"] = ["正在处理 · 可在任务中心查看进度或取消", "正在處理 · 可在任務中心查看進度或取消", "Processing · view progress or cancel in Tasks", "処理中 · タスク画面で進捗確認やキャンセルができます"],
+        ["打开引擎日志"] = ["打开引擎日志", "開啟引擎記錄", "Open engine logs", "エンジンログを開く"],
+        ["检查全部已安装模型"] = ["检查全部已安装模型", "檢查全部已安裝模型", "Check all installed models", "インストール済みモデルをすべて確認"],
+        ["上次校验未通过。将重新安装运行环境并修复缺失或损坏的模型文件，成品与项目保留。"] = ["上次校验未通过。将重新安装运行环境并修复缺失或损坏的模型文件，成品与项目保留。", "上次驗證未通過。將重新安裝執行環境並修復缺失或損壞的模型檔案，成品與專案保留。", "The previous verification failed. The runtime will be reinstalled and missing or damaged model files repaired; outputs and projects are kept.", "前回の検証に失敗しました。実行環境を再インストールし、不足・破損ファイルを修復します。成果とプロジェクトは保持されます。"],
+        ["是否重新安装运行环境并修复模型文件？"] = ["是否重新安装运行环境并修复模型文件？", "是否重新安裝執行環境並修復模型檔案？", "Reinstall the runtime and repair model files?", "実行環境を再インストールしてモデルファイルを修復しますか？"]
     };
 
     public string this[string key] => Extra.TryGetValue(key, out var values)

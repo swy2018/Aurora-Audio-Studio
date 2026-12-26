@@ -9,9 +9,16 @@ namespace AuroraAudioStudio.Mac;
 public sealed partial class MainWindow
 {
     private readonly HashSet<string> utilityRunning = [];
+    private readonly Dictionary<string, List<string>> utilityBatchTaskIds = [];
+    private readonly Dictionary<string, (string Path, string ProjectId)> lastUtilityOutputs = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? modelOperation;
     private string modelLog = "";
     private TextBlock? modelProgressLabel;
+
+    private sealed class WorkerThreadProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
 
     private async Task<bool> InstallFromFeatureAsync(string id)
     {
@@ -25,7 +32,7 @@ public sealed partial class MainWindow
         if (!await ConfirmModelChangeAsync(caption, L("featureInstallNotice") + "\n\n" + L("modelDownloadSize") + ": " + size
             + "\n" + L("modelInstallLocation") + "\n" + workspace.Runtime.Current(id))) return false;
         var progress = Txt(workspace.Localization.Format("modelInstalling", workspace.Catalog.Find(id)!.Name), 13);
-        var dialog = new Window { Title = caption, Width = 580, Height = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Window { Title = caption, Width = 580, Height = 320, Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         dialog.Content = Panel(VStack(Txt(caption, 20, true), new ProgressBar { IsIndeterminate = true }, progress,
             ActionButton(L("取消"), () => { modelOperation?.Cancel(); return Task.CompletedTask; })));
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -78,25 +85,36 @@ public sealed partial class MainWindow
         {
             var project = await workspace.SaveProjectAsync(draft);
             workspace.Drafts[feature].ProjectId = project.Id;
+            var batchIds = new List<string>();
+            utilityBatchTaskIds[feature] = batchIds;
             var jobs = new List<Task>();
             foreach (var source in draft.Sources.ToArray())
             {
+                if (!File.Exists(source)) continue;
                 var item = JsonSerializer.Deserialize<StudioDraft>(JsonSerializer.Serialize(draft))!; item.Source = source;
                 var task = workspace.Queue.Create(project.Id, Path.GetFileName(source), feature, source, draft.ModelId, draft.Option, draft.SourceLanguage, draft.TrackMode);
+                batchIds.Add(task.Id);
                 await workspace.Projects.AddTaskAsync(project, task);
                 jobs.Add(RunOne(task, item));
             }
             if (current == feature) RenderPage();
             await Task.WhenAll(jobs);
         }
-        finally { utilityRunning.Remove(feature); if (current == feature) RenderPage(); }
+        finally { utilityBatchTaskIds.Remove(feature); utilityRunning.Remove(feature); if (current == feature) RenderPage(); }
 
         async Task RunOne(AuroraTaskRecord task, StudioDraft item)
         {
             var result = await workspace.Queue.RunAsync(task, (progress, token) => workspace.Engines.ExecuteAsync(item, progress, token));
             logs.Add((DateTime.Now, result.Success ? "batchItemCompleted" : "batchItemFailed", [task.Title]));
             if (logs.Count > 200) logs.RemoveAt(0);
-            if (result.Success) await workspace.Projects.CompleteTaskAsync(task.ProjectId, task);
+            if (result.Success)
+            {
+                await workspace.Projects.CompleteTaskAsync(task.ProjectId, task);
+                var candidateOutput = task.OutputFiles.FirstOrDefault(File.Exists)
+                    ?? (File.Exists(task.OutputPath) || Directory.Exists(task.OutputPath) ? task.OutputPath : null);
+                if (!string.IsNullOrWhiteSpace(candidateOutput))
+                    lastUtilityOutputs[feature] = (candidateOutput, task.ProjectId);
+            }
             status.Text = result.Message;
         }
     }
@@ -135,7 +153,7 @@ public sealed partial class MainWindow
         var state = workspace.Runtime.ModelStatus(id);
         if (state.Health.StartsWith("需要修复"))
         {
-            if (await ConfirmModelChangeAsync("修复模型", "上次校验未通过。将重新安装运行环境并修复缺失或损坏的模型文件，成品与项目保留。")) await ModelActionAsync(id, "repair");
+            if (await ConfirmModelChangeAsync(L("修复"), L("上次校验未通过。将重新安装运行环境并修复缺失或损坏的模型文件，成品与项目保留。"))) await ModelActionAsync(id, "repair");
             return;
         }
         if (state.Installed && !state.HasUpdate)
@@ -144,7 +162,7 @@ public sealed partial class MainWindow
             state = workspace.Runtime.ModelStatus(id);
             if (!state.HasUpdate)
             {
-                if (!await ModelActionAsync(id, "check") && await ConfirmModelChangeAsync("修复模型", modelLog + "\n\n是否重新安装运行环境并修复模型文件？")) await ModelActionAsync(id, "repair");
+                if (!await ModelActionAsync(id, "check") && await ConfirmModelChangeAsync(L("修复"), modelLog + "\n\n" + L("是否重新安装运行环境并修复模型文件？"))) await ModelActionAsync(id, "repair");
                 return;
             }
         }
@@ -168,10 +186,17 @@ public sealed partial class MainWindow
         var label = L(action == "updates" ? "macModelCheckUpdates" : action == "check" ? "macModelCheck" : action == "update" ? "macModelUpdate" : "macModelMaintain");
         var logRoot = Path.Combine(workspace.Settings.AppDataRoot, "EngineLogs");
         var logPath = Path.Combine(logRoot, "maintenance-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".log");
+        var logGate = new object();
+        StreamWriter? logWriter = null;
+        try { Directory.CreateDirectory(logRoot); logWriter = new StreamWriter(logPath, append: true) { AutoFlush = true }; }
+        catch (Exception ex) { workspace.Runtime.Report(workspace.Localization.Format("logWriteFailed", ex.Message)); }
         void WriteLog(string message)
         {
-            try { Directory.CreateDirectory(logRoot); File.AppendAllText(logPath, message); }
-            catch (Exception ex) { workspace.Runtime.Report(workspace.Localization.Format("logWriteFailed", ex.Message)); }
+            lock (logGate)
+            {
+                try { logWriter?.Write(message); }
+                catch (Exception ex) { workspace.Runtime.Report(workspace.Localization.Format("logWriteFailed", ex.Message)); }
+            }
         }
         void RecordStatus(string message) => WriteLog($"[Aurora] {DateTimeOffset.Now:O} {message}\n");
         RecordStatus(workspace.Localization.Translate(label));
@@ -185,7 +210,7 @@ public sealed partial class MainWindow
                 if (current is "models" or "maintenance") RenderPage();
                 try
                 {
-                    await workspace.Runtime.ManageAsync(id, action, new Progress<string>(line =>
+                    await workspace.Runtime.ManageAsync(id, action, new WorkerThreadProgress<string>(line =>
                     {
                         WriteLog(id + " " + line + Environment.NewLine);
                         try
@@ -203,9 +228,13 @@ public sealed partial class MainWindow
                             }
                         }
                         catch (JsonException) { }
-                        if (modelOperation != cancellation) return;
-                        modelLog = workspace.Localization.Translate(line); status.Text = modelLog;
-                        if (current == "models" && modelProgressLabel is not null) modelProgressLabel.Text = modelLog;
+                        var translated = workspace.Localization.Translate(line);
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (modelOperation != cancellation) return;
+                            modelLog = translated; status.Text = modelLog;
+                            if (current == "models" && modelProgressLabel is not null) modelProgressLabel.Text = modelLog;
+                        });
                     }), cancellation.Token);
                 }
                 catch (OperationCanceledException) { throw; }
@@ -217,12 +246,15 @@ public sealed partial class MainWindow
         finally
         {
             RecordStatus(workspace.Localization.Get(canceled ? "logTaskCanceled" : failures.Count == 0 ? "logOperationComplete" : "logOperationFailed"));
+            lock (logGate) { try { logWriter?.Dispose(); } catch { } logWriter = null; }
             modelOperation = null;
-            var updates = workspace.Runtime.Models.Keys.Count(id => workspace.Runtime.ModelStatus(id).HasUpdate);
+            InvalidateModelCenterCache();
+            var updates = await Task.Run(() => workspace.Runtime.Models.Keys.Count(id => workspace.Runtime.ModelStatus(id).HasUpdate));
             modelLog = canceled ? workspace.Localization.Format("macModelCanceled", modelCompleted, modelTotal)
                 : failures.Count > 0 ? workspace.Localization.Format("macModelFailed", modelCompleted - failures.Count, modelTotal, failures.Count) + "\n" + string.Join("\n", failures.Select(f => f.Split('\n')[0]))
                 : action == "updates" ? workspace.Localization.Format("macModelChecked", modelCompleted, updates) : workspace.Localization.Format("macModelCompleted", modelCompleted, modelTotal);
-            if (current is "models" or "maintenance") RenderPage();
+            if (current is "models" or "maintenance" || (MacWorkspace.Features.Contains(current) && !IsModelStudio(current))) RenderPage();
+            else if (IsModelStudio(current) && modelStudios.TryGetValue(current, out var activeStudio)) activeStudio.Update();
             status.Text = modelLog;
         }
         return !canceled && failures.Count == 0;
@@ -230,7 +262,7 @@ public sealed partial class MainWindow
 
     private async Task<bool> ConfirmModelChangeAsync(string heading, string message)
     {
-        var dialog = new Window { Title = heading, Width = 580, Height = 390, MinWidth = 420, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Window { Title = heading, Width = 580, Height = 390, MinWidth = 420, Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         dialog.Content = new ScrollViewer { Content = Panel(VStack(Txt(heading, 20, true), Txt(message),
             Row(ActionButton(L("取消"), () => { dialog.Close(false); return Task.CompletedTask; }), ActionButton(L("继续"), () => { dialog.Close(true); return Task.CompletedTask; })))) };
         return await dialog.ShowDialog<bool>(this);
@@ -244,7 +276,8 @@ public sealed partial class MainWindow
     {
         var count = await workspace.WorkbenchResults.ImportAsync();
         if (count == 0) return;
-        status.Text = "生成完成，已保存 " + count + " 个结果。";
-        if (current is "results" or "tasks" or "home") RenderPage();
+        InvalidateModelCenterCache();
+        status.Text = L("成品已自动加入成品库。");
+        if (current is "results" or "tasks" or "home" or "models") RenderPage();
     }
 }

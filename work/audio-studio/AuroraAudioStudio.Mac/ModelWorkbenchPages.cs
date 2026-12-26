@@ -120,15 +120,22 @@ public sealed partial class MainWindow
             toggleSide.Content = L("创作引擎");
             outputPath.Text = workspace.Settings.Current.OutputRoot; results.Content = L("查看我的成品"); release.Content = text["release"];
             var selected = models[picker.SelectedIndex];
-            install.IsVisible = !workspace.Workbenches.IsAvailable(selected.Id);
+            var available = workspace.Workbenches.IsAvailable(selected.Id);
+            install.IsVisible = !available;
             install.IsEnabled = modelOperation is null && state.Startup is null && !workspace.Settings.Current.SafeMode;
             modelName.Text = workspace.Catalog.DisplayName(selected);
-            modelState.Text = workspace.Workbenches.IsAvailable(selected.Id) ? text["workbenchAvailable"]
-                : Directory.Exists(MacWorkspace.ModelPath(workspace.Settings.Current.LocalAiRoot, selected)) ? text["pendingMac"] : text["notInstalled"];
-            runningState.Text = state.Connection is not null && state.ConnectedModel is not null ? text["workbenchConnected"] : state.Startup is not null ? text["workbenchStarting"] : text["idle"];
+            modelState.Text = available ? text["workbenchAvailable"]
+                : Directory.Exists(workspace.Runtime.Current(selected.Id)) || Directory.Exists(MacWorkspace.ModelPath(workspace.Settings.Current.LocalAiRoot, selected))
+                    ? text["pendingMac"] : text["notInstalled"];
+            var connectedDisplay = state.ConnectedModel is not null && workspace.Catalog.Find(state.ConnectedModel) is { } cm
+                ? workspace.Catalog.DisplayName(cm) : state.ConnectedModel;
+            runningState.Text = state.Connection is not null && state.ConnectedModel is not null
+                ? (state.ConnectedModel == selected.Id ? text["workbenchConnected"] : $"{text["workbenchConnected"]} ({connectedDisplay})")
+                : state.Startup is not null ? text["workbenchStarting"] : text["idle"];
             release.IsEnabled = state.Connection is not null;
             releaseTop.Content = release.Content; releaseTop.IsEnabled = release.IsEnabled;
-            picker.IsEnabled = state.Startup is null; open.IsEnabled = state.Startup is null;
+            picker.IsEnabled = state.Startup is null;
+            open.IsEnabled = state.Startup is null && !workspace.Settings.Current.SafeMode && workspace.StorageWarning is null && receiptStorageWarning is null;
             if (infoKey.Length > 0) { info.Text = text[infoKey]; info.IsVisible = true; infoPanel.IsVisible = true; }
             if (state.View is not null && state.Connection is not null) _ = SafeAsync(() => LocalizeModelWorkbenchAsync(state.View));
         }
@@ -146,7 +153,7 @@ public sealed partial class MainWindow
             if (workspace.StorageWarning is not null || receiptStorageWarning is not null) { RefreshStorageBanner(); return; }
             if (state.Startup is not null) return;
             if (modelOperation is not null || workspace.Queue.Items.Any(t => t.Status is "running" or "preparing" or "waiting"))
-            { await MessageAsync(text["error"], "请先等待当前处理或模型维护完成，再启动创作工作台。"); return; }
+            { await MessageAsync(text["error"], L("请先等待当前处理或模型维护完成，再启动创作工作台。")); return; }
             var id = workspace.Drafts[feature].ModelId;
             try
             {
@@ -176,10 +183,11 @@ public sealed partial class MainWindow
                 await ready.Task.WaitAsync(TimeSpan.FromSeconds(30), startup.Token);
                 using var interactionReady = CancellationTokenSource.CreateLinkedTokenSource(startup.Token);
                 interactionReady.CancelAfter(TimeSpan.FromSeconds(45));
+                var readyScript = connection.ReadyScript ?? WorkbenchReadiness.DomScript(connection.Instance);
                 while (true)
                 {
                     interactionReady.Token.ThrowIfCancellationRequested();
-                    var usable = await view.InvokeScript(WorkbenchReadiness.DomScript(connection.Instance)).WaitAsync(interactionReady.Token);
+                    var usable = await view.InvokeScript(readyScript).WaitAsync(interactionReady.Token);
                     if (usable?.Trim('"') == "true") break;
                     await Task.Delay(350, interactionReady.Token);
                 }

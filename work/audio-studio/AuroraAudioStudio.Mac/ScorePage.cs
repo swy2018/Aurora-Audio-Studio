@@ -59,7 +59,10 @@ public sealed partial class MainWindow
         var progress = new ProgressBar { IsIndeterminate = true, IsVisible = false };
         var busy = false; CancellationTokenSource? processing = null;
         ScoreExport? result = null;
+        string? exportedOptionsKey = null;
         ScoreOptions Options() => new(Choice(grid), checked((int)(beats.Value ?? 4)), Choice(unit), originalTempo.IsChecked == true ? null : (double)(tempo.Value ?? 120), Choice(key), (double)(offset.Value ?? 0));
+        string OptionsKey(ScoreOptions o) => $"{o.Grid}|{o.Beats}|{o.BeatType}|{o.Tempo}|{o.Fifths}|{o.OffsetSeconds}|"
+            + string.Join(";", document.Parts.Select(p => $"{p.Name}:{p.Instrument.Program}:{p.Simplify}"));
         var check = ActionButton(L("scoreCheck"), async () =>
         {
             if (busy) return;
@@ -78,7 +81,8 @@ public sealed partial class MainWindow
                 var options = Options();
                 var arrangement = await Task.Run(() => MidiScore.Prepare(document, options));
                 message.Text = workspace.Localization.Format("scoreSummary", arrangement.Parts.Count, arrangement.Parts.Sum(part => part.Removed), arrangement.Parts.Sum(part => part.OutOfRange));
-                await ShowScorePreviewWindowAsync(arrangement, result?.Audio);
+                var matchingAudio = result is not null && exportedOptionsKey == OptionsKey(options) ? result.Audio : null;
+                await ShowScorePreviewWindowAsync(arrangement, matchingAudio, dialog);
             }
             finally { busy = false; form.IsEnabled = true; }
         });
@@ -102,6 +106,7 @@ public sealed partial class MainWindow
                 using var cancellation = new CancellationTokenSource(); processing = cancellation;
                 message.Text = L("scoreExporting");
                 result = await Task.Run(() => MidiScore.Export(document, options, folder, cancellation.Token));
+                exportedOptionsKey = OptionsKey(options);
                 message.Text = workspace.Localization.Format("scoreSummary", result.PartCount, result.RemovedNotes, result.RangeWarnings) + "\n" + result.Folder;
             }
             catch (OperationCanceledException) { message.Text = L("scoreCanceled"); }
@@ -121,19 +126,19 @@ public sealed partial class MainWindow
         await dialog.ShowDialog(this);
     }
 
-    private async Task ShowScorePreviewWindowAsync(ScoreArrangement arrangement, string? reviewAudioPath)
+    private async Task ShowScorePreviewWindowAsync(ScoreArrangement arrangement, string? reviewAudioPath, Window? owner = null)
     {
         using var server = new AuroraAudioStudio.Core.LocalWorkbenchServer();
         Uri? audioUri = !string.IsNullOrWhiteSpace(reviewAudioPath) && File.Exists(reviewAudioPath)
             ? server.AddFile(reviewAudioPath, "audio/wav") : null;
         var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-        var pageUri = server.AddPage(ScorePreviewHtml.Render(arrangement, audioUri, dark, workspace.Settings.Current.Language));
+        var pageUri = server.AddPage(ScorePreviewHtml.Render(arrangement, audioUri, dark, workspace.Settings.EffectiveLanguage()));
         var view = new StudioWebView();
         view.NavigationStarted += (_, e) => e.Cancel = !server.Owns(e.Request);
         view.NewWindowRequested += (_, e) => e.Handled = true;
         var previewWindow = new Window { Title = L("乐谱预览"), Width = 940, Height = 520, MinWidth = 640, MinHeight = 420,
             Background = Surface, Foreground = Ink, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = view };
         view.Source = pageUri;
-        await previewWindow.ShowDialog(this);
+        await previewWindow.ShowDialog(owner ?? this);
     }
 }

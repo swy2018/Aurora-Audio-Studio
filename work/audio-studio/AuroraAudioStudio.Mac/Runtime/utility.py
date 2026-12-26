@@ -94,10 +94,6 @@ def execute(root, model, source, output, language):
             if not rows:
                 message = "未检测到语音，已保存空字幕和识别记录。"
         elif model in ("roformer", "roformer-vocals"):
-            import torch
-            from bs_roformer import get_model_from_config
-            from bs_roformer.inference import SafeLoaderWithTuple
-            import yaml
             # Invoke the package CLI so its overlap/add normalization is preserved.
             weights = current / "weights"
             config = next(weights.glob("*.yaml"))

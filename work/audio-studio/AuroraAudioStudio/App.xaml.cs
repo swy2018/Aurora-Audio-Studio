@@ -57,9 +57,14 @@ public partial class App : Application
     /// Invoked when the application is launched.
     /// </summary>
     /// <param name="args">Details about the launch request and process.</param>
+    public void ReleaseSingleInstance()
+    {
+        try { singleInstance.Dispose(); } catch { }
+    }
+
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        if (!singleInstance.IsPrimary) { singleInstance.SignalPrimary(); Exit(); return; }
+        if (!singleInstance.IsPrimary) { singleInstance.SignalPrimary(); ReleaseSingleInstance(); Exit(); return; }
         MainWindow = new MainWindow();
         if (Environment.GetEnvironmentVariable("AURORA_NO_ACTIVATE") == "1") MainWindow.AppWindow.Show(false);
         else MainWindow.Activate();

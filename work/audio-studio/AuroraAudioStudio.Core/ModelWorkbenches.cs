@@ -12,13 +12,17 @@ public sealed class ModelWorkbenchConnection : IDisposable
 {
     public Uri Uri { get; }
     public string Instance { get; }
+    public string ReadyScript { get; }
+    public string? LogPath { get; }
     private Action? release;
 
-    public ModelWorkbenchConnection(Uri uri, Action release, string instance = "")
+    public ModelWorkbenchConnection(Uri uri, Action release, string instance = "", string? readyScript = null, string? logPath = null)
     {
         if (!IsLocal(uri)) throw new ArgumentException("A model workbench must use a local HTTP endpoint.", nameof(uri));
         Uri = uri;
         Instance = instance;
+        ReadyScript = string.IsNullOrWhiteSpace(readyScript) ? Services.WorkbenchReadiness.DomScript(instance) : readyScript;
+        LogPath = logPath;
         this.release = release;
     }
 

@@ -9,12 +9,13 @@ function release(version, beta=false, draft=false, platforms=['windows','mac']) 
   return {tag_name,prerelease:beta,draft,assets:names.map(name=>({name,browser_download_url:prefix+name}))};
 }
 const releases=[release('1.9.9'),release('2.0.0-beta.1',true),release('2.0.0-beta.10',true),release('3.0.0',false,true)];
-for(const platform of ['windows','mac']) {
-  assert.equal(chooseDownload(releases,platform,'stable').version,'1.9.9');
-  assert.equal(chooseDownload(releases,platform,'beta').version,'2.0.0-beta.10');
-  const current=release(metadata.version,metadata.version.includes('-beta.'));
-  assert.equal(chooseDownload([current],platform,current.prerelease?'beta':'stable').version,metadata.version);
-}
+assert.equal(chooseDownload(releases,'windows','stable').version,'1.9.9');
+assert.equal(chooseDownload(releases,'windows','beta').version,'2.0.0-beta.10');
+assert.equal(chooseDownload(releases,'mac','stable').version,'1.9.9');
+assert.equal(chooseDownload(releases,'mac','beta').version,'1.9.9','macOS must stay on formal releases even when Beta channel is selected');
+const current=release(metadata.version,metadata.version.includes('-beta.'));
+assert.equal(chooseDownload([current],'windows',current.prerelease?'beta':'stable').version,metadata.version);
+assert.equal(chooseDownload([current],'mac',current.prerelease?'beta':'stable')?.version ?? null, current.prerelease ? null : metadata.version);
 assert.equal(chooseDownload([release('2.0.0-beta.1',false)],'mac','stable'),null);
 assert.equal(chooseDownload([release('1.9.9',false,false,['windows'])],'mac','stable'),null);
 assert.equal(chooseDownload([{...release('1.9.9'),assets:[]}],'windows','stable'),null);
@@ -23,14 +24,14 @@ assert.equal(chooseDownload([malicious],'windows','stable'),null);
 assert(compareVersions(releaseVersion('2.0.0'),releaseVersion('2.0.0-beta.10'))>0);
 const partialBeta = [release('2.0.0-beta.2',true,false,['windows']),release('2.0.0-beta.1',true),release('1.9.9')];
 assert.equal(chooseDownload(partialBeta,'windows','beta').version,'2.0.0-beta.2');
-assert.equal(chooseDownload(partialBeta,'mac','beta').version,'2.0.0-beta.1');
+assert.equal(chooseDownload(partialBeta,'mac','beta').version,'1.9.9');
 assert.equal(chooseDownload(partialBeta,'windows','stable').version,'1.9.9');
-console.log('Website release-policy checks passed, including staggered Windows/Mac beta packages and unchanged Stable.');
+console.log('Website release-policy checks passed, including Windows beta and macOS formal-only enforcement.');
 const stagedStable = [release('2.0.0',false,false,['windows']),release('2.0.0-beta.4',true),release('1.9.9')];
 assert.equal(chooseDownload(stagedStable,'windows','stable').version,'2.0.0');
 assert.equal(chooseDownload(stagedStable,'mac','stable').version,'1.9.9');
 assert.equal(chooseDownload(stagedStable,'windows','beta').version,'2.0.0');
-assert.equal(chooseDownload(stagedStable,'mac','beta').version,'2.0.0-beta.4');
+assert.equal(chooseDownload(stagedStable,'mac','beta').version,'1.9.9');
 console.log('Platform-specific 2.0.0 stable promotion checks passed.');
 const snapshot = {schemaVersion:1, verifiedAt:'2026-09-27', releases:[release('2.0.0'),release('2.0.1-beta.1',true,false,['windows'])]};
 for (const status of [403,429,500]) {

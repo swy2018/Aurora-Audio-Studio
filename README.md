@@ -59,14 +59,14 @@ Mac 推荐 [2.3.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 ## 当前版本更新
 
 <!-- current-packages:start -->
-当前源码版本 / Source version: `2.3.0`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
+当前源码版本 / Source version: `2.3.1`。实际可下载的平台安装包请以[官网](https://swy2018.github.io/Aurora-Audio-Studio/#download)和 [GitHub Releases](https://github.com/swy2018/Aurora-Audio-Studio/releases) 为准。 / See the website or Releases for available platform packages.
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- 全新「Mineral Studio · 青岚制图」浅色主调设计体系（同步支持深色与高对比度主题），重构导航、首页四步制作流、卡片层级与克制微动效，官网与 GitHub 图文视觉同步焕新。
-- 统一内嵌 AI 模型工作台与原生壳层视觉（针对 ACE Music V1 Flash 与 Gradio 工作台修复暗色配色注入及 10-bit HDR 色彩还原），并升级专业音频工作流：支持沉浸式可折叠侧栏、工具页批处理置顶与一键转入后续流程，以及弹窗态安全快捷键。
-- 专项优化切页与页面刷新性能：模型健康检查跳过虚拟环境与缓存目录，配合异步刷新、状态缓存、增量列表更新、按需本地化与脏标记草稿保存，大幅缓解切页卡顿；同步全面补齐 Windows / macOS 模型更新检查在 GitHub API 403/429 限流下的自动降级（git ls-remote、expanded_assets、Token 支持与 5 分钟缓存），消除匿名限流导致的批量检查失败。
-- 提供未签名 Windows x64 安装包、已通过 Apple 开发者签名并公证的 Apple Silicon macOS 安装包及各自对应纯净源码包；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
+- 全面修复双端核心功能与稳定性：解决 macOS 内嵌工作台未注入本地化与样式脚本、ACE Music V1 Flash 成品未自动收录至成品库与运行验证状态、Windows 安装后由 Inno Setup RedirectionGuard 继承导致的 uv `os error 448`（不受信任装入点）失败，以及无外置音频时乐谱预览无法使用内置 Web Audio 合成回放等问题。
+- 全面加固更新与模型生命周期：应用更新与模型检查在 GitHub API 403/429 匿名限流时自动降级至已核验官网清单与官方直连（并支持可选 Token 与 5 分钟缓存）；ACE Music V1 Flash 更新复用现有权重避免重复拷贝 14 GB；Windows 模型卡片锁定右侧按钮列宽防截断，并补齐深色主题弹窗/混音/乐谱一致性、四语种完整译文及长路径支持。
+- 同步加固双端工程与 CI 流水线：升级 Windows 内置工具链至 uv 0.14.0 / MinGit 2.56.1.2 / FFmpeg 9.1（全量 SHA-256 核验），修复工作台繁中乱码与日语识别关键词，锁定 macOS 仅发布正式版与依赖锁校验，并将全部 GitHub Actions 动作固定至 Commit SHA。
+- 提供未签名 Windows x64 安装包、已通过 Apple 开发者签名并公证的 Apple Silicon macOS 安装包及对应纯净源码包；缺 VC++/WebView2 的 Windows 裸机首装仍待验收。
 <!-- release-notes-zh:end -->
 
 模型中心分别显示文件状态和运行记录。成功完成任务后，会记录模型版本、时间及计算设备。“仅模型管理”表示支持下载与维护，但不能在 Aurora 内生成内容。可选模型的兼容性与运行表现取决于具体设备，请先使用短素材确认。
@@ -84,7 +84,7 @@ Mac 推荐 [2.3.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 | 歌声克隆 | Seed-VC 44.1k | 按模型中心扩展 | 歌声与音色转换 |
 | 去人声 / AI 分轨 | BS-RoFormer Vocals Revive V3e（二轨） | BS-RoFormer-SW 六轨、Demucs 4 | 独立 WAV 音轨 |
 | AI 扒谱 | TransKun V2 | YourMT3+、ByteDance Piano、Basic Pitch | 标准 MIDI |
-| 视频 AI 字幕 | Windows：Faster-Whisper XXL；Mac：原生 Whisper | Small、Large v3 Turbo、Large v3 | SRT 与转写数据 |
+| 视频 AI 字幕 | Windows：Faster-Whisper XXL；Mac：faster-whisper（CPU int8） | Small、Large v3 Turbo、Large v3 | SRT 与转写数据 |
 
 模型与第三方工具保留各自上游许可。模型大小、显存建议、语言能力和来源会在模型中心逐项显示。下表是共同模型目录：MiniMax-Music3 的当前 CUDA 后端及 Faster-Whisper XXL 二进制不支持 Mac；标注为“仅下载管理”的模型在 Windows 和 Mac 上均不支持生成内容。
 
@@ -215,9 +215,9 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Introduced the new "Mineral Studio" light-first design system (with Dark and High Contrast themes) across the desktop apps and redesigned official website, refreshing navigation, the 4-stage home production pipeline, surface hierarchy, and subtle motion.
-- Unified embedded AI model workbenches with the native shell (fixing ACE Music V1 Flash and Gradio theme injection and 10-bit HDR color fidelity) and upgraded pro-audio workflows: collapsible full-bleed Studio inspector, above-the-fold batch utilities with one-click downstream handoff, and modal-safe keyboard shortcuts.
-- Optimized tab-switching responsiveness (skipping virtual environments and caches during model health scans, plus async refreshes, state caching, incremental list updates, on-demand localization, and dirty-tracked draft persistence) and hardened Windows & macOS model update checks against GitHub API 403/429 rate limits via git ls-remote, expanded_assets, optional token support, and 5-minute metadata caching.
+- Fixed critical dual-platform issues: macOS embedded workbenches now receive Mineral Studio localization and styling scripts; ACE Music V1 Flash outputs automatically import into Results and update verified run status on both platforms; Windows launches now strip inherited Inno Setup RedirectionGuard so uv no longer fails with `os error 448` on managed Python junctions; and Score Preview falls back to multi-tempo Web Audio synth playback when no review WAV is loaded.
+- Hardened app and model lifecycles: app and model update checks now fall back gracefully on GitHub API 403/429 rate limits (with verified snapshot fallback, optional token auth, and 5-minute caching); ACE Music V1 Flash updates reuse existing weights without copying 14 GB; Model Center cards keep a fixed action column so Update/Uninstall buttons never clip; and Dark theme, 4-language translations, long-path awareness, and Recycle Bin safety guards are aligned end-to-end.
+- Updated bundled Windows tools to verified SHA-256 releases (uv 0.14.0, MinGit 2.56.1.2, FFmpeg 9.1), fixed Traditional Chinese workbench mojibake and Japanese audio capture keywords, enforced macOS formal-only distribution and NuGet lockfile verification, and SHA-pinned all GitHub Actions workflows.
 - Ships an unsigned Windows x64 installer, a Developer ID signed and notarized Apple Silicon macOS installer, and matching clean source archives; bare-metal Windows first-install without VC++/WebView2 remains untested.
 <!-- release-notes-en:end -->
 
@@ -234,7 +234,7 @@ Aurora does not operate a cloud generation service. Media and generated output r
 3. Run Setup, review GNU GPL v3.0, and choose the destination and shortcut options.
 4. Choose a feature on first launch; confirm model, processing-record, and output folders only when needed.
 
-Aurora defaults to `C:\Program Files\Aurora Audio Studio`. In-place upgrades preserve settings, task history, models, processing records, and output. Uninstall offers an optional personal-configuration cleanup.
+Aurora defaults to `C:\Program Files\Aurora Audio Studio`. In-place upgrades preserve settings, task history, models, processing records, and output. Uninstall removes only the application and preserves settings, logs, task history, models, projects, and outputs.
 
 ### Technology
 

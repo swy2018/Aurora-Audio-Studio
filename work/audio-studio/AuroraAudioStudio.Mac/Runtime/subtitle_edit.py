@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -22,13 +23,20 @@ APP = "Subtitle Edit.app"
 def require_closed(base):
     current = (base / "current" / APP).resolve()
     result = subprocess.run(["/bin/ps", "-axo", "comm="], capture_output=True, text=True, check=True, timeout=10)
-    if any(Path(line.strip()).resolve().is_relative_to(current) for line in result.stdout.splitlines() if line.strip()):
-        raise RuntimeError("请先保存字幕并退出 Subtitle Edit，再执行安装、更新、回退或卸载。")
+    for line in result.stdout.splitlines():
+        entry = line.strip()
+        if not entry:
+            continue
+        try:
+            if Path(entry).resolve().is_relative_to(current):
+                raise RuntimeError("请先保存字幕并退出 Subtitle Edit，再执行安装、更新、回退或卸载。")
+        except OSError:
+            continue
 
 
 def release(tag=None):
     endpoint = REPOSITORY + ("/tags/" + urllib.parse.quote(tag, safe="") if tag else "/latest")
-    headers = {"User-Agent": "Aurora-Audio-Studio/1.9.0", "Accept": "application/vnd.github+json"}
+    headers = {"User-Agent": "Aurora-Audio-Studio/2.3.1", "Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token.strip()}"
@@ -68,7 +76,7 @@ def fetch(base, asset):
         if size == asset["size"] and digest(partial) == checksum:
             partial.rename(destination)
             return destination
-        request = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "Aurora-Audio-Studio/1.9.0", **({"Range": f"bytes={size}-"} if size else {})})
+        request = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "Aurora-Audio-Studio/2.3.1", **({"Range": f"bytes={size}-"} if size else {})})
         try:
             response = urllib.request.urlopen(request, timeout=120)
         except urllib.error.HTTPError as error:
@@ -108,33 +116,41 @@ def install(base, update=False):
     stage.mkdir()
     mount = base / ("mount-" + identity)
     mount.mkdir()
-    subprocess.run(["/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", str(mount), str(dmg)], check=True, timeout=120)
     try:
-        applications = list(mount.glob("*.app"))
-        if len(applications) != 1: raise ValueError("字幕编辑器安装包应用数量不正确。")
-        verify(applications[0])
-        subprocess.run(["/usr/bin/ditto", str(applications[0]), str(stage / APP)], check=True, timeout=180)
-        verify(stage / APP)
-    finally:
-        subprocess.run(["/usr/bin/hdiutil", "detach", str(mount)], check=True, timeout=120)
-    files = []
-    for path in sorted((stage / APP).rglob("*")):
-        if not path.resolve().is_relative_to(stage.resolve()): raise ValueError("应用包含越界链接。")
-        if path.is_file(): files.append(dict(path=str(path.relative_to(stage)), size=path.stat().st_size, sha256=digest(path)))
-    if not files: raise ValueError("字幕编辑器应用内容为空。")
-    receipt = dict(model="subtitle-edit", family="subtitle-edit", installed_at=time.time(),
-                   assets=[dict(url=asset["browser_download_url"], revision=tag)], files=files)
-    (stage / "receipt.json").write_text(json.dumps(receipt, indent=2))
-    previous = base / "previous"
-    if previous.exists():
-        history = base / "history"
-        history.mkdir(exist_ok=True)
-        previous.rename(history / identity)
-    if current.exists(): current.rename(previous)
-    try:
-        stage.rename(current)
+        subprocess.run(["/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", str(mount), str(dmg)], check=True, timeout=120)
+        try:
+            applications = list(mount.glob("*.app"))
+            if len(applications) != 1: raise ValueError("字幕编辑器安装包应用数量不正确。")
+            verify(applications[0])
+            subprocess.run(["/usr/bin/ditto", str(applications[0]), str(stage / APP)], check=True, timeout=180)
+            verify(stage / APP)
+        finally:
+            detached = subprocess.run(["/usr/bin/hdiutil", "detach", str(mount)], capture_output=True, text=True, timeout=120)
+            if detached.returncode != 0:
+                subprocess.run(["/usr/bin/hdiutil", "detach", "-force", str(mount)], capture_output=True, text=True, timeout=120)
+            shutil.rmtree(mount, ignore_errors=True)
+        files = []
+        for path in sorted((stage / APP).rglob("*")):
+            if not path.resolve().is_relative_to(stage.resolve()): raise ValueError("应用包含越界链接。")
+            if path.is_file(): files.append(dict(path=str(path.relative_to(stage)), size=path.stat().st_size, sha256=digest(path)))
+        if not files: raise ValueError("字幕编辑器应用内容为空。")
+        receipt = dict(model="subtitle-edit", family="subtitle-edit", installed_at=time.time(),
+                       assets=[dict(url=asset["browser_download_url"], revision=tag)], files=files)
+        (stage / "receipt.json").write_text(json.dumps(receipt, indent=2))
+        previous = base / "previous"
+        if previous.exists():
+            history = base / "history"
+            history.mkdir(exist_ok=True)
+            previous.rename(history / identity)
+        if current.exists(): current.rename(previous)
+        try:
+            stage.rename(current)
+        except BaseException:
+            if previous.exists() and not current.exists(): previous.rename(current)
+            raise
     except BaseException:
-        if previous.exists() and not current.exists(): previous.rename(current)
+        shutil.rmtree(mount, ignore_errors=True)
+        shutil.rmtree(stage, ignore_errors=True)
         raise
 
 
@@ -147,5 +163,8 @@ def updates(base):
             raise
         tag = source_updates._release_via_git_ls_remote(GIT_REPO)["tag"]
     result = dict(at=time.time(), available=tag != old, message="Subtitle Edit 有新版本：" + tag if tag != old else "Subtitle Edit 已是当前版本。", updates=[tag] if tag != old else [])
-    (base / "current/update-status.json").write_text(json.dumps(result, ensure_ascii=False))
+    status_path = base / "current/update-status.json"
+    pending_status = status_path.with_name(status_path.name + ".tmp-" + uuid.uuid4().hex)
+    pending_status.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    os.replace(pending_status, status_path)
     emit("completed", model="subtitle-edit", message=result["message"])

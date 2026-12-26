@@ -140,7 +140,7 @@ public sealed partial class MainWindow : Window
             if (target is not null && target != current) { e.Handled = true; Navigate(target); }
         };
         InitializeReceiptWatcher();
-        Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); activityWatcher?.Dispose(); utilityInspectCancellation?.Cancel(); utilityInspectCancellation?.Dispose(); modelOperation?.Cancel(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
+        Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); activityWatcher?.Dispose(); utilityInspectCancellation?.Cancel(); utilityInspectCancellation?.Dispose(); modelOperation?.Cancel(); appUpdateCancellation?.Cancel(); appUpdateClient.Dispose(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
         workspace.Queue.Changed += (_, _) => Dispatcher.UIThread.Post(() => { if (current is "tasks" or "home") RenderPage(); });
         workspace.Queue.ProgressChanged += (_, task) => Dispatcher.UIThread.Post(() => { status.Text = task.Title + " · " + task.Stage + " · " + task.ProgressDisplay; if (current == "tasks") UpdateTaskProgress(task); });
         ApplyLanguage();
@@ -149,7 +149,9 @@ public sealed partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        RequestedThemeVariant = workspace.Settings.Current.Theme switch { "dark" => ThemeVariant.Dark, "system" => ThemeVariant.Default, _ => ThemeVariant.Light };
+        var variant = workspace.Settings.Current.Theme switch { "dark" => ThemeVariant.Dark, "system" => ThemeVariant.Default, _ => ThemeVariant.Light };
+        RequestedThemeVariant = variant;
+        if (Application.Current is not null) Application.Current.RequestedThemeVariant = variant;
         UpdatePalette();
     }
 
@@ -259,16 +261,25 @@ public sealed partial class MainWindow : Window
             receiptWatcher.EnableRaisingEvents = true;
             receiptStorageWarning = null;
             activityWatcher?.Dispose(); activityWatcher = null;
-            activityService = new AuroraAudioStudio.Services.WorkbenchActivityService(workspace.Settings, workspace.Queue, workspace.Catalog);
+            activityService = new AuroraAudioStudio.Services.WorkbenchActivityService(
+                workspace.Settings,
+                workspace.Queue,
+                workspace.Catalog,
+                f => modelStudios.TryGetValue(f, out var s) ? s.Connection?.Instance : null,
+                f => modelStudios.TryGetValue(f, out var s) ? s.Connection?.LogPath : null);
             var taskRoot = Path.Combine(workspace.Settings.AppDataRoot, "WorkbenchTasks");
             Directory.CreateDirectory(taskRoot);
             activityWatcher = new FileSystemWatcher(taskRoot, "*.json");
-            void OnActivity(object? _, FileSystemEventArgs __) => Dispatcher.UIThread.Post(() => { if (activityService?.Import() > 0 && current == "tasks") RenderPage(); });
+            void OnActivity(object? _, FileSystemEventArgs __) => _ = Task.Run(() =>
+            {
+                if (activityService?.Import() > 0)
+                    Dispatcher.UIThread.Post(() => { if (current is "tasks" or "home") RenderPage(); });
+            });
             activityWatcher.Created += OnActivity;
             activityWatcher.Changed += OnActivity;
             activityWatcher.Renamed += OnActivity;
             activityWatcher.EnableRaisingEvents = true;
-            activityService.Import();
+            _ = Task.Run(() => activityService.Import());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { receiptStorageWarning = ex.Message; }
     }
@@ -448,9 +459,9 @@ public sealed partial class MainWindow : Window
         var autoApp = new CheckBox { Content = L("启动时检查程序更新"), IsChecked = settingsDraft.AutoCheckAppUpdates };
         autoApp.IsCheckedChanged += (_, _) => settingsDraft.AutoCheckAppUpdates = autoApp.IsChecked == true;
         content.Children.Add(autoApp);
-        var channel = new ComboBox { ItemsSource = new[] { L("updateStable"), L("updateBeta") }, SelectedIndex = settingsDraft.AppUpdateChannel == "beta" ? 1 : 0, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
+        var channel = new ComboBox { ItemsSource = new[] { L("updateStable") }, SelectedIndex = 0, IsEnabled = false, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetAutomationId(channel, "app-update-channel");
-        channel.SelectionChanged += (_, _) => { if (channel.SelectedIndex >= 0) settingsDraft.AppUpdateChannel = channel.SelectedIndex == 1 ? "beta" : "stable"; };
+        settingsDraft.AppUpdateChannel = "stable";
         content.Children.Add(Field(L("updateChannel"), channel));
         content.Children.Add(Txt(L("updateChannelHint"), 13));
         content.Children.Add(Row(ActionButton(L("检查程序更新"), () => CheckAppUpdateAsync(true)), ActionButton(L("取消更新"), () => { appUpdateCancellation?.Cancel(); return Task.CompletedTask; })));
@@ -486,9 +497,11 @@ public sealed partial class MainWindow : Window
         {
             var candidate = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settingsDraft))!;
             candidate.Language = workspace.Settings.Current.Language;
+            candidate.AppUpdateChannel = "stable";
             candidate.LastAppUpdateCheckDate = candidate.AppUpdateChannel == workspace.Settings.Current.AppUpdateChannel ? workspace.Settings.Current.LastAppUpdateCheckDate : null;
             if (!workspace.TrySaveSettings(candidate, modelOperation is not null || HasActiveStudios, out var error)) throw new IOException(L(error));
             settingsDraft.LocalAiRoot = candidate.LocalAiRoot; settingsDraft.OutputRoot = candidate.OutputRoot; settingsDraft.ProjectsRoot = candidate.ProjectsRoot;
+            InvalidateModelCenterCache();
             ApplyTheme(); status.Text = text["settingsSaved"]; return Task.CompletedTask;
         }, "save-settings"); save.Classes.Add("primary"); content.Children.Add(save);
         return Scroll(Panel(content));

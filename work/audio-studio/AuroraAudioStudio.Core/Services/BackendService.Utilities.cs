@@ -71,7 +71,9 @@ public sealed partial class BackendService
                 info.ArgumentList.Add("--model");
                 info.ArgumentList.Add("roformer-model-bs-roformer-vocals-revive-v3e-by-unwa");
             }
-            info.Environment["PATH"] = Path.GetDirectoryName(AudioRuntime.FindFfmpeg(Root)) + ";" + Environment.GetEnvironmentVariable("PATH");
+            var ffmpegDir = Path.GetDirectoryName(AudioRuntime.FindFfmpeg(Root));
+            var basePath = Environment.GetEnvironmentVariable("PATH") ?? "";
+            info.Environment["PATH"] = string.IsNullOrWhiteSpace(ffmpegDir) ? basePath : ffmpegDir + ";" + basePath;
             return (await RunCapturedAsync("utility", info, "separator", output, progress, cancellationToken, modelId, audioSeconds)) with { Device = device };
         }
         finally

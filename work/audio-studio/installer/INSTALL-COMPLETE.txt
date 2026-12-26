@@ -17,7 +17,7 @@ Launch Aurora from the Start menu or from the desktop shortcut if you selected t
 
 On first launch, Aurora uses C:\LocalAI for models and the desktop AI workflow folder for outputs. You can change both in Settings. Model updates are checked first and large weights require confirmation; no Windows startup item is created.
 
-When uninstalling Aurora, you can keep personal configuration for a future reinstall or remove settings, logs, task history, and update cache. Model folders, projects, generated outputs, and user media are always kept.
+Uninstalling Aurora preserves personal configuration, logs, task history, and update cache for future reinstalls. Model folders, projects, generated outputs, and user media are always kept.
 
 Project: https://github.com/swy2018/Aurora-Audio-Studio
 Support: https://github.com/swy2018/Aurora-Audio-Studio/issues

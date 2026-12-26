@@ -93,7 +93,7 @@ components:
 
 Aurora uses calm white working surfaces, pale mint surroundings, forest text, and deep-green actions. Windows and Mac share that identity while retaining their own desktop typography, controls, and platform behavior. The approved dark rounded A-wave icon remains the application mark.
 
-This 2.3.0 refresh unifies the official website (`docs/index.html`, `docs/styles.css`, `docs/app.js`), GitHub README/SVG badges, and both desktop applications under **Mineral Studio (方案 A · 青岚制图, `seed:a57227747a884ea0`)**. The website supports automatic Light and Dark modes (`color-scheme: light dark` + `light-dark()` with `prefers-color-scheme` fallback), features real **Windows 2.3.0** captures (`docs/assets/win-2.3.0-*.png`, honestly labeled with capture platform and version), and provides equal Windows and macOS download prominence powered by live GitHub Releases with a verified `release-assets.json` snapshot fallback.
+This 2.3 refresh unifies the official website (`docs/index.html`, `docs/styles.css`, `docs/app.js`), GitHub README/SVG badges, and both desktop applications under **Mineral Studio (方案 A · 青岚制图, `seed:a57227747a884ea0`)**. The website supports automatic Light and Dark modes (`color-scheme: light dark` + `light-dark()` with `prefers-color-scheme` fallback), features real **Windows 2.3.0** captures (`docs/assets/win-2.3.0-*.png`, honestly labeled with capture platform and version), enforces macOS formal-only download resolution, and provides equal Windows and macOS download prominence powered by live GitHub Releases with a verified `release-assets.json` snapshot fallback. In 2.3.1, Model Center cards reserve a fixed 188-DIP action column on Windows (184 pt on macOS) so update/uninstall buttons never clip under long error logs, and all dialogs, release notes, and offline HTML previews follow the active Light/Dark theme.
 
 The frontmatter records website tokens, not replacement native-app tokens. The native rules below preserve application-specific behavior. The rendered references are .impeccable/review/desktop.png, mobile.png, and hero-repro.png; these visual records do not assert model inference success or release verification.
 
@@ -205,7 +205,7 @@ The white header contains the 40px A-wave image, a 22px bold wordmark, links, an
 
 ### Download Channel and Status
 
-The native select has a white fill, divider border, field corners, and the frontmatter padding. Stable is selected initially. Changing the channel refreshes both platform packages and their polite live status messages. Loading, unavailable-package, and fetch-failure copy stay visible near the corresponding action. Package versions and checksums come from release data; the page's 2.0 brand is not a hard-coded claim that a final package exists.
+The native select has a white fill, divider border, field corners, and the frontmatter padding. Stable is selected initially. Changing the channel refreshes both platform packages and their polite live status messages (macOS always resolves to formal releases even when Beta is selected). Loading, unavailable-package, and fetch-failure copy stay visible near the corresponding action. Package versions and checksums come from release data; the page's brand version is never a hard-coded claim that an unpublished package exists.
 
 ### Model Disclosure
 
@@ -227,4 +227,4 @@ A native details/summary control reveals the model table. The enclosing white su
 - **Don't** turn the six workflows into a repetitive card-heavy template.
 - **Don't** replace real application evidence with generated mockups or perspective effects.
 - **Don't** describe screenshot presence as inference, installation, or release verification.
-- **Don't** present the Aurora 2.0 brand as proof that 2.0 final has shipped.
+- **Don't** present the Aurora version label as proof that an unpublished package has shipped.

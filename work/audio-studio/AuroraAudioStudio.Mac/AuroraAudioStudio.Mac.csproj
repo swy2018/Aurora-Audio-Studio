@@ -5,8 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Aurora</AssemblyName>
-    <Version>2.3.0</Version>
+    <Version>2.3.1</Version>
     <PublishTrimmed>false</PublishTrimmed>
+    <RuntimeIdentifiers>osx-arm64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>

@@ -22,10 +22,12 @@ public sealed class DesktopWorkspace : IDisposable
     public WorkbenchActivityService Activity { get; }
     public UtilityDraftStore DraftStore { get; }
 
+    public static string PreviewDataRoot => Path.Combine(SettingsService.DefaultDataRoot, "DesktopPreview");
+
     public DesktopWorkspace(string? dataRoot = null, IStudioRuntime? runtimeOverride = null)
     {
         Platform = PlatformHostFactory.Create();
-        Settings = new SettingsService(dataRoot);
+        Settings = new SettingsService(dataRoot ?? PreviewDataRoot);
         Localization = new LocalizationService(Settings);
         Catalog = new ModelCatalogService(Settings);
         Queue = new TaskQueueService(Settings);

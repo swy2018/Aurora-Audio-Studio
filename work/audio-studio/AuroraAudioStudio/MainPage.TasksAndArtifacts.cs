@@ -29,16 +29,25 @@ public sealed partial class MainPage
         SelectNavigation(project.Feature);
         if (project.Feature is "separation" or "transcription" or "subtitles")
         {
-            utilitySources.Clear();
-            if (File.Exists(project.SourcePath)) utilitySources.Add(new MediaSourceItem { Path = project.SourcePath });
-            InputPathBox.Text = project.SourcePath;
-            SelectTag(UtilityModelPicker, project.ModelId);
-            if (project.Parameters.TryGetValue("preset", out var preset)) SelectTag(UtilityPresetPicker, preset);
-            if (project.Parameters.TryGetValue("trackMode", out var trackMode)) SelectTag(UtilityTrackModePicker, trackMode);
-            if (project.Parameters.TryGetValue("sourceLanguage", out var sourceLanguage)) SelectTag(SourceLanguagePicker, sourceLanguage);
-            SelectTag(UtilityModelPicker, project.ModelId);
-            UpdateUtilityRunState();
-            UtilityStatusText.Text = localization.Translate("处理记录已载入，可以重新处理或查看原素材。");
+            restoringUtilityDraft = true;
+            try
+            {
+                utilitySources.Clear();
+                var sourceExists = File.Exists(project.SourcePath);
+                if (sourceExists) utilitySources.Add(new MediaSourceItem { Path = project.SourcePath });
+                InputPathBox.Text = sourceExists ? project.SourcePath : string.Empty;
+                if (project.Parameters.TryGetValue("preset", out var preset)) SelectTag(UtilityPresetPicker, preset);
+                if (project.Parameters.TryGetValue("trackMode", out var trackMode)) SelectTag(UtilityTrackModePicker, trackMode);
+                if (project.Parameters.TryGetValue("sourceLanguage", out var sourceLanguage)) SelectTag(SourceLanguagePicker, sourceLanguage);
+                SelectTag(UtilityModelPicker, project.ModelId);
+                UpdateUtilityRunState();
+                RefreshPresetHint();
+                UtilityStatusText.Text = localization.Translate(sourceExists
+                    ? "处理记录已载入，可以重新处理或查看原素材。"
+                    : "原素材文件已不存在，请重新选择后再处理。");
+            }
+            finally { restoringUtilityDraft = false; }
+            ScheduleUtilityDraft();
         }
     }
 
@@ -80,7 +89,7 @@ public sealed partial class MainPage
             return;
         }
         await taskQueue.CancelAsync(id);
-        SetStatus("已请求安全取消任务。 ");
+        SetStatus("已请求安全取消任务。");
     });
 
     private async void TaskLogButton_Click(object sender, RoutedEventArgs e)
@@ -100,7 +109,7 @@ public sealed partial class MainPage
     {
         if (taskQueue.IsPaused) taskQueue.Resume(); else taskQueue.Pause();
         PauseQueueButton.Content = localization.Translate(taskQueue.IsPaused ? "继续队列" : "暂停队列");
-        SetStatus(taskQueue.IsPaused ? "队列已暂停；当前正在运行的任务不会被中断。" : "队列已继续。 ");
+        SetStatus(taskQueue.IsPaused ? "队列已暂停；当前正在运行的任务不会被中断。" : "队列已继续。");
     }
 
     private void OpenArtifactButton_Click(object sender, RoutedEventArgs e)
@@ -125,17 +134,20 @@ public sealed partial class MainPage
         catch (Exception ex) { FooterStatus.Text = ex.Message; }
     }
 
-    private async Task<bool> ExportArtifactAsync(string path, string? subtitleText = null)
+    private async Task<string?> ExportArtifactCopyAsync(string path, string? subtitleText = null)
     {
         ArtifactValidator.Validate(path);
         if (subtitleText is not null) AuroraAudioStudio.Core.ArtifactExport.ValidateSubtitleEdit(path, subtitleText);
         var picker = new FolderPicker(App.MainWindow.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         var folder = await picker.PickSingleFolderAsync();
-        if (folder is null) return false;
+        if (folder is null) return null;
         var destination = await AuroraAudioStudio.Core.ArtifactExport.CopyAsync(path, folder.Path, subtitleText);
         FooterStatus.Text = localization.Format("artifactExported", destination);
-        return true;
+        return destination;
     }
+
+    private async Task<bool> ExportArtifactAsync(string path, string? subtitleText = null) =>
+        await ExportArtifactCopyAsync(path, subtitleText) is not null;
 
     private async void PreviewArtifactButton_Click(object sender, RoutedEventArgs e)
     {
@@ -151,6 +163,7 @@ public sealed partial class MainPage
             var metadata = ArtifactValidator.Inspect(path);
             var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = Path.GetFileName(path), CloseButtonText = localization.Get("close") };
             TextBox? editor = null;
+            string? originalSubtitleText = null;
             var extension = Path.GetExtension(path).ToLowerInvariant();
             var siblingStems = extension == ".wav" ? StemMixerHtml.DiscoverSiblingStems(path) : Array.Empty<string>();
             if (extension == ".wav")
@@ -164,7 +177,8 @@ public sealed partial class MainPage
             else if (extension == ".srt")
             {
                 if (new FileInfo(path).Length > 2 * 1024 * 1024) throw new InvalidDataException(localization.Translate("字幕超过 2 MB，请使用外部编辑器打开。"));
-                editor = new TextBox { Text = await File.ReadAllTextAsync(path), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Width = 420, Height = 360 };
+                originalSubtitleText = await File.ReadAllTextAsync(path);
+                editor = new TextBox { Text = originalSubtitleText, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Width = 420, Height = 360 };
                 AutomationProperties.SetName(editor, localization.Translate("编辑字幕"));
                 dialog.Content = editor;
                 dialog.PrimaryButtonText = localization.Translate("保存副本");
@@ -193,23 +207,63 @@ public sealed partial class MainPage
                     catch (Exception ex) { error.Message = localization.Translate(ex.Message); error.IsOpen = true; }
                     finally { deferral.Complete(); }
                 };
+                dialog.Content = previewBody;
+                while (true)
+                {
+                    var choice = await ShowDialogAsync(dialog);
+                    if (choice != ContentDialogResult.Secondary || extension != ".srt") break;
+                    var targetPath = path;
+                    if (originalSubtitleText is not null && !string.Equals(editor.Text, originalSubtitleText, StringComparison.Ordinal))
+                    {
+                        var savePrompt = new ContentDialog
+                        {
+                            XamlRoot = XamlRoot,
+                            Title = "Subtitle Edit",
+                            Content = localization.Translate("字幕已修改，打开 Subtitle Edit 前是否先保存副本？"),
+                            PrimaryButtonText = localization.Translate("保存副本并打开"),
+                            SecondaryButtonText = localization.Translate("直接打开原文件"),
+                            CloseButtonText = localization.Get("cancel"),
+                            DefaultButton = ContentDialogButton.Primary
+                        };
+                        var promptChoice = await ShowDialogAsync(savePrompt);
+                        if (promptChoice == ContentDialogResult.None) continue;
+                        if (promptChoice == ContentDialogResult.Primary)
+                        {
+                            try
+                            {
+                                var savedCopy = await ExportArtifactCopyAsync(path, editor.Text);
+                                if (savedCopy is null) continue;
+                                originalSubtitleText = editor.Text;
+                                targetPath = savedCopy;
+                                error.IsOpen = false;
+                            }
+                            catch (Exception ex)
+                            {
+                                error.Message = localization.Translate(ex.Message);
+                                error.IsOpen = true;
+                                continue;
+                            }
+                        }
+                    }
+                    var info = new ProcessStartInfo(Path.Combine(settings.Current.LocalAiRoot, "SubtitleEdit", "SubtitleEdit.exe")) { UseShellExecute = true };
+                    info.ArgumentList.Add(targetPath);
+                    Process.Start(info);
+                    break;
+                }
             }
-            dialog.Content = previewBody;
-            var choice = await ShowDialogAsync(dialog);
-            if (choice == ContentDialogResult.Secondary && extension == ".wav" && siblingStems.Count >= 2)
-                await ShowStemMixerWindowAsync(Path.GetFileName(Path.GetDirectoryName(path) ?? path), siblingStems);
-            if (choice == ContentDialogResult.Secondary && extension is ".mid" or ".midi")
-                await PrepareScoreAsync(new[] { path });
-            if (choice == ContentDialogResult.Secondary && extension == ".srt")
+            else
             {
-                var info = new ProcessStartInfo(Path.Combine(settings.Current.LocalAiRoot, "SubtitleEdit", "SubtitleEdit.exe")) { UseShellExecute = true };
-                info.ArgumentList.Add(path);
-                Process.Start(info);
-            }
-            if (choice == ContentDialogResult.Primary && editor is null)
-            {
-                if (!await Windows.System.Launcher.LaunchFileAsync(await StorageFile.GetFileFromPathAsync(path)))
-                    FooterStatus.Text = localization.Translate("请先安装可打开 MIDI 的音乐软件。");
+                dialog.Content = previewBody;
+                var choice = await ShowDialogAsync(dialog);
+                if (choice == ContentDialogResult.Secondary && extension == ".wav" && siblingStems.Count >= 2)
+                    await ShowStemMixerWindowAsync(Path.GetFileName(Path.GetDirectoryName(path) ?? path), siblingStems);
+                if (choice == ContentDialogResult.Secondary && extension is ".mid" or ".midi")
+                    await PrepareScoreAsync(new[] { path });
+                if (choice == ContentDialogResult.Primary)
+                {
+                    if (!await Windows.System.Launcher.LaunchFileAsync(await StorageFile.GetFileFromPathAsync(path)))
+                        FooterStatus.Text = localization.Translate("请先安装可打开 MIDI 的音乐软件。");
+                }
             }
         }
         catch (Exception ex) { FooterStatus.Text = ex.Message; }
@@ -233,9 +287,15 @@ public sealed partial class MainPage
         var server = new AuroraAudioStudio.Core.LocalWorkbenchServer();
         var tracks = stemPaths.Select(p => new StemTrack(Path.GetFileNameWithoutExtension(p), server.AddFile(p, StemMixerHtml.MimeType(p)))).ToArray();
         var dark = ActualTheme == ElementTheme.Dark;
-        var pageUri = server.AddPage(StemMixerHtml.Render(title, tracks, dark, settings.Current.Language));
-        var webView = new WebView2();
+        var pageUri = server.AddPage(StemMixerHtml.Render(title, tracks, dark, settings.EffectiveLanguage()));
+        var webView = new WebView2
+        {
+            DefaultBackgroundColor = dark
+                ? Windows.UI.Color.FromArgb(255, 15, 22, 20)
+                : Windows.UI.Color.FromArgb(255, 247, 250, 248)
+        };
         var window = new Window { Title = localization.Translate("多轨混音试听") + " · " + title, Content = webView };
+        TrackSecondaryWindow(window);
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(920, 620));
         window.Closed += (_, _) => { try { webView.Close(); } catch { } server.Dispose(); };
         window.Activate();

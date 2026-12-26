@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -16,7 +17,7 @@ public sealed record ModelRepairPlan(ModelRepairKind Kind, string Root, string D
 public sealed partial class ModelUpdateService
 {
     private readonly LocalizationService repairLocalization = new(settings);
-    private readonly Dictionary<string, IReadOnlyList<RepairFile>> repairManifests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<RepairFile>> repairManifests = new(StringComparer.Ordinal);
 
     public async Task<ModelRepairPlan> InspectRepairAsync(ModelDefinition model, CancellationToken token = default, IProgress<ModelInstallProgress>? progress = null)
     {
@@ -116,7 +117,7 @@ public sealed partial class ModelUpdateService
         if (!model.IsRunnable || catalog.Find(model.Id) is null)
             return new(ModelRepairKind.Healthy, root, integrity + repairLocalization.Translate(" 不涉及推理环境检查。"), []);
         var failedKind = model.UpdateKind == "uv-package" || model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal)
-            || model.Id is "piano" or "roformer-vocals" ? ModelRepairKind.RuntimeOnly : ModelRepairKind.FullRedeploy;
+            || model.Id is "piano" or "roformer-vocals" or "minimax-music3" ? ModelRepairKind.RuntimeOnly : ModelRepairKind.FullRedeploy;
         try
         {
             OperationResult probe;
@@ -171,15 +172,47 @@ public sealed partial class ModelUpdateService
                 var runtime = catalog.Find("roformer")!;
                 return await InstallUvPackageAsync(runtime, Path.Combine(settings.Current.LocalAiRoot, runtime.RelativeRoot), progress, token, includeWeights: false);
             }
+            if (model.Id == "minimax-music3")
+            {
+                var uv = ResolveUvExecutable();
+                if (uv is null) return MissingBundledTool("uv");
+                var logicalEnvironment = Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "minimax-music3-env");
+                var environmentRoot = RuntimeEnvironment.CreateCandidate(settings.Current.LocalAiRoot);
+                var python = Path.Combine(environmentRoot, "Scripts", "python.exe");
+                var environment = await EnsureUvEnvironmentAsync(uv, environmentRoot, python, progress, token);
+                if (!environment.Success) return environment;
+                var depResult = await RunProcessAsync(MiniMaxInstallCommand(uv, python), token, progress);
+                if (depResult.ExitCode != 0) return new(false, string.IsNullOrWhiteSpace(depResult.Error) ? "MiniMax-Music3 依赖修复失败。" : depResult.Error);
+                var probe = await ProbePythonRuntimeAsync(python, "import torch, torchaudio, gradio; from diffusers import ModularPipeline", token);
+                if (!probe.Success) return probe;
+                await FreezeRuntimeAsync(uv, python, environmentRoot, token);
+                RuntimeEnvironment.Activate(logicalEnvironment, environmentRoot);
+                try
+                {
+                    var pairedFile = Path.Combine(plan.Root, ".aurora-paired-runtime");
+                    var pairedTmp = pairedFile + ".tmp";
+                    File.WriteAllText(pairedTmp, Path.GetFullPath(environmentRoot));
+                    File.Move(pairedTmp, pairedFile, true);
+                }
+                catch
+                {
+                    try { RuntimeEnvironment.Rollback(logicalEnvironment); } catch { }
+                    throw;
+                }
+                return new(true, "MiniMax-Music3 运行环境已修复。", "current");
+            }
             return model.Id.StartsWith("qwen3-tts-", StringComparison.Ordinal)
                 ? await EnsureQwenTtsRuntimeAsync(progress, token)
                 : await InstallUvPackageAsync(model, plan.Root, progress, token, includeWeights: false);
         }
         if (plan.Kind == ModelRepairKind.FullRedeploy) return await UpdateAsync(model, progress, token);
         if (model.Id != "piano" && ReadModelRevision(plan.Root) != plan.Revision) return new(false, "模型版本已改变，请重新检查。");
-        var drive = new DriveInfo(Path.GetPathRoot(settings.UpdatesRoot)!);
-        if (drive.AvailableFreeSpace < Math.Max(plan.DownloadBytes, model.Id == "piano" ? ModelInstallPlanner.RecommendedBytes(model.Id) : 0)) return new(false, "磁盘空间不足，未开始修复。");
-        var staging = Path.Combine(settings.UpdatesRoot, "Repairs", model.Id, Guid.NewGuid().ToString("N"));
+        var requiredBytes = Math.Max(plan.DownloadBytes, model.Id == "piano" ? ModelInstallPlanner.RecommendedBytes(model.Id) : 0);
+        // Stage on plan.Root's volume so commit moves are atomic and check free space on the actual target drive.
+        var stagingBase = Path.Combine(settings.Current.LocalAiRoot, ".aurora", "repairs", model.Id);
+        var targetDrive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(plan.Root))!);
+        if (targetDrive.AvailableFreeSpace < requiredBytes) return new(false, "磁盘空间不足，未开始修复。");
+        var staging = Path.Combine(stagingBase, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         using var log = new StreamWriter(Path.Combine(staging, "repair.log")) { AutoFlush = true };
         try
@@ -204,12 +237,45 @@ public sealed partial class ModelUpdateService
                 var target = RepairDestination(plan.Root, file.RelativePath);
                 if (!string.Equals(await FileHashAsync(target, token), file.ExistingSha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("目标文件已改变，请重新检查。");
             }
-            foreach (var file in plan.Files)
+            var applied = new List<(string Target, string? Backup)>();
+            try
             {
-                var target = RepairDestination(plan.Root, file.RelativePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                if (File.Exists(target)) File.Move(target, target + ".replaced-" + Guid.NewGuid().ToString("N"));
-                File.Move(RepairDestination(staging, file.RelativePath), target);
+                foreach (var file in plan.Files)
+                {
+                    var target = RepairDestination(plan.Root, file.RelativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    string? backup = null;
+                    if (File.Exists(target))
+                    {
+                        backup = target + ".replaced-" + Guid.NewGuid().ToString("N");
+                        File.Move(target, backup);
+                    }
+                    try
+                    {
+                        File.Move(RepairDestination(staging, file.RelativePath), target);
+                        applied.Add((target, backup));
+                    }
+                    catch
+                    {
+                        if (backup is not null && File.Exists(backup) && !File.Exists(target))
+                            try { File.Move(backup, target); } catch { }
+                        throw;
+                    }
+                }
+            }
+            catch
+            {
+                for (var i = applied.Count - 1; i >= 0; i--)
+                {
+                    var (target, backup) = applied[i];
+                    try
+                    {
+                        if (File.Exists(target)) File.Delete(target);
+                        if (backup is not null && File.Exists(backup)) File.Move(backup, target);
+                    }
+                    catch { }
+                }
+                throw;
             }
             var missing = ModelHealthPolicy.MissingRequirements(model, settings.Current.LocalAiRoot);
             if (missing.Count > 0) return new(false, "部分文件已补齐，仍需处理：" + string.Join("、", missing));
@@ -227,7 +293,7 @@ public sealed partial class ModelUpdateService
         var boundary = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var destination = Path.GetFullPath(Path.Combine(boundary, relative));
         if (!destination.StartsWith(boundary + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("修复路径越界。");
-        for (var current = destination; current is not null && current.Length >= boundary.Length; current = Path.GetDirectoryName(current))
+        for (var current = destination; current is not null && current.Length > boundary.Length; current = Path.GetDirectoryName(current))
             if ((File.Exists(current) || Directory.Exists(current)) && File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
                 throw new InvalidDataException("修复路径包含链接，请手动检查。");
         return destination;

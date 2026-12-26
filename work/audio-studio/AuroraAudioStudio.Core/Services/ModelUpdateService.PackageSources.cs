@@ -78,7 +78,7 @@ public sealed partial class ModelUpdateService
                     using var document = JsonDocument.Parse(await File.ReadAllTextAsync(direct, token));
                     var info = document.RootElement;
                     if (!info.TryGetProperty("vcs_info", out var vcs) || vcs.GetProperty("vcs").GetString() != "git"
-                        || info.GetProperty("url").GetString()?.TrimEnd('/').Replace(".git", "", StringComparison.Ordinal) != latest.Repository[..^4])
+                        || !string.Equals(info.GetProperty("url").GetString()?.TrimEnd('/').Replace(".git", "", StringComparison.OrdinalIgnoreCase), latest.Repository[..^4], StringComparison.OrdinalIgnoreCase))
                         return new(false, "无法读取已安装版本", "unverified");
                     var sha = vcs.GetProperty("commit_id").GetString() ?? "";
                     if (!Regex.IsMatch(sha, "^[0-9a-fA-F]{40}$")) return new(false, "无法读取已安装版本", "unverified");

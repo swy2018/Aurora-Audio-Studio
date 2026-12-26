@@ -59,9 +59,9 @@ try
     workspace.Drafts["voice"].ModelId = "indextts-2-5";
     workspace.SaveDrafts();
     var migrated = new MacWorkspace(workspace.Settings.AppDataRoot);
-    Check(migrated.Drafts["music"].ModelId == "ace-step" && migrated.Drafts["voice"].ModelId == "qwen3-tts-custom",
+    Check(migrated.Drafts["music"].ModelId == "ace-music-flash" && migrated.Drafts["voice"].ModelId == "qwen3-tts-custom",
         "legacy unsupported and management-only model selections recover to the displayed runnable Mac defaults");
-    Check(migrated.LoadProject(new AuroraProject { Feature = "music", ModelId = "minimax-music3" }).ModelId == "ace-step",
+    Check(migrated.LoadProject(new AuroraProject { Feature = "music", ModelId = "minimax-music3" }).ModelId == "ace-music-flash",
         "imported Windows-only project model cannot disagree with the visible Mac selection");
     Check(workspace.Catalog.Definitions.All(m => !workspace.Engines.IsAvailable(m.Id)), "unconfigured models cannot generate");
     Check(workspace.Catalog.Definitions.All(m => !workspace.Workbenches.IsAvailable(m.Id)), "model workbench entry does not imply an installed engine");
@@ -111,8 +111,9 @@ try
     Check(!ModelWorkbenchConnection.IsLocal(new Uri("https://example.com")) && !ModelWorkbenchConnection.IsLocal(new Uri("file:///tmp/example.html"))
         && !ModelWorkbenchConnection.IsLocal(new Uri("http://user:password@127.0.0.1:7860")), "workbench registry accepts only local HTTP model UIs without URL credentials");
     var releases = 0;
-    var connection = new ModelWorkbenchConnection(new Uri("http://127.0.0.1:7860"), () => releases++);
+    var connection = new ModelWorkbenchConnection(new Uri("http://127.0.0.1:7860"), () => releases++, instance: "inst-1", readyScript: "console.log('ready');", logPath: "/tmp/workbench.log");
     Check(connection.Owns(new Uri("http://127.0.0.1:7860/gradio/")) && !connection.Owns(new Uri("http://127.0.0.1:7861/")), "embedded workbench navigation stays within its model origin");
+    Check(connection.ReadyScript == "console.log('ready');" && connection.LogPath == "/tmp/workbench.log", "workbench connection retains ready script and log path metadata");
     connection.Dispose(); connection.Dispose();
     Check(releases == 1, "model workbench process lifetime is released exactly once");
     var localizationScript = WorkbenchLocalization.Script(workspace.Localization, "ja-JP");

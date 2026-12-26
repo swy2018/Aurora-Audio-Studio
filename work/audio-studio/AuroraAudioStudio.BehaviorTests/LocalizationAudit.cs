@@ -19,6 +19,18 @@ internal static class LocalizationAudit
         using var workbench = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "work/audio-studio/AuroraAudioStudio/Tools/workbench-i18n.json")));
         var entries = workbench.RootElement.EnumerateObject().ToArray();
         if (entries.Any(entry => entry.Value.GetArrayLength() != 4 || entry.Value.EnumerateArray().Any(value => string.IsNullOrWhiteSpace(value.GetString())))) throw new Exception("Every workbench phrase requires all four translations.");
-        Console.WriteLine($"Workbench translation entries: {entries.Length}, all four languages present.");
+        var corrupted = entries.Where(entry => entry.Value.EnumerateArray().Any(value => (value.GetString() ?? "").Any(ch => (ch >= '\uE000' && ch <= '\uF8FF') || (char.IsControl(ch) && ch is not '\r' and not '\n' and not '\t')))).Select(e => e.Name).ToArray();
+        if (corrupted.Length > 0) throw new Exception("Workbench translations contain PUA or control characters: " + string.Join(", ", corrupted.Take(5)));
+        Console.WriteLine($"Workbench translation entries: {entries.Length}, all four languages clean.");
+        var capabilitiesPath = Path.Combine(repository, "docs/capabilities.json");
+        if (File.Exists(capabilitiesPath))
+        {
+            using var capabilities = System.Text.Json.JsonDocument.Parse(File.ReadAllText(capabilitiesPath));
+            var badEnglish = capabilities.RootElement.GetProperty("models").EnumerateArray()
+                .Where(m => Regex.IsMatch(m.GetProperty("nameEn").GetString() ?? "", "[\\p{IsCJKUnifiedIdeographs}]"))
+                .Select(m => m.GetProperty("id").GetString())
+                .ToArray();
+            if (badEnglish.Length > 0) throw new Exception("capabilities.json nameEn contains Chinese characters: " + string.Join(", ", badEnglish));
+        }
     }
 }

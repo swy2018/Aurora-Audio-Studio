@@ -195,14 +195,94 @@ Fixture(Path.Combine(stemDir, "vocals.wav"), "RIFF");
 Fixture(Path.Combine(stemDir, "drums.wav"), "RIFF");
 var discoveredStems = StemMixerHtml.DiscoverSiblingStems(Path.Combine(stemDir, "vocals.wav"));
 Check(discoveredStems.Count == 2, "StemMixerHtml discovers sibling audio stems in the output directory");
+var twoStemFiltered = StemMixerHtml.FilterPlaybackStems(["song_vocals.wav", "song_instrumental.wav"]);
+var sixStemFiltered = StemMixerHtml.FilterPlaybackStems(["song_vocals.wav", "song_drums.wav", "song_bass.wav", "song_instrumental.wav"]);
+Check(twoStemFiltered.Count == 2 && sixStemFiltered.Count == 3 && sixStemFiltered.All(p => !p.Contains("_instrumental", StringComparison.OrdinalIgnoreCase)), "StemMixerHtml keeps instrumental in two-stem mode and excludes aggregate mix in multi-stem mode");
 var mixerHtml = StemMixerHtml.Render("Test <Mix>", [new StemTrack("vocals</script>", new Uri("http://127.0.0.1:9999/tok/1"))], true, "en-US");
 Check(mixerHtml.Contains("Test &lt;Mix&gt;", StringComparison.Ordinal) && !mixerHtml.Contains("</script>\"", StringComparison.Ordinal) && mixerHtml.Contains("decodeAudioData", StringComparison.Ordinal), "StemMixerHtml renders escaped offline Web Audio mixer HTML");
 var demoArrangement = new ScoreArrangement(
-    [new ArrangedPart("Piano", MidiScore.Instruments[0], [new ArrangedNote(0, 480, 60, 100, 1)], 0, 0)],
-    [new ScoreTempo(0, 500000)],
+    [new ArrangedPart("Piano", MidiScore.Instruments[0], [new ArrangedNote(0, 480, 60, 100, 1), new ArrangedNote(480, 480, 64, 100, 1)], 0, 0)],
+    [new ScoreTempo(0, 500000), new ScoreTempo(480, 600000)],
     new ScoreOptions());
 var scoreHtml = ScorePreviewHtml.Render(demoArrangement, null, false, "zh-CN");
-Check(scoreHtml.Contains("交互式乐谱与钢琴卷帘预览", StringComparison.Ordinal) && scoreHtml.Contains("Piano", StringComparison.Ordinal), "ScorePreviewHtml renders localized interactive piano-roll HTML");
+Check(scoreHtml.Contains("交互式乐谱与钢琴卷帘预览", StringComparison.Ordinal) && scoreHtml.Contains("Piano", StringComparison.Ordinal) && scoreHtml.Contains("scheduleSynthWindow", StringComparison.Ordinal) && scoreHtml.Contains("tickToSec", StringComparison.Ordinal), "ScorePreviewHtml renders localized interactive piano-roll HTML with multi-tempo Web Audio synth fallback");
+var cancelRegister = queue.Create("p", "cancel-register", "subtitles", "sample.wav", "whisper-small");
+await queue.CancelAsync(cancelRegister.Id);
+Check(!queue.RegisterCompleted(cancelRegister, [noteMidi], "p", "cpu"), "RegisterCompleted refuses to overwrite a canceled task");
+var dupTask = queue.Create("p", "dup-run", "transcription", "sample.wav", "transkun");
+var dupStarted = new TaskCompletionSource();
+var dupGate = new TaskCompletionSource();
+var dupRun1 = queue.RunAsync(dupTask, async (_, _) => { dupStarted.SetResult(); await dupGate.Task; return new OperationResult(true, "ok", root, Outputs: [noteMidi]); });
+await dupStarted.Task;
+var dupRun2 = await queue.RunAsync(dupTask, (_, _) => Task.FromResult(new OperationResult(true, "unexpected")));
+dupGate.SetResult();
+await dupRun1;
+Check(!dupRun2.Success && dupTask.Status == AuroraTaskStates.Completed, "TaskQueueService rejects duplicate execution on an already active task");
+var watcherOut = Path.Combine(root, "flash-out");
+var watcherReceipts = Path.Combine(root, "flash-receipts");
+Directory.CreateDirectory(watcherOut);
+using (var watcher = new NativeWorkbenchOutputWatcher(watcherOut, watcherReceipts, "music", "ace-music-flash", "cuda", "2026.12.25"))
+{
+    var flashWav = Path.Combine(watcherOut, "song.wav");
+    using (var bw = new BinaryWriter(File.Create(flashWav)))
+    {
+        bw.Write("RIFF"u8); bw.Write(44); bw.Write("WAVEfmt "u8);
+        bw.Write(16); bw.Write((short)1); bw.Write((short)1); bw.Write(8000); bw.Write(16000); bw.Write((short)2); bw.Write((short)16);
+        bw.Write("data"u8); bw.Write(8); bw.Write(new byte[8]);
+    }
+    watcher.ScanOnce(requireStability: false);
+    var emitted = Directory.GetFiles(watcherReceipts, "*.json");
+    Check(emitted.Length == 1 && File.ReadAllText(emitted[0]).Contains("ace-music-flash", StringComparison.Ordinal), "NativeWorkbenchOutputWatcher emits a valid WorkbenchReceipt for new generated audio");
+}
+var rootSwitchSettings = new SettingsService(Path.Combine(root, "root-switch"));
+var rootA = Path.Combine(root, "projects-a");
+var rootB = Path.Combine(root, "projects-b");
+Directory.CreateDirectory(rootA); Directory.CreateDirectory(rootB);
+rootSwitchSettings.Current.ProjectsRoot = rootA;
+var rootSwitchProjects = new ProjectService(rootSwitchSettings);
+var projA = await rootSwitchProjects.CreateAsync("transcription", "", "transkun");
+Check(rootSwitchProjects.Find(projA.Id) is not null, "ProjectService finds project in active ProjectsRoot");
+rootSwitchSettings.Current.ProjectsRoot = rootB;
+Check(rootSwitchProjects.Find(projA.Id) is null, "ProjectService clears stale idPathIndex after ProjectsRoot changes");
+var obsQueue = new TaskQueueService(rootSwitchSettings);
+Check(obsQueue.ObserveWorkbench("wb-1", "voice", "qwen3-tts-custom", 123, "inst-a", 1, "running", "go", "/logs/a.log"), "ObserveWorkbench records initial log path");
+Check(!obsQueue.ObserveWorkbench("wb-1", "voice", "qwen3-tts-custom", 456, "inst-b", 2, "running", "other", "/logs/b.log"), "ObserveWorkbench rejects mismatched instance");
+Check(obsQueue.Items.Single(x => x.Id == "wb-1").LogPath == "/logs/a.log", "Stale workbench instance cannot overwrite existing task LogPath");
+var wbTaskId = Guid.NewGuid().ToString("N");
+Check(obsQueue.ObserveWorkbench(wbTaskId, "voice", "qwen3-tts-custom", 123, "inst-c", 1, "saving", "saving", "/logs/c.log"), "ObserveWorkbench creates live workbench task");
+await obsQueue.CancelAsync(wbTaskId);
+rootSwitchSettings.Current.TaskHistoryLimit = 20;
+for (var i = 0; i < 25; i++)
+{
+    var filler = obsQueue.Create("p", "trim-" + i, "subtitles", "sample.wav", "whisper-small");
+    obsQueue.RegisterCompleted(filler, [noteMidi], "p", "cpu");
+}
+Check(!obsQueue.Items.Any(x => x.Id == wbTaskId), "Canceled workbench task is genuinely evicted by history trim");
+Check(obsQueue.IsWorkbenchTaskCanceled(wbTaskId), "Evicted canceled workbench task persists in terminal index");
+var obsQueueReloaded = new TaskQueueService(rootSwitchSettings);
+Check(!obsQueueReloaded.Items.Any(x => x.Id == wbTaskId) && obsQueueReloaded.IsWorkbenchTaskCanceled(wbTaskId), "Evicted canceled workbench task remains canceled across restart");
+var lateReceiptDir = Path.Combine(rootSwitchSettings.AppDataRoot, "WorkbenchReceipts");
+Directory.CreateDirectory(lateReceiptDir);
+var lateWav = Path.Combine(rootSwitchSettings.Current.OutputRoot, "late-canceled.wav");
+Directory.CreateDirectory(rootSwitchSettings.Current.OutputRoot);
+using (var bw = new BinaryWriter(File.Create(lateWav)))
+{
+    bw.Write("RIFF"u8); bw.Write(44); bw.Write("WAVEfmt "u8);
+    bw.Write(16); bw.Write((short)1); bw.Write((short)1); bw.Write(8000); bw.Write(16000); bw.Write((short)2); bw.Write((short)16);
+    bw.Write("data"u8); bw.Write(8); bw.Write(new byte[8]);
+}
+var lateReceiptId = Guid.NewGuid().ToString("N");
+File.WriteAllText(Path.Combine(lateReceiptDir, lateReceiptId + ".json"), JsonSerializer.Serialize(new { id = lateReceiptId, taskId = wbTaskId, feature = "voice", modelId = "qwen3-tts-custom", path = lateWav, device = "cuda" }));
+var lateImporter = new WorkbenchResultService(rootSwitchSettings, new ProjectService(rootSwitchSettings), obsQueueReloaded, new ModelCatalogService(rootSwitchSettings));
+Check(await lateImporter.ImportAsync() == 0 && new ProjectService(rootSwitchSettings).Find(wbTaskId) is null, "Late receipt for trimmed canceled task is rejected after restart");
+var multiId = Guid.NewGuid().ToString("N");
+var r1Outcome = obsQueueReloaded.TryBeginWorkbenchCompletion(multiId, multiId, "multi", "voice", "qwen3-tts-custom", [noteMidi], "cuda", out var multiTask, out var multiSnap1);
+Check(r1Outcome == WorkbenchCommitOutcome.Committed && multiTask is not null && multiSnap1 is not null, "First artifact completion commits cleanly");
+var origCompletedAt = multiTask!.CompletedAt;
+var r2Outcome = obsQueueReloaded.TryBeginWorkbenchCompletion(multiId, multiId, "multi", "voice", "qwen3-tts-custom", [noteMidi, emptyMidi], "cuda", out var multiTask2, out var multiSnap2);
+Check(r2Outcome == WorkbenchCommitOutcome.Committed && multiTask2 is not null && multiSnap2 is not null && multiTask2.OutputFiles.Count == 2, "Second artifact updates task outputs");
+obsQueueReloaded.RollbackWorkbenchCompletion(multiTask2!, multiSnap2!);
+Check(multiTask2!.Status == AuroraTaskStates.Completed && multiTask2.OutputFiles.Count == 1 && multiTask2.OutputFiles[0] == noteMidi && multiTask2.CompletedAt == origCompletedAt, "Rolling back second artifact preserves first artifact outputs and timestamp");
 var flashModel = catalog.Find("ace-music-flash")!;
 Check(flashModel.IsDefault && flashModel.IsRunnable && flashModel.Feature == "music", "ACE Music V1 Flash is registered as the default runnable music engine");
 var flashPlan = ModelInstallPlanner.Create(flashModel, settings.Current.LocalAiRoot);

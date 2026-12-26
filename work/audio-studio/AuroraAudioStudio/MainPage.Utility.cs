@@ -53,7 +53,6 @@ public sealed partial class MainPage
         else if (utilitySources.Count > 0 && string.IsNullOrWhiteSpace(InputPathBox.Text))
             InputPathBox.Text = utilitySources[0].Path;
         UtilityStatusText.Text = utilitySources.Count == 0 ? localization.Translate("等待添加素材") : localization.Format("sourcesAdded", utilitySources.Count);
-        RunUtilityButton.Content = utilitySources.Count > 1 ? localization.Format("processSources", utilitySources.Count) : localization.Translate("开始处理");
         UpdateUtilityRunState();
         if (added > 0) AppendUtilityLog("sourcesAddedActivity", added);
         else if (alreadyAdded) SetStatus("所选素材已在列表中，无需重复添加。");
@@ -89,6 +88,32 @@ public sealed partial class MainPage
         catch { }
     }
 
+    private void UtilitySourcesList_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Back)) return;
+        if (UtilitySourcesList.SelectedItem is not MediaSourceItem item) return;
+        e.Handled = true;
+        var index = utilitySources.IndexOf(item);
+        if (index < 0) return;
+        utilitySources.RemoveAt(index);
+        if (utilitySources.Count == 0)
+        {
+            ClearMediaPreview();
+            inputInspection?.Cancel();
+            InputMetadataText.Text = "";
+            InputPathBox.Text = string.Empty;
+            UtilityStatusText.Text = localization.Translate("等待添加素材");
+        }
+        else
+        {
+            var next = Math.Min(index, utilitySources.Count - 1);
+            UtilitySourcesList.SelectedIndex = next;
+            InputPathBox.Text = utilitySources[next].Path;
+            UtilityStatusText.Text = localization.Format("sourcesAdded", utilitySources.Count);
+        }
+        UpdateUtilityRunState();
+    }
+
     private void ClearSourcesButton_Click(object sender, RoutedEventArgs e)
     {
         ClearMediaPreview();
@@ -98,7 +123,6 @@ public sealed partial class MainPage
         InputPathBox.Text = string.Empty;
         PreviewEmpty.Visibility = Visibility.Visible;
         UtilityStatusText.Text = localization.Translate("等待添加素材");
-        RunUtilityButton.Content = localization.Translate("开始处理");
         UpdateUtilityRunState();
         AppendUtilityLog("素材列表已清空。");
     }
@@ -107,7 +131,7 @@ public sealed partial class MainPage
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "添加到 Aurora 批处理";
+        e.DragUIOverride.Caption = localization.Translate("添加到 Aurora 批处理");
     }
 
     private async void UtilityView_Drop(object sender, DragEventArgs e) => await RunUiActionAsync(async () =>
@@ -136,65 +160,77 @@ public sealed partial class MainPage
         if (RunUtilityButton is null || UtilityModelPicker is null || UtilityProgress is null) return;
         var hasSource = utilitySources.Any(x => File.Exists(x.Path)) || File.Exists(InputPathBox?.Text);
         var modelId = (UtilityModelPicker.SelectedItem as ComboBoxItem)?.Tag as string;
-        var ready = modelId is not null && catalog.Find(modelId) is { } model && catalog.IsInstalled(model);
-        RunUtilityButton.IsEnabled = hasSource && ready && !settings.Current.SafeMode && !utilitySubmissionBusy && StorageAvailable;
-        StickyRunButton.IsEnabled = RunUtilityButton.IsEnabled;
-        var help = !hasSource ? "请先添加受支持的素材。" : !ready ? "请先在模型管理中安装或修复所选引擎。" : settings.Current.SafeMode ? "请先关闭安全模式。" : "开始本地处理。";
+        var model = modelId is not null ? catalog.Find(modelId) : null;
+        var cachedInstalled = model is not null
+            && cachedModelLanguage == settings.EffectiveLanguage()
+            && cachedModelRoot == settings.Current.LocalAiRoot
+            ? cachedModelStates?.FirstOrDefault(x => x.Id == model.Id)?.Installed
+            : null;
+        var ready = model is not null && (cachedInstalled ?? catalog.IsInstalled(model));
+        var canSubmit = hasSource && model is { IsRunnable: true } && !settings.Current.SafeMode && !utilitySubmissionBusy && StorageAvailable;
+        RunUtilityButton.IsEnabled = canSubmit;
+        StickyRunButton.IsEnabled = canSubmit;
+        var runLabel = !ready && model is { IsRunnable: true }
+            ? localization.Translate("安装并开始处理")
+            : utilitySources.Count > 1
+                ? localization.Format("processSources", utilitySources.Count)
+                : localization.Translate("开始处理");
+        RunUtilityButton.Content = runLabel;
+        StickyRunButton.Content = runLabel;
+        var help = !hasSource ? "请先添加受支持的素材。" : !ready ? "将先自动安装所选引擎，再开始本地处理。" : settings.Current.SafeMode ? "请先关闭安全模式。" : "开始本地处理。";
         AutomationProperties.SetHelpText(RunUtilityButton, localization.Translate(help));
     }
 
-    private string? lastUtilityOutputPath;
-    private string? lastUtilityProjectId;
-    private string? lastUtilityFeature;
+    private readonly Dictionary<string, (string Path, string ProjectId)> lastUtilityOutputs = new(StringComparer.OrdinalIgnoreCase);
 
     private void RefreshLastUtilityOutputPanel()
     {
         if (UtilityLastOutputPanel is null || UtilityLastOutputName is null || UtilitySendLastToMidiButton is null) return;
-        var hasValid = lastUtilityFeature == feature
-            && !string.IsNullOrWhiteSpace(lastUtilityOutputPath)
-            && (File.Exists(lastUtilityOutputPath) || Directory.Exists(lastUtilityOutputPath));
+        var hasValid = lastUtilityOutputs.TryGetValue(feature, out var entry)
+            && !string.IsNullOrWhiteSpace(entry.Path)
+            && (File.Exists(entry.Path) || Directory.Exists(entry.Path));
         UtilityLastOutputPanel.Visibility = hasValid ? Visibility.Visible : Visibility.Collapsed;
         if (!hasValid) return;
-        UtilityLastOutputName.Text = Path.GetFileName(lastUtilityOutputPath);
-        UtilitySendLastToMidiButton.Visibility = feature == "separation" && !string.IsNullOrWhiteSpace(lastUtilityProjectId)
+        UtilityLastOutputName.Text = Path.GetFileName(entry.Path);
+        UtilitySendLastToMidiButton.Visibility = feature == "separation" && !string.IsNullOrWhiteSpace(entry.ProjectId)
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void UtilityPreviewLastButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
     {
-        if (string.IsNullOrWhiteSpace(lastUtilityOutputPath) || (!File.Exists(lastUtilityOutputPath) && !Directory.Exists(lastUtilityOutputPath)))
+        if (!lastUtilityOutputs.TryGetValue(feature, out var entry) || string.IsNullOrWhiteSpace(entry.Path) || (!File.Exists(entry.Path) && !Directory.Exists(entry.Path)))
         {
             SetStatus("成品文件已移动或删除，请检查原保存位置。");
             return;
         }
-        if (lastUtilityFeature == "separation")
+        if (feature == "separation")
         {
-            var stems = StemMixerHtml.DiscoverSiblingStems(lastUtilityOutputPath);
+            var stems = StemMixerHtml.DiscoverSiblingStems(entry.Path);
             if (stems.Count >= 2)
             {
-                var folder = File.Exists(lastUtilityOutputPath) ? Path.GetDirectoryName(lastUtilityOutputPath) ?? lastUtilityOutputPath : lastUtilityOutputPath;
+                var folder = File.Exists(entry.Path) ? Path.GetDirectoryName(entry.Path) ?? entry.Path : entry.Path;
                 await ShowStemMixerWindowAsync(Path.GetFileName(folder), stems);
                 return;
             }
         }
-        if (File.Exists(lastUtilityOutputPath)) await PreviewArtifactPathAsync(lastUtilityOutputPath);
-        else backend.OpenFolder(lastUtilityOutputPath);
+        if (File.Exists(entry.Path)) await PreviewArtifactPathAsync(entry.Path);
+        else backend.OpenFolder(entry.Path);
     });
 
     private async void UtilitySendLastToMidiButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
     {
-        if (string.IsNullOrWhiteSpace(lastUtilityProjectId)) return;
-        await SendToMidiAsync(projects.TranscriptionSources(lastUtilityProjectId));
+        if (!lastUtilityOutputs.TryGetValue(feature, out var entry) || string.IsNullOrWhiteSpace(entry.ProjectId)) return;
+        await SendToMidiAsync(projects.TranscriptionSources(entry.ProjectId));
     });
 
     private void UtilityOpenLastFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(lastUtilityOutputPath) || (!File.Exists(lastUtilityOutputPath) && !Directory.Exists(lastUtilityOutputPath)))
+        if (!lastUtilityOutputs.TryGetValue(feature, out var entry) || string.IsNullOrWhiteSpace(entry.Path) || (!File.Exists(entry.Path) && !Directory.Exists(entry.Path)))
         {
             SetStatus("成品文件已移动或删除，请检查原保存位置。");
             return;
         }
-        var folder = File.Exists(lastUtilityOutputPath) ? Path.GetDirectoryName(lastUtilityOutputPath)! : lastUtilityOutputPath;
+        var folder = File.Exists(entry.Path) ? Path.GetDirectoryName(entry.Path)! : entry.Path;
         backend.OpenFolder(folder);
     }
 
@@ -323,14 +359,27 @@ public sealed partial class MainPage
         if (utilitySubmissionBusy) return;
         if (!StorageAvailable) { RefreshStorageWarning(); return; }
         if (settings.Current.SafeMode) { ShowUtility(false, "安全模式已启用。关闭安全模式后才能运行任务。"); return; }
+        var missingCount = utilitySources.Count(x => !File.Exists(x.Path));
         var sources = utilitySources.Where(x => File.Exists(x.Path)).ToList();
         if (sources.Count == 0 && File.Exists(InputPathBox.Text)) sources.Add(new MediaSourceItem { Path = InputPathBox.Text });
         if (sources.Count == 0) { ShowUtility(false, "没有找到可处理的素材，请重新选择文件。"); return; }
+        if (missingCount > 0) SetStatus("部分已选素材已移动或删除，已跳过不存在的文件。");
         var submittedFeature = feature;
         var submittedTitle = UtilityTitle.Text;
         var model = (UtilityModelPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var preset = (UtilityPresetPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "recommended";
         var trackMode = (UtilityTrackModePicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "two-stem";
+        if (submittedFeature == "separation")
+        {
+            var expectedTrackMode = model == "roformer-vocals" ? "two-stem" : "multi-stem";
+            if (!string.Equals(trackMode, expectedTrackMode, StringComparison.OrdinalIgnoreCase))
+            {
+                trackMode = expectedTrackMode;
+                syncingTrackMode = true;
+                try { SelectTag(UtilityTrackModePicker, expectedTrackMode); }
+                finally { syncingTrackMode = false; }
+            }
+        }
         var sourceLanguage = (SourceLanguagePicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
         var batch = new List<(AuroraProject Project, AuroraTaskRecord Task)>();
         utilitySubmissionBusy = true;
@@ -350,7 +399,7 @@ public sealed partial class MainPage
                 project.Parameters["preset"] = preset;
                 project.Parameters["trackMode"] = trackMode;
                 project.Parameters["sourceLanguage"] = sourceLanguage;
-                projects.LinkSource(project, source.Path);
+                await Task.Run(() => projects.LinkSource(project, source.Path), cancellation.Token);
                 await projects.SaveAsync(project);
                 cancellation.Token.ThrowIfCancellationRequested();
                 var task = taskQueue.Create(project.Id, $"{submittedTitle} · {source.Name}", submittedFeature, source.Path, model, preset, sourceLanguage, trackMode);
@@ -374,11 +423,7 @@ public sealed partial class MainPage
                 var candidateOutput = latestCompleted.Task.OutputFiles.FirstOrDefault(File.Exists)
                     ?? (File.Exists(latestCompleted.Task.OutputPath) || Directory.Exists(latestCompleted.Task.OutputPath) ? latestCompleted.Task.OutputPath : null);
                 if (!string.IsNullOrWhiteSpace(candidateOutput))
-                {
-                    lastUtilityOutputPath = candidateOutput;
-                    lastUtilityProjectId = latestCompleted.Project.Id;
-                    lastUtilityFeature = submittedFeature;
-                }
+                    lastUtilityOutputs[submittedFeature] = (candidateOutput, latestCompleted.Project.Id);
             }
             if (feature == submittedFeature)
             {
