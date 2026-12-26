@@ -33,20 +33,20 @@ Aurora 将音乐生成、配音与声音克隆、歌声转换、音轨分离、M
 | | Windows | macOS |
 |---|---|---|
 | 系统 | Windows 10 / 11 x64 | macOS 26+ · Apple Silicon |
-| 安装包 | `Aurora-Audio-Studio-2.3.0-Setup-x64.exe` | `Aurora-Audio-Studio-2.3.0-arm64.dmg` |
-| 获取 | [Windows 2.3.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.0) | [Mac 2.3.0 公证正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.0) |
-| Beta 通道 | 与当前正式版一致（有新测试版时推送） | 仅随正式版发布（当前为 2.3.0） |
+| 安装包 | `Aurora-Audio-Studio-2.3.2-Setup-x64.exe` | `Aurora-Audio-Studio-2.3.2-arm64.dmg` |
+| 获取 | [Windows 2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) | [Mac 2.3.2 公证正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) |
+| Beta 通道 | 与当前正式版一致（有新测试版时推送） | 仅随正式版发布（当前为 2.3.2） |
 | 安装 | 运行标准安装程序 | 打开 DMG，拖入 Applications |
 | 加速 | NVIDIA RTX 推荐，依模型要求 | Apple Silicon 的 MPS / MLX 或 CPU，依模型实现 |
 | 指南 | [Windows 使用说明](work/audio-studio/README-给音乐人的使用说明.md) | [Mac 使用说明](docs/macOS-user-guide.md) |
 
-Mac 对应源码为 Release 中的 `Aurora-Audio-Studio-2.3.0-macOS-Source.zip`；普通 `Source.zip` 对应原始发布标签。
+Mac 对应源码为 Release 中的 `Aurora-Audio-Studio-2.3.2-macOS-Source.zip`；普通 `Source.zip` 对应原始发布标签。
 
-请选择与你的系统匹配的安装包；同名 `.sha256` 文件用于校验下载完整性。Windows 与 macOS 正式版均为 2.3.0（macOS 仅发布经 Developer ID 签名与 Apple 公证的正式版）。模型按需安装，不随安装包捆绑。各平台签名说明见[代码签名政策](CODE_SIGNING_POLICY.md)。
+请选择与你的系统匹配的安装包；同名 `.sha256` 文件用于校验下载完整性。Windows 与 macOS 正式版均为 2.3.2（macOS 仅发布经 Developer ID 签名与 Apple 公证的正式版）。模型按需安装，不随安装包捆绑。各平台签名说明见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 日常使用推荐下载正式版。如需体验预发布功能，可在更新设置中选择 Beta 通道。Beta 通道按平台选择最新可用版本（包括后续正式版）。详见[版本保留说明](docs/release-retention.md)。
 
-Mac 推荐 [2.3.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.0)，适用于 Apple Silicon / macOS 26+，已完成 Developer ID 签名与 Apple 公证。完整版本变更见[更新日志](CHANGELOG.md)，Mac 构建与公证说明见[Mac 发布说明](docs/macOS-release.md)。
+Mac 推荐 [2.3.2 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2)，适用于 Apple Silicon / macOS 26+，已完成 Developer ID 签名与 Apple 公证。完整版本变更见[更新日志](CHANGELOG.md)，Mac 构建与公证说明见[Mac 发布说明](docs/macOS-release.md)。
 
 ### 正式版与测试版更新
 
@@ -202,9 +202,9 @@ Aurora Audio Studio 以 [GNU General Public License v3.0](LICENSE) 开源。模�
 
 ## English
 
-Aurora Audio Studio 2.3 brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local **Mineral Studio** workspace for Windows and macOS. Both Windows Stable and macOS Stable are **2.3.0** (macOS ships on formal Developer ID signed & Apple notarized releases only). Screenshots above show the real Windows 2.3.0 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
+Aurora Audio Studio 2.3 brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local **Mineral Studio** workspace for Windows and macOS. Both Windows Stable and macOS Stable are **2.3.2** (macOS ships on formal Developer ID signed & Apple notarized releases only). Screenshots above show the real Windows 2.3.0 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
 
-[Stable 2.3.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.0) provides the unsigned Windows x64 installer, the Developer ID signed & notarized Apple Silicon macOS DMG, and matching clean source archives. See [CHANGELOG.md](CHANGELOG.md) and the [Mac release guide](docs/macOS-release.md) for full details.
+[Stable 2.3.2](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.3.2) provides the unsigned Windows x64 installer, the Developer ID signed & notarized Apple Silicon macOS DMG, and matching clean source archives. See [CHANGELOG.md](CHANGELOG.md) and the [Mac release guide](docs/macOS-release.md) for full details.
 
 Choose Stable or Beta in Settings and save. Stable is the default; Beta includes prereleases and subsequent stable versions. Updates download and verify the package for your platform before installer handoff. Switching from Beta to Stable never silently downgrades. Beta releases are intended for users who want early access; back up important settings before upgrading.
 
