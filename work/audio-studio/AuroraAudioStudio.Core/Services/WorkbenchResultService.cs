@@ -12,28 +12,33 @@ public sealed class WorkbenchResultService(SettingsService settings, ProjectServ
     private readonly SemaphoreSlim importGate = new(1, 1);
     private int pending;
 
-    private static string ResolveRealPath(string path)
+    private static string ResolveRealPath(string path, int depth = 0)
     {
         var full = Path.GetFullPath(path);
+        if (depth >= 16) return full;
         var root = Path.GetPathRoot(full);
         if (string.IsNullOrEmpty(root)) return full;
         var relative = full[root.Length..];
         var parts = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
         var current = root;
-        foreach (var part in parts)
+        for (var i = 0; i < parts.Length; i++)
         {
-            current = Path.Combine(current, part);
+            current = Path.Combine(current, parts[i]);
             try
             {
-                if (Directory.Exists(current))
+                string? target = null;
+                if (Directory.Exists(current)) target = new DirectoryInfo(current).ResolveLinkTarget(true)?.FullName;
+                else if (File.Exists(current)) target = new FileInfo(current).ResolveLinkTarget(true)?.FullName;
+                if (!string.IsNullOrWhiteSpace(target))
                 {
-                    var target = new DirectoryInfo(current).ResolveLinkTarget(true)?.FullName;
-                    if (!string.IsNullOrWhiteSpace(target)) current = Path.GetFullPath(target);
-                }
-                else if (File.Exists(current))
-                {
-                    var target = new FileInfo(current).ResolveLinkTarget(true)?.FullName;
-                    if (!string.IsNullOrWhiteSpace(target)) current = Path.GetFullPath(target);
+                    var resolvedTarget = Path.GetFullPath(target);
+                    if (!string.Equals(resolvedTarget, Path.GetFullPath(current), PathComparison))
+                    {
+                        var remainder = i + 1 < parts.Length
+                            ? Path.Combine([resolvedTarget, .. parts[(i + 1)..]])
+                            : resolvedTarget;
+                        return ResolveRealPath(remainder, depth + 1);
+                    }
                 }
             }
             catch { }

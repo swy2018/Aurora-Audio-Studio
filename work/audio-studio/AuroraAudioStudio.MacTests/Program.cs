@@ -145,7 +145,8 @@ try
     Check(File.Exists(Path.ChangeExtension(silentExport, ".json")), "exported silent subtitles retain required recognition evidence");
     var receiptWorkspace = new MacWorkspace(Path.Combine(root, "receipt-appdata"));
     var realOutputs = Directory.CreateDirectory(Path.Combine(root, "AI成果")).FullName;
-    var outputLink = Path.Combine(root, "OutputLink"); Directory.CreateSymbolicLink(outputLink, realOutputs);
+    var rootAlias = Path.Combine(root, "RootAlias"); Directory.CreateSymbolicLink(rootAlias, root);
+    var outputLink = Path.Combine(root, "OutputLink"); Directory.CreateSymbolicLink(outputLink, Path.Combine(rootAlias, "AI成果"));
     receiptWorkspace.Settings.Current.OutputRoot = outputLink;
     receiptWorkspace.Settings.Current.ProjectsRoot = Path.Combine(realOutputs, "projects");
     Check(receiptWorkspace.Settings.TrySave(receiptWorkspace.Settings.Current, out _), "receipt fixture uses user's symlink-style output layout");
