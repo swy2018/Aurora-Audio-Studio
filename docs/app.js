@@ -79,8 +79,8 @@ function renderFeature(scrollTab = false) {
 
   const img = $('#workflow-image');
   const webpSource = $('#workflow-source-webp');
-  const nextSrc = `assets/win-2.3.0-${feature}.png`;
-  const nextSrcset = `assets/win-2.3.0-${feature}-800w.webp 800w, assets/win-2.3.0-${feature}.webp 1600w`;
+  const nextSrc = `assets/win-2.4.0-${feature}.png`;
+  const nextSrcset = `assets/win-2.4.0-${feature}-800w.webp 800w, assets/win-2.4.0-${feature}.webp 1600w`;
   if (webpSource && webpSource.getAttribute('srcset') !== nextSrcset) {
     webpSource.srcset = nextSrcset;
   }
@@ -88,7 +88,7 @@ function renderFeature(scrollTab = false) {
     img.src = nextSrc;
   }
   const activeTab = $(`#tab-${feature}`);
-  img.alt = t('Aurora Windows 2.3.0 实机界面：', 'Real Aurora Windows 2.3.0 screen: ') + activeTab.textContent;
+  img.alt = t('Aurora Windows 2.4.0 实机界面：', 'Real Aurora Windows 2.4.0 screen: ') + activeTab.textContent;
   $('#workflow-image-link').href = nextSrc;
   $('#workflow-panel').setAttribute('aria-labelledby', `tab-${feature}`);
 

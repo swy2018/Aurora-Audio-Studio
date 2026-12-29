@@ -20,9 +20,14 @@ $previous = [regex]::Match($project, '<Version>([^<]+)</Version>').Groups[1].Val
 $project = [regex]::Replace($project, '<Version>[^<]+</Version>', "<Version>$version</Version>")
 $project = [regex]::Replace($project, '<(FileVersion|AssemblyVersion)>[^<]+</\1>', "<`$1>$numericVersion.0</`$1>")
 Sync-Text $projectPath $project
-$macProjectPath = 'work/audio-studio/AuroraAudioStudio.Mac/AuroraAudioStudio.Mac.csproj'
-$macProject = [IO.File]::ReadAllText((Join-Path $repo $macProjectPath))
-Sync-Text $macProjectPath ([regex]::Replace($macProject, '<Version>[^<]+</Version>', "<Version>$version</Version>"))
+foreach ($extraProjectPath in @(
+    'work/audio-studio/AuroraAudioStudio.Core/AuroraAudioStudio.Core.csproj',
+    'work/audio-studio/AuroraAudioStudio.Mac/AuroraAudioStudio.Mac.csproj',
+    'work/audio-studio/AuroraAudioStudio.Desktop/AuroraAudioStudio.Desktop.csproj'
+)) {
+    $extraProject = [IO.File]::ReadAllText((Join-Path $repo $extraProjectPath))
+    Sync-Text $extraProjectPath ([regex]::Replace($extraProject, '<Version>[^<]+</Version>', "<Version>$version</Version>"))
+}
 $installerPath = 'work/audio-studio/AuroraAudioStudio.iss'
 $installer = [IO.File]::ReadAllText((Join-Path $repo $installerPath))
 Sync-Text $installerPath ([regex]::Replace($installer, '(?m)^VersionInfoVersion=.*$', "VersionInfoVersion=$numericVersion.0"))

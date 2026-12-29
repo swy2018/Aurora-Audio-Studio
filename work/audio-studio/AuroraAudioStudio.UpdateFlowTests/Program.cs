@@ -535,4 +535,14 @@ Require(notes140.All(x => !string.IsNullOrWhiteSpace(x.Body)), "Every 1.4.0 rele
 var validationNotes = ReleaseNotesCatalog.CurrentAndRecent("0.9.8.9", "zh-CN");
 Require(validationNotes[0].Version == "0.9.8" && validationNotes[0].IsCurrent, "The validation build must identify its nearest public release history as current.");
 
+// Guard against Core.csproj version drift causing UpdateService to report a stale CurrentVersion (e.g. 2.3.0 on a 2.4.0 build).
+using (var releaseStream = typeof(UpdateService).Assembly.GetManifestResourceStream("Aurora.Release.json"))
+{
+    Require(releaseStream is not null, "Aurora.Release.json must be embedded in AuroraAudioStudio.Core.");
+    using var doc = System.Text.Json.JsonDocument.Parse(releaseStream!);
+    var embeddedVersion = doc.RootElement.GetProperty("version").GetString();
+    var resolvedVersion = UpdateService.ResolveCurrentVersion();
+    Require(resolvedVersion == embeddedVersion, $"UpdateService.ResolveCurrentVersion() ({resolvedVersion}) must match embedded docs/release.json version ({embeddedVersion}).");
+}
+
 Console.WriteLine("Update flow regression checks passed.");

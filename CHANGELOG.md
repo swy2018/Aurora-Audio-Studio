@@ -1,5 +1,17 @@
 # Aurora Audio Studio 更新日志 / Changelog
 
+## 2.4.0 — 2026-12-29
+
+- 原生接入 Qwen3-ASR 离线字幕与 IndexTTS-2.5 配音工作台：新增双端共享离线字幕执行器 Qwen3-ASR 0.6B/1.7B（自动联动 Qwen3-ForcedAligner 0.6B 词级对齐与无损原文回退）与 IndexTTS-2.5 原生嵌入式配音工作台（含 4 项离线辅助模型预下载与三组件原子回退）；支持 WAV/FLAC（含 32-bit 与 RFC 校验）/MP3/M4A/OGG 严格结构校验、多格式成片自动入库、成品库一键流转（分轨 / MIDI / 全分轨 MIDI / 字幕）及递归文件夹拖拽导入。
+- 升级乐谱预览 2.0、多轨混音 WAV 导出与双端成品库交互：乐谱预览新增离屏画布缓存、0–127 全音域切换、试听 WAV/合成器 A/B 切换与安全 A-B 区间循环；多轨混音器新增 OfflineAudioContext 原生分块 WAV 导出（256 MB 校验与全静音保护）、原混音 A/B、实时 dB 读数并排除派生混音叠轨；WinUI 活动/文件列表升级增量刷新并补齐纵向滚动，双端成品库新增实时搜索与分类筛选。
+- 强化运行时性能、模型安装事务与回归防护：核心查表与正则迁移至 FrozenDictionary/FrozenSet 与 [GeneratedRegex]；模型安装事务新增可信来源标记、原子提交逆转（兼容只读 .git 对象）与 7 天超期备份清理；完成 6 工程 0 警告构建、60 项 2.4.0 专项回归、6 种真实 FFmpeg 编码音频校验及 7 轮官方 Codex 只读交叉盲审（CLEAN 签收），并在本机 Windows 实测验证 Qwen3-TTS / ACE Music V1 Flash / Faster-Whisper 真实产出。
+- 双端正式版同步发布：提供 Windows x64 安装包（未签名，随附 SHA-256 与纯净源码包）及 Apple Silicon macOS 安装包（GitHub Actions macos-15 构建、Developer ID 签名与 Apple 公证，随附 SHA-256 与 macOS 源码包）。macOS 端本地大模型多 GB 实机推理表现仍取决于用户芯片与内存配置。
+
+- Added native Qwen3-ASR offline subtitles and IndexTTS-2.5 voice workbench: introduced the shared Qwen3-ASR 0.6B/1.7B offline subtitle runner (with automatic Qwen3-ForcedAligner 0.6B word alignment and lossless transcript fallback) and native IndexTTS-2.5 embedded voice workbench (with 4 offline auxiliary hf_cache pre-downloads and atomic 3-component rollback); added strict WAV/FLAC (including 32-bit & RFC CRC checks)/MP3/M4A/OGG structural validation, multi-format workbench capture, universal Results handoffs (Separation / MIDI / All-Stems MIDI / Subtitles), and recursive folder drag-and-drop.
+- Upgraded Score Preview 2.0, Stem Mixer 2.0 WAV export, and dual-platform Results UX: Score Preview adds offscreen static canvas caching, full 0–127 pitch range toggle, Review WAV vs. Synth A/B with fallback, and clamped A-B loop playback; Stem Mixer adds native chunked OfflineAudioContext PCM16 WAV export (256 MB cap & muted-all guard), Original Mix A/B, live dB readout, and authoritative stem discovery excluding exported mixes; WinUI activity/file lists use incremental collection sync with proper scrolling, and Results adds live search & kind filters on both platforms.
+- Hardened runtime performance, transactional installs, and automated verification: migrated hot lookups/regexes to FrozenDictionary/FrozenSet and [GeneratedRegex]; added trusted-origin markers, atomic CommitWithReceipt/RevertCommit (safe with read-only .git objects), and 7-day stale backup pruning; verified with zero-warning Release builds across 6 .NET projects, 60 2.4.0 regression checks, 6 real FFmpeg-encoded audio fixtures, 7 rounds of read-only Codex cross-review (CLEAN), and real local Windows runs on Qwen3-TTS, ACE Music V1 Flash, and Faster-Whisper.
+- Dual-platform formal release: ships unsigned Windows x64 installer with SHA-256 and clean source archive, alongside Developer ID signed & Apple notarized Apple Silicon macOS DMG (built on GitHub Actions macos-15) with SHA-256 and macOS source archive. Real multi-GB local model inference performance on macOS depends on local Apple Silicon hardware and unified memory.
+
 ## 2.4.0-beta.1 — 2026-12-27
 
 - 补齐核心原生模型接入与多格式音频管线：新增双端共享离线字幕执行器 Qwen3-ASR 0.6B/1.7B（自动联动 Qwen3-ForcedAligner 0.6B 词级对齐与无损原文回退）与 IndexTTS-2.5 原生嵌入式配音工作台（含 4 项离线辅助模型预下载与三组件原子回退）；支持 WAV/FLAC（含 32-bit 与 RFC 校验）/MP3/M4A/OGG 结构校验、多格式成片自动入库、成品库一键流转（分轨 / MIDI / 全分轨 MIDI / 字幕）及递归文件夹拖拽导入。

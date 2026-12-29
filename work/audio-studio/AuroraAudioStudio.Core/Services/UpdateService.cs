@@ -22,9 +22,21 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
     private readonly HttpClient client = clientOverride ?? SharedClient;
     private readonly bool useReleasesCache = clientOverride is null;
 
+    internal static string ResolveCurrentVersion(Assembly? entryAssembly = null)
+    {
+        var entry = entryAssembly ?? Assembly.GetEntryAssembly();
+        var entryName = entry?.GetName().Name;
+        var source = entry is not null && entryName is "Aurora Audio Studio" or "Aurora" or "AuroraAudioStudio" or "AuroraAudioStudio.Mac" or "AuroraAudioStudio.Desktop"
+            ? entry
+            : typeof(UpdateService).Assembly;
+        return source.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+            ?? source.GetName().Version?.ToString(3)
+            ?? "0.0.0";
+    }
+
     public async Task<AppUpdateInfo> CheckAsync(CancellationToken cancellationToken = default, bool rollback = false)
     {
-        var current = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+        var current = ResolveCurrentVersion();
         try
         {
             string payload;
@@ -273,7 +285,7 @@ public sealed class UpdateService(SettingsService settings, LocalizationService 
             DefaultRequestVersion = HttpVersion.Version11,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
         };
-        value.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Aurora-Audio-Studio", Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "2.3.1"));
+        value.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Aurora-Audio-Studio", ResolveCurrentVersion().Split('-')[0]));
         value.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return value;
     }
