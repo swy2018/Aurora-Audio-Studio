@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "verifiedAt": "2026-12-29T12:45:34.2306783+00:00",
+  "verifiedAt": "2026-12-29T13:25:48.2301335+00:00",
   "releases": [
     {
       "tag_name": "v2.4.0",
@@ -54,37 +54,6 @@
           "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.4.0/Aurora-Audio-Studio-2.4.0-Source.zip.sha256",
           "size": 104,
           "digest": "sha256:02b9ecc846b1e5283f9a03a7df20c7ee7d59937311af719787aa0a60209789c0"
-        }
-      ]
-    },
-    {
-      "tag_name": "v2.4.0-beta.1",
-      "draft": false,
-      "prerelease": true,
-      "assets": [
-        {
-          "name": "Aurora-Audio-Studio-2.4.0-beta.1-Setup-x64.exe",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.4.0-beta.1/Aurora-Audio-Studio-2.4.0-beta.1-Setup-x64.exe",
-          "size": 439916083,
-          "digest": "sha256:65ba76c74339b04a577dbbf94080fdaf3970fd15c79384b6a2f1a143b9481f43"
-        },
-        {
-          "name": "Aurora-Audio-Studio-2.4.0-beta.1-Setup-x64.exe.sha256",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.4.0-beta.1/Aurora-Audio-Studio-2.4.0-beta.1-Setup-x64.exe.sha256",
-          "size": 113,
-          "digest": "sha256:47fd3d7e371d8d126aa627381273b4640856de832ad2d4ae82f8840225c4589f"
-        },
-        {
-          "name": "Aurora-Audio-Studio-2.4.0-beta.1-Source.zip",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.4.0-beta.1/Aurora-Audio-Studio-2.4.0-beta.1-Source.zip",
-          "size": 16454738,
-          "digest": "sha256:9fba00a0af5ba469e7fd9ad15d7474c1d30761ca0cc94bd6316a70afd07515fb"
-        },
-        {
-          "name": "Aurora-Audio-Studio-2.4.0-beta.1-Source.zip.sha256",
-          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.4.0-beta.1/Aurora-Audio-Studio-2.4.0-beta.1-Source.zip.sha256",
-          "size": 110,
-          "digest": "sha256:032e8ae1ebd1f2da38d4270aab0db02c05b3dc1e19790dcfe48e85396802d07f"
         }
       ]
     },
